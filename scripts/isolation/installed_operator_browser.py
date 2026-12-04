@@ -42,7 +42,7 @@ else:
     from operator_ui_helpers import Channel, activate, focus, select_index, type_text
 
 
-CHUNK = 12_288
+CHUNK = 20_480  # Must equal installed_operator_relay.CHUNK.
 HEADERS = {
     "content-type",
     "cookie",

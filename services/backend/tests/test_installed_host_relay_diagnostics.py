@@ -514,9 +514,11 @@ def test_original_http_transaction_ast_and_awaits_are_unchanged() -> None:
         )
     ]
     normalized = ast.dump(transaction, include_attributes=False)
+    # One reviewed change since the freeze: the body cap is CHUNK for relay-built asset
+    # ranges and API_RESPONSE_LIMIT (unchanged 16 KiB) otherwise.
     assert (
         hashlib.sha256(normalized.encode()).hexdigest()
-        == "c2ad1559369731f10711508240a1b3d6aab8f83e74d284b00ada42a3d5438a8d"
+        == "079f711367a4617dc487bf4f992d3d18978c5c08b9ba042006821f849aefb1f4"
     )
     assert [
         ast.unparse(node.value) for node in ast.walk(handler) if isinstance(node, ast.Await)

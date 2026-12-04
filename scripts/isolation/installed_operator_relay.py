@@ -20,7 +20,11 @@ import httpx
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-CHUNK = 12_288
+# Compiled assets cross the relay as fixed ranges. 20 KiB (was 12 KiB) cuts the round trips
+# per page load by ~40%; each base64 range plus reply headers stays under the 32 KiB
+# diagnostic reply body (operator_ui_protocol.MAX_BODY). API responses keep 16 KiB.
+CHUNK = 20_480
+API_RESPONSE_LIMIT = 16_384
 REQUEST_HEADERS = frozenset(
     {
         "content-type",
@@ -236,7 +240,9 @@ def application(
                         async with asyncio.timeout(2 if stream else 5):
                             async for chunk in response.aiter_bytes():
                                 output.extend(chunk)
-                                if len(output) > 16_384:
+                                if len(output) > (
+                                    CHUNK if "range" in headers else API_RESPONSE_LIMIT
+                                ):
                                     raise ValueError("Actual HTTPS response exceeds bounded relay")
                     except TimeoutError:
                         if not stream:
