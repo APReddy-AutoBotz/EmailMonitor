@@ -68,11 +68,15 @@ function ArticleOutcomePage({ context: c, job, path, page, heading, hasPrevious,
   </div>
 }
 
-function ArticleObservationDialog({ context: c, batch, opener, heading, close }: {
+export function ArticleObservationDialog({ context: c, batch, opener, heading, close }: {
   context: Context; batch: string; opener: HTMLButtonElement; heading: RefObject<HTMLHeadingElement | null>; close: () => void
 }) {
-  const dialog = useRef<HTMLDialogElement>(null)
+  const dialog = useRef<HTMLDialogElement>(null), closed = useRef(false)
   const [revision, setRevision] = useState(0)
+  // Clear the selection synchronously (as the evidence dialog does). The native close event is
+  // queued and may run after a fast reopen; this instance then ignores it instead of closing the new one.
+  const finishClose = () => { if (closed.current) return; closed.current = true; close() }
+  const requestClose = () => { dialog.current?.close(); finishClose() }
   useEffect(() => {
     const current = dialog.current
     current?.showModal()
@@ -82,8 +86,8 @@ function ArticleObservationDialog({ context: c, batch, opener, heading, close }:
       else if (heading.current?.isConnected) heading.current.focus()
     }
   }, [opener, heading])
-  return <dialog ref={dialog} aria-labelledby="article-observation-title" onClose={close}>
-    <button className="close" autoFocus onClick={() => dialog.current?.close()}>Close article observation</button>
+  return <dialog ref={dialog} aria-labelledby="article-observation-title" onCancel={finishClose} onClose={finishClose}>
+    <button className="close" autoFocus onClick={requestClose}>Close article observation</button>
     <h2 id="article-observation-title">Article observation details</h2>
     <p>Active organization: {c.scope.organization}</p>
     <p>This article-level view is available independently of contact candidates. It does not establish a complete extraction or an accepted author-email association.</p>
