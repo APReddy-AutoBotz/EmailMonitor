@@ -1,5 +1,5 @@
 import { acceptedSelection, selectionExport } from './selectionHandoff'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ApiError, ApiScope, errorMessage, sessionRequest } from './client'
 import { currentBrand } from './branding'
 import { optionalRuntimeProfile, RuntimeProfileNotice, type RuntimeProfile } from './runtimeProfile'
@@ -58,10 +58,13 @@ function OrganizationArea({ membership, session, expired, runtimeProfile }: { ru
   const dialog = useRef<HTMLDialogElement>(null)
   const expiredRef = useRef(expired); expiredRef.current = expired
   useEffect(() => { const active = new ApiScope(membership.organization_id, session.csrf_token, () => expiredRef.current()); setScope(active); return () => active.close() }, [membership.organization_id, session.csrf_token])
-  useEffect(() => { if (confirmation) dialog.current?.showModal() }, [confirmation])
+  // Open in the same commit as the request, and let a queued close event from an earlier
+  // confirmation clear state only while the dialog is really closed (never a reopened one).
+  useLayoutEffect(() => { if (confirmation && !dialog.current?.open) dialog.current?.showModal() }, [confirmation])
+  const confirmationClosed = () => { if (!dialog.current?.open) setConfirmation(undefined) }
   if (!scope) return <main id="main"><p role="status">Opening current organization…</p></main>
   return <Workspace runtimeProfile={runtimeProfile} scope={scope} membership={membership} identity={session.identity_id} screen={screen} setScreen={setScreen} job={job} setJob={setJob} revision={revision} refresh={() => setRevision(v => v + 1)} notice={notice} setNotice={setNotice} busy={busy} setBusy={setBusy} confirm={setConfirmation}>
-    <dialog ref={dialog} aria-labelledby="confirm-title" onClose={() => setConfirmation(undefined)} onCancel={() => setConfirmation(undefined)}><h2 id="confirm-title">{confirmation?.title}</h2><p>Active organization: {membership.organization_id}</p><p>{confirmation?.detail}</p><div className="actions"><button autoFocus onClick={() => dialog.current?.close()}>Keep unchanged</button><button className="danger" disabled={!!busy} onClick={async () => {
+    <dialog ref={dialog} aria-labelledby="confirm-title" onClose={confirmationClosed}><h2 id="confirm-title">{confirmation?.title}</h2><p>Active organization: {membership.organization_id}</p><p>{confirmation?.detail}</p><div className="actions"><button autoFocus onClick={() => { dialog.current?.close(); setConfirmation(undefined) }}>Keep unchanged</button><button className="danger" disabled={!!busy} onClick={async () => {
       if (!confirmation) return
       setBusy(confirmation.title)
       try { await confirmation.work(); if (!scope.closed) { setNotice('Action completed. Current permissions are rechecked by the server.'); setRevision(v => v + 1) } }
