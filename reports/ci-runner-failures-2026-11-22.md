@@ -41,7 +41,7 @@ Local verification of the Open Access changes used a disposable PostgreSQL 17.11
 
 **Fix (harness timing only, no control changed).** `scripts/isolation/operator_ui_acceptance.py` now calls `settle_for_capture(page)` before each fixed capture. It is a bounded in-page wait, at most 10 s plus a 5 s host bound. It ends when `main#main.workspace` is not `aria-busy`, there is no "Loading current organization data" status, exactly one workspace heading exists, and the DOM has had no mutation for 500 ms. It returns only a Boolean, never moves focus or scroll, and disconnects its observer. If the page never settles, it does not raise: `capture()` runs unchanged and its own checks refuse. `operator_capture.py` (geometry, session, focus, mask and mutation checks) is untouched.
 
-**Regression evidence (local Chromium, synthetic page, `services/backend/tests/test_operator_capture_settle.py`, 7 passed):**
+**Regression evidence (local Chromium, synthetic page, 7 passed).** The five real-Chromium cases now live in `scripts/isolation/test_operator_capture_settle_chromium.py` and run locally only: no CI host job has Chromium, so in the backend job they always skipped, and the partitioned application gate refuses any skip (`APPLICATION_PARTITION_REFUSED`, seen on PRs #75 and #76). The two browser-free bound/fail-closed cases stay in `services/backend/tests/test_operator_capture_settle.py`.
 
 - Reproduces the race: `capture()` during a simulated post-`act` refresh fails with `capture_session_refused`.
 - With the settle step, the same page yields a full redacted `plan` capture.
