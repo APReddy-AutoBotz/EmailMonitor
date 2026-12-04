@@ -23,7 +23,7 @@ from installed_operator_redirects import (
     InstalledDiagnostics,
     LoginRedirects,
 )
-from installed_operator_relay import CHUNK, application, validate_target
+from installed_operator_relay import CHUNK, REPLY_HEADERS, application, validate_target
 from test_installed_operator_acceptance import require_installed_ci
 from test_service_api_entrypoint import certificate
 
@@ -586,6 +586,30 @@ def test_installed_asset_range_and_request_key_order() -> None:
     assert headers == {"range": f"bytes={CHUNK}-{2 * CHUNK - 1}"}
     with pytest.raises(ValueError):
         validate_target({**request(), "offset": 0}, API, ISSUER, ASSETS)
+
+
+def test_installed_asset_range_fits_every_relay_bound() -> None:
+    """A full range with large reply headers still fits the 32 KiB reply body and 64 KiB frame."""
+    import json
+    from pathlib import Path
+
+    from operator_ui_protocol import MAX_BODY, encoded_reply
+
+    root = Path(__file__).resolve().parents[3]
+    browser = (root / "scripts/isolation/installed_operator_browser.py").read_text()
+    # Guest and host ranges must agree.
+    assert [
+        line.split("#")[0].strip() for line in browser.splitlines() if line.startswith("CHUNK =")
+    ] == [f"CHUNK = {CHUNK:_}"]
+    headers = {key: "x" * 512 for key in REPLY_HEADERS}
+    inner = json.dumps(
+        {"status": 206, "headers": headers, "body": base64.b64encode(bytes(CHUNK)).decode()}
+    ).encode()
+    assert len(inner) <= MAX_BODY
+    assert (
+        len(json.dumps(encoded_reply(512, 200, {"content-type": "application/json"}, inner)))
+        < 65536
+    )
 
 
 def authorize_query(verifier: str) -> dict[str, str]:
