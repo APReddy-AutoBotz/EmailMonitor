@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pytest
-
 from emailmonitor.discovery.link_mode import classify_link, expand_listing
 
 HOST = "journals.publisher.example"
