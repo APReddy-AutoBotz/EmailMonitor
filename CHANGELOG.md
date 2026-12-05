@@ -1,3 +1,7 @@
+## Production service profile design (WP-1.4 item 3)
+
+- Document 96: design for an explicit production profile (`api`, `worker`, `publisher`, `migrate`) beside the unchanged test runtime, approved at gate 1b with decisions D8 (own Google OAuth client through a generic OIDC adapter) and P1–P3. Design only; no code.
+
 ## Live latency, connection reuse and paging (WP-1.4 item 2)
 
 - `fetching/egress.py`: per-request `RequestTiming` (CONNECT, TLS, time to first byte, body, total, reuse) and one kept TLS tunnel per host (HTTP/1.1 keep-alive only, 30 s idle limit, stale tunnel replaced once, fresh requests never retried).
