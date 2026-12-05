@@ -226,7 +226,7 @@ The 2026-11-21 entry "Production transport is blocked on deployment egress" is c
 ### 2026-12-05 — Production service profile: design first (WP-1.4 item 3)
 
 * **Owner choice.** Gate 1 asked for `api`, web and a running worker in Compose with a production runtime configuration, without weakening the fail-closed test guard. The owner chose a reviewed design first ([document 96](96-production-service-profile-design.md)); implementation is a separate work package after review.
-* **Approach.** New closed production models next to the unchanged test models, Compose service names instead of loopback, a per-tenant live source table instead of an environment flag, and a supervised publisher loop. Open decisions: D5 (identity issuer), P1 (local certificate), P2 (migration allowing `execution_mode='live'`), P3 (keep the WP-1.3 CLI as fallback). Until D5 is decided the production profile does not start.
+* **Approach.** New closed production models next to the unchanged test models, Compose service names instead of loopback, a per-tenant live source table instead of an environment flag, and a supervised publisher loop. Decided at gate 1b (below): D8 (identity issuer), P1 (local certificate), P2 (migration allowing `execution_mode='live'`), P3 (keep the WP-1.3 CLI as fallback).
 
 ### 2026-12-05 — Live latency: where the time goes and a concurrency proposal (WP-1.4 item 2)
 
@@ -239,3 +239,9 @@ The 2026-11-21 entry "Production transport is blocked on deployment egress" is c
 * **Image.** The `_edge` image is replaced by Ubuntu's stable channel, `ubuntu/squid:7.2-26.04_stable`, pinned by digest. It reports Squid 7.7 (`squid-gnutls -v`); the tag's "7.2-26.04" is the image series. The binary is `/usr/sbin/squid-gnutls`; the unchanged `squid.conf` parses without errors and the full acceptance passes ([report](../reports/wp-1.4-egress-acceptance-2026-12-05.json)).
 * **R5 additions.** `::/128`, `2001::/32` (Teredo) and `2002::/16` (6to4) are refused after resolution, with acceptance probes; a public IPv6 control shows the refusal comes from R5. Teredo and 6to4 embed IPv4 addresses; refusing the whole prefixes is simpler and safer than decoding them.
 * **Comment fix.** `host_verify_strict` checks that the Host header matches the request target; it is not the DNS control. The DNS rebinding behaviour (check and dial from the same resolution) is described in document 95.
+
+### 2026-12-05 — Production profile approved; D8 identity issuer (gate 1b, owner)
+
+* **Document 96 approved.** Implemented as WP-1.5b (configuration models), WP-1.5c (OIDC adapter and identity bootstrap), WP-1.5d (live source in the durable path), WP-1.5e (Compose services and installed acceptance).
+* **D8 (identity issuer).** The owner's own Google OAuth client through a generic OIDC adapter. The owner creates the client and writes its ID and secret to the API secret file; Claude never handles the secret. Named D8 because D5 (document 93) is hosted Gmail.
+* **P1** local CA on the owner's PC: approved. **P2** migration allowing `execution_mode='live'` and the `tenant_live_sources` table: approved. **P3** keep the WP-1.3 CLI as a fallback: approved.

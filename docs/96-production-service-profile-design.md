@@ -1,6 +1,6 @@
 # 96 — Production service profile: design for review (WP-1.4 item 3)
 
-**Status:** design only, for owner review at gate 1b (owner choice 2026-12-05: "design doc first"). No code, configuration or migration in this package. Implementation becomes its own work package after review. Requirements: NR-D01–D03 ([document 93](93-revised-scope-and-requirements.md) section 3a). Builds on [document 66](66-durable-service-reference-runtime.md) (durable service runtime) and [document 95](95-compose-deployment-runbook.md) (Compose and egress proxy).
+**Status:** approved by the owner at gate 1b (2026-12-05), with decisions D8 and P1–P3 below. Implementation is WP-1.5b–e, one pull request each. Requirements: NR-D01–D03 ([document 93](93-revised-scope-and-requirements.md) section 3a). Builds on [document 66](66-durable-service-reference-runtime.md) (durable service runtime) and [document 95](95-compose-deployment-runbook.md) (Compose and egress proxy).
 
 ## 1. Goal
 
@@ -40,7 +40,7 @@ The API has no local accounts; sign-in is OIDC authorization code with PKCE and 
 * a `test_only=False` provider path in `Foundation`, enabled only by `ProductionAPI`;
 * an identity bootstrap: an admin SQL procedure (run once, logged) that creates the owner's `identities(issuer, subject)` row and organisation membership. No self-sign-up.
 
-**Owner decision D5 (open):** which issuer. The safe default in document 93 is the owner's own Google OAuth client. The owner creates the client and stores its ID and secret in the API secret file; Claude never handles the secret. Until D5 is decided, the production profile does not start.
+**Owner decision D8 (2026-12-05):** the owner's own Google OAuth client, used through a generic OIDC adapter (issuer, endpoints and keys from the issuer's discovery document, pinned to the configured issuer). The owner creates the client and puts its ID and secret in the API secret file; Claude never handles the secret. (Named D8 because D5 in document 93 is hosted Gmail.)
 
 ### 3.3 TLS and origin
 
@@ -87,10 +87,10 @@ postgres, rabbitmq, egress-proxy: unchanged
 
 | # | Decision | Default until decided |
 |---|---|---|
-| D5 | Identity issuer (own Google OAuth client, or another OIDC issuer) | production profile does not start |
-| P1 | Local certificate approach on the PC (self-generated CA trusted by the browser) | `local` profile without `api` |
-| P2 | Approve the migration that allows `execution_mode='live'` and the per-tenant live table | not applied |
-| P3 | Scope: CSV/XLSX export through the durable path only, or keep the WP-1.3 CLI as a fallback | CLI kept |
+| D8 | Identity issuer | **Decided:** owner's own Google OAuth client through a generic OIDC adapter; owner supplies the secret file |
+| P1 | Local certificate approach on the PC (self-generated CA trusted by the browser) | **Approved:** local CA |
+| P2 | Approve the migration that allows `execution_mode='live'` and the per-tenant live table | **Approved:** migration and `tenant_live_sources` |
+| P3 | Scope: CSV/XLSX export through the durable path only, or keep the WP-1.3 CLI as a fallback | **Approved:** CLI kept |
 
 ## 6. Size
 
