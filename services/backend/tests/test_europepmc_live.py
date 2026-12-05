@@ -155,7 +155,8 @@ GOOD = "query=crispr&format=json&resultType=lite&pageSize=25&cursorMark=%2A"
         BASE + GOOD + "&synonym=true",  # extra parameter
         BASE + "format=json&query=crispr&resultType=lite&pageSize=25&cursorMark=%2A",  # order
         BASE + GOOD.replace("json", "xml"),
-        BASE + GOOD.replace("lite", "core"),
+        BASE + GOOD.replace("lite", "full"),
+        BASE + GOOD.replace("lite", "core").replace("pageSize=25", "pageSize=26"),
         BASE + GOOD.replace("pageSize=25", "pageSize=101"),
         BASE + GOOD.replace("pageSize=25", "pageSize=0"),
         BASE + GOOD.replace("pageSize=25", "pageSize=025"),
@@ -420,7 +421,7 @@ def test_europe_pmc_one_request_per_second_is_the_approved_minimum() -> None:
         )
     with pytest.raises(ValueError):
         LiveApiLimits(
-            max_concurrent_requests=2, min_request_interval_seconds=1.0, max_articles_per_job=1
+            max_concurrent_requests=4, min_request_interval_seconds=1.0, max_articles_per_job=1
         )
 
 

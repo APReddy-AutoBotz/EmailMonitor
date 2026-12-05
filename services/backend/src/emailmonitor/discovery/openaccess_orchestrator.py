@@ -29,7 +29,9 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections import deque
 from collections.abc import Callable, Iterable
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from typing import Literal, Protocol
 
@@ -313,6 +315,15 @@ def _domain_suppressed(domain: str, suppressed_domains: frozenset[str]) -> bool:
     return any(".".join(labels[i:]) in suppressed_domains for i in range(len(labels)))
 
 
+@dataclass(frozen=True)
+class _Prepared:
+    """One article after fetch and parse, before it is applied to the run."""
+
+    work: _Work
+    outcome: ArticleOutcome
+    found: list[ExtractedAcademicContact] | None
+
+
 def contact_id_for(source: str, article_key: str, comparison_key: str) -> str:
     digest = hashlib.sha256(f"{source}\x1f{article_key}\x1f{comparison_key}".encode()).hexdigest()
     return f"oa-{digest[:20]}"
@@ -577,12 +588,18 @@ class OpenAccessOrchestrator:
         suppressed_emails: Iterable[str] = (),
         suppressed_domains: Iterable[str] = (),
         on_article: Callable[[ArticleOutcome, int], None] | None = None,
+        concurrency: int = 1,
     ) -> tuple[DiscoveryResult, str, int]:
         """Page through Europe PMC (cursorMark) until ``target_contacts`` contacts are
         kept, ``max_articles`` articles were examined, or the result set is exhausted.
 
         Returns the result, the stop reason and the number of search pages read.
-        Articles are processed one at a time in the order Europe PMC returns them.
+        With ``concurrency`` > 1 up to that many full texts are fetched ahead in a
+        sliding window (the gateway's throttle still decides when a request may
+        start); outcomes, de-duplication and the stop decision are applied in the
+        order Europe PMC returns the articles, so the result does not depend on
+        which fetch finishes first. Fetches already started when the run stops are
+        awaited and discarded.
         """
         query = query.strip()
         if not query or len(query) > 1000 or any(ord(c) < 32 for c in query):
@@ -593,6 +610,8 @@ class OpenAccessOrchestrator:
             raise FetchDenied("paging_bounds_denied")
         if not 1 <= page_size <= MAX_RESULTS:
             raise FetchDenied("max_results_out_of_bounds")
+        if type(concurrency) is not int or not 1 <= concurrency <= 3:
+            raise FetchDenied("concurrency_out_of_bounds")
         suppressed_e = frozenset(e.strip().casefold() for e in suppressed_emails if e.strip())
         suppressed_d = frozenset(
             d.strip().lower().lstrip("@").lstrip(".") for d in suppressed_domains if d.strip()
@@ -601,32 +620,57 @@ class OpenAccessOrchestrator:
         outcomes: list[ArticleOutcome] = []
         contacts: list[ExtractedAcademicContact] = []
         seen: set[tuple[str, str]] = set()
-        seen_works: set[str] = set()
-        cursor = "*"
         pages = 0
         hit_count: int | None = None
-        stop = "window_exhausted"
-        while True:
-            page = self._search.search(
-                EuropePmcSearchRequest(query=query, page_size=page_size, cursor_mark=cursor)
-            )
-            pages += 1
-            hit_count = page.hit_count if hit_count is None else hit_count
-            for hit in page.hits:
-                work = self._work_from_hit(hit)
-                if work.work_key in seen_works:
-                    continue
-                seen_works.add(work.work_key)
-                self._extract_work(
-                    work,
-                    filters,
-                    target_roles,
-                    suppressed_e,
-                    suppressed_d,
-                    seen,
-                    outcomes,
-                    contacts,
+        pending: deque[_Work] = deque()
+        seen_works: set[str] = set()
+        cursor: str | None = "*"
+
+        def next_work() -> _Work | None:
+            """Next article of the current page. A new search page is requested only
+            when the current page is used up and nothing is still being fetched, so
+            stopping never costs an extra search request."""
+            nonlocal pages, hit_count, cursor
+            while not pending:
+                if cursor is None or window:
+                    return None
+                page = self._search.search(
+                    EuropePmcSearchRequest(query=query, page_size=page_size, cursor_mark=cursor)
                 )
+                pages += 1
+                hit_count = page.hit_count if hit_count is None else hit_count
+                for hit in page.hits:
+                    work = self._work_from_hit(hit)
+                    if work.work_key not in seen_works:
+                        seen_works.add(work.work_key)
+                        pending.append(work)
+                exhausted = page.exhausted or page.next_cursor_mark == cursor
+                cursor = None if exhausted else (page.next_cursor_mark or "*")
+            return pending.popleft()
+
+        def prepare(work: _Work) -> _Prepared:
+            return self._prepare_work(work, filters, target_roles, suppressed_e, suppressed_d)
+
+        stop = "window_exhausted"
+        pool = ThreadPoolExecutor(max_workers=concurrency) if concurrency > 1 else None
+        window: deque[Future[_Prepared]] = deque()
+        try:
+            while True:
+                if pool is not None:
+                    while len(window) < min(concurrency, max_articles - len(outcomes)):
+                        work = next_work()
+                        if work is None:
+                            break
+                        window.append(pool.submit(prepare, work))
+                    if not window:
+                        break
+                    prepared = window.popleft().result()
+                else:
+                    work = next_work()
+                    if work is None:
+                        break
+                    prepared = prepare(work)
+                self._commit_work(prepared, seen, outcomes, contacts)
                 if on_article is not None:
                     on_article(outcomes[-1], len(contacts))
                 if len(contacts) >= target_contacts:
@@ -635,12 +679,11 @@ class OpenAccessOrchestrator:
                 if len(outcomes) >= max_articles:
                     stop = "max_articles_reached"
                     break
-            else:
-                if page.exhausted or page.next_cursor_mark == cursor:
-                    break
-                cursor = page.next_cursor_mark or "*"
-                continue
-            break
+        finally:
+            if pool is not None:
+                for future in window:
+                    future.cancel()
+                pool.shutdown(wait=True, cancel_futures=True)
         result = self._result(
             query, "europe-pmc", "explicit_source", target_roles, outcomes, contacts, hit_count, {}
         )
@@ -657,26 +700,50 @@ class OpenAccessOrchestrator:
         outcomes: list[ArticleOutcome],
         contacts: list[ExtractedAcademicContact],
     ) -> None:
+        prepared = self._prepare_work(work, filters, target_roles, suppressed_e, suppressed_d)
+        self._commit_work(prepared, seen, outcomes, contacts)
+
+    def _prepare_work(
+        self,
+        work: _Work,
+        filters: DiscoveryFilters,
+        target_roles: TargetRoles,
+        suppressed_e: frozenset[str],
+        suppressed_d: frozenset[str],
+    ) -> _Prepared:
+        """Fetch and parse one article. Touches no shared run state, so it may run
+        on a worker thread."""
         excluded = self._filter_reason(work, filters)
         if excluded:
-            outcomes.append(self._outcome(work, "excluded_by_filter", excluded))
-            return
+            return _Prepared(work, self._outcome(work, "excluded_by_filter", excluded), None)
         try:
             outcome, found = self._process(work, target_roles, suppressed_e, suppressed_d)
         except (FetchDenied, ValueError) as exc:
             # One hostile or malformed article must not fail the whole run.
             reason = str(exc) if isinstance(exc, FetchDenied) else "article_rejected_by_bounds"
-            outcomes.append(self._outcome(work, "failed", reason[:200]))
+            return _Prepared(work, self._outcome(work, "failed", reason[:200]), None)
+        return _Prepared(work, outcome, found)
+
+    @staticmethod
+    def _commit_work(
+        prepared: _Prepared,
+        seen: set[tuple[str, str]],
+        outcomes: list[ArticleOutcome],
+        contacts: list[ExtractedAcademicContact],
+    ) -> None:
+        """Apply one prepared article to the run, in article order."""
+        if prepared.found is None:
+            outcomes.append(prepared.outcome)
             return
         kept: list[ExtractedAcademicContact] = []
-        for contact in found:
-            key = (contact.comparison_key, contact.doi or contact.pmcid or work.work_key)
+        for contact in prepared.found:
+            key = (contact.comparison_key, contact.doi or contact.pmcid or prepared.work.work_key)
             if key in seen:
                 continue
             seen.add(key)
             kept.append(contact)
         contacts.extend(kept)
-        outcomes.append(outcome.model_copy(update={"contacts_retained": len(kept)}))
+        outcomes.append(prepared.outcome.model_copy(update={"contacts_retained": len(kept)}))
 
     def _result(
         self,
