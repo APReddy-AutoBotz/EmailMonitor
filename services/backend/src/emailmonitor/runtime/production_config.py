@@ -79,7 +79,8 @@ def _broker(value: str) -> None:
             or parsed.netloc.count("@") != 1
             or parsed.hostname not in BROKER_HOSTS
             or parsed.port != 5672
-            or not _NAME.fullmatch(vhost)
+            # The Compose broker's default vhost ("/", written "//") or a named one.
+            or not (vhost == "/" or _NAME.fullmatch(vhost))
         ):
             raise ValueError
         _credentials(parsed.username, parsed.password)

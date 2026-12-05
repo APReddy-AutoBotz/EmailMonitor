@@ -107,7 +107,7 @@ docker compose --project-directory $c --env-file "$c\.env" --env-file "$c\local.
 
 ## Production sign-in (WP-1.5c, decision D8)
 
-Not enabled yet: the Compose `api` service is WP-1.5e, and the identity hosts below are **not** on the egress proxy allowlist. Adding them needs the owner's approval.
+Not enabled yet: the identity hosts below are **not** on the egress proxy allowlist. Adding them needs the owner's approval.
 
 1. **OAuth client (owner).** In the owner's Google Cloud project, create an OAuth client of type *Web application* with the authorised redirect URI `https://localhost:8443/auth/complete` (the API's `public_origin` + `/auth/complete`). Only the `openid` scope is requested.
 2. **API secret file (owner).** Write the client ID and secret into the `identity` block of the API configuration (`ProductionAPI`), stored as a Docker secret with file mode 0600. Claude never handles the secret. Fields: `issuer` `https://accounts.google.com`, `client_id`, `client_secret`, `identity_hosts` `["accounts.google.com", "oauth2.googleapis.com", "www.googleapis.com"]` (discovery, token and key endpoints).
@@ -119,3 +119,47 @@ Not enabled yet: the Compose `api` service is WP-1.5e, and the identity hosts be
    ```
 
    It prints identifiers only and writes an `identity_bootstrap` audit event. A second run for the same owner and name changes nothing; an existing organisation name is refused.
+
+## Production profile (WP-1.5e, document 96 section 3.5)
+
+`deploy/compose/compose.production.yaml` adds `migrate`, `api`, `ingress`, `worker-service` and `publisher` (profile `production`), plus the one-off `provision` and `bootstrap` (profile `production-provision`). The proxy, PostgreSQL and RabbitMQ from `compose.yaml` join the `production` profile and are otherwise unchanged. All service files are Docker secrets from `EM_SECRETS_DIR`, a folder **outside the repository**. No secret goes into an environment variable.
+
+**Network.** The application containers attach only to `em-internal`. Docker does not publish a port from a container that is only on an internal network, and on Docker Desktop a bridge with masquerading disabled still reaches the internet (both checked on 2026-12-05). So `ingress` (`emailmonitor.runtime.tcp_relay`) is the one container with a published port, `127.0.0.1:8443`. It forwards bytes to the fixed target `api:8443`: TLS passes through unopened, and the relay holds no secret, reads no configuration, and caps connections (64) and idle time (300 s). The relay itself can reach the internet the way any bridge container can. It runs no fetch code.
+
+```powershell
+$secrets = "$env:USERPROFILE\EmailMonitor-secrets"   # outside the repository
+$env:EM_SECRETS_DIR = $secrets
+$c = 'E:\EmailMonitor\deploy\compose'
+$dc = @('compose','-f',"$c\compose.yaml",'-f',"$c\compose.production.yaml",'--project-directory',$c,'--env-file',"$c\.env",'--env-file',"$c\local.env")
+```
+
+1. **Administrator and broker URLs (owner).** Write `admin_database_url` (`postgresql+pg8000://postgres:<EM_POSTGRES_PASSWORD>@postgres:5432/postgres`) and `broker_url` (`pyamqp://em_broker:<EM_RABBITMQ_PASSWORD>@rabbitmq:5672//`) into `$secrets`, with the passwords from `deploy/compose/.env`.
+2. **TLS (decision P1).** `python scripts/deploy/local_ca.py --out "$secrets\tls"` creates a local CA limited to `localhost` (name constraints) and a 90-day `localhost` server certificate. It refuses an output folder inside the repository and never overwrites a CA; renew with `--renew-server`. The owner imports `tls\ca.crt` into the browser or Windows trust store themselves. Nothing here touches a trust store.
+3. **Schema and logins.**
+   ```powershell
+   docker @dc --profile production up -d --wait postgres rabbitmq egress-proxy
+   docker @dc --profile production run --rm migrate
+   docker @dc --profile production-provision run --rm --no-deps provision logins --admin-url-file /run/secrets/admin_database_url --secrets /secrets
+   ```
+   `logins` creates `em_api` (runtime) and `em_auth` (authenticator), both NOSUPERUSER and NOBYPASSRLS. It writes their URLs into the secrets folder with mode 0600 and prints login names only. An existing login is never altered or rotated.
+4. **Owner and organisation.** `docker @dc --profile production-provision run --rm --no-deps bootstrap --owner-database-url-file /run/secrets/admin_database_url --issuer https://accounts.google.com --subject <subject> --organization-name "<name>" --region <region>` (see "Production sign-in").
+5. **Tenant services.** `docker @dc --profile production-provision run --rm --no-deps provision tenant --admin-url-file /run/secrets/admin_database_url --broker-url-file /run/secrets/broker_url --secrets /secrets --organization <organization> [--identity-file /secrets/identity.json] [--live-source europe-pmc --live-approval-reference <reference>]`. This creates the tenant's worker and publisher logins (`em_worker_<8 hex>`, `em_publisher_<8 hex>`), registers them as that organisation's active service principals, and writes `worker.json` and `publisher.json`. With the owner-written `identity.json` (the `identity` block from "Production sign-in"), it also writes `api.json`. A second run for the same tenant is refused (`login_exists_worker`).
+6. **Start.** `docker @dc --profile production up -d api ingress worker-service publisher`. Check a service login with `docker @dc --profile production run --rm --no-deps worker-service check --config /run/secrets/worker_config` (prints `service_identity_ready`).
+
+**Notes.**
+* Start services only after step 5. Docker creates an empty *directory* for a secret file that does not exist yet. Delete such a directory before provisioning, which otherwise refuses with `exists_worker.json`.
+* The files are written by uid 65532 with mode 0600. On a Linux host the secrets folder must be writable by uid 65532; on Windows they are readable only inside a container.
+* **First-run order (open, for the owner at gate 1c).** `ProductionAPI` needs at least one tenant binding. The bootstrap needs the owner's `subject`, which step 4 of "Production sign-in" reads from the API's `403` answer. So on a first install the API cannot start before an organisation exists. Two options: (a) let the API start with no bindings in a registration-only mode (sign-in answers `403` with the subject and never creates a session), or (b) the owner obtains the Google `sub` some other way and runs the bootstrap first. Not built; needs a decision.
+* One tenant per stack: `api.json` binds the tenant it was provisioned with. Serving two tenants from one API means editing `bindings` by hand (follow-up).
+* The worker prints Celery's `SecurityWarning` about superuser privileges because uid 65532 has no passwd entry. The process runs as uid/euid 65532, not root.
+* `publisher` runs `publish-loop`: one `publish-once` pass every 2 s. A claim refused with SQLSTATE 55P03, 40P01 or 40001 is retried on the next pass (at most 25 in a row). Any other failure stops it with a non-zero status. SIGTERM stops it cleanly and it prints counts only.
+
+**Installed acceptance, 2026-12-05 (throwaway project `emailmonitor-accept15e`, own volumes, synthetic issuer `https://issuer.example.test`), partial.** These steps passed:
+* `migrate`, `provision logins`, and `bootstrap` for two organisations;
+* `provision tenant` for both, with a second run for tenant A refused (`login_exists_worker`);
+* `check` printed `service_identity_ready` for tenant A's worker and publisher and for tenant B's worker, each configuration naming its own organisation;
+* `worker-service` and `publisher` kept running;
+* a direct connection from the worker container to `1.1.1.1:443` was refused (`OSError` 101);
+* `docker compose stop publisher` gave `publisher_loop_stopped passes=11 published=0 transient=0` and exit 0.
+
+**Not run:** `api` and `ingress`. They need the owner's OIDC client and the identity hosts on the allowlist (owner approval pending), so the HTTPS sign-in through the relay is still unproven on an installed stack.

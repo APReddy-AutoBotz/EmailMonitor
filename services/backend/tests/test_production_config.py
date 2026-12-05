@@ -84,6 +84,13 @@ def test_valid_production_document(kind: str) -> None:
     }
 
 
+def test_default_broker_vhost_is_accepted() -> None:
+    base = BROKER.rsplit("/", 1)[0]
+    assert parse(document(broker_url=base + "//")).queue
+    with pytest.raises(ValidationError):
+        parse(document(broker_url=base + "///"))
+
+
 def test_live_source_with_approval_reaches_settings() -> None:
     config = parse(
         document(live_sources=["europe-pmc"], live_approval_reference="owner-decision-2026-11-19")
