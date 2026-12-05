@@ -5,8 +5,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from pdf_fixture_builder import document
-
 from emailmonitor.discovery.document_intake import extract_document
 from emailmonitor.discovery.manual_fallback import (
     ArticleStatus,
@@ -14,6 +12,7 @@ from emailmonitor.discovery.manual_fallback import (
     complete_with_documents,
     job_export,
 )
+from pdf_fixture_builder import document
 
 ROOT = Path(__file__).resolve().parents[3]
 PLOS = (ROOT / "fixtures" / "jats" / "plos-sample.xml").read_bytes()
