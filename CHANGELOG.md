@@ -1,3 +1,7 @@
+## Installed acceptance publisher retries transient claim refusals (WP-1.4 item 4)
+
+- `scripts/isolation/test_installed_operator_acceptance.py` and `test_installed_xml_acceptance.py`: the background publisher retries a `publish-once` claim refusal with SQLSTATE 55P03, 40P01 or 40001 on its next pass (at most 25 in a row) instead of stopping, as the runtime contract expects. Root cause of the recurring `export_preview` ready-wait `TimeoutError`. Other failures still stop the publisher and fail the test.
+
 ## Egress proxy hardening (WP-1.4 item 6)
 
 - Squid from Ubuntu's stable image (`ubuntu/squid:7.2-26.04_stable`, Squid 7.7), digest-pinned; acceptance report records `squid-gnutls -v`.
@@ -305,6 +309,7 @@
 - Add bounded retained contact/outcome/evidence reads and async private export snapshots with current tenant/source/role/data-revision/expiry fences
 - Render standard-library formula-safe CSV/ZIP and literal-string XLSX with provenance; no new dependencies or live/production activation
 - Add pure contracts/cursor/format tests and required real SQL/broker acceptance regressions; source review and actual CI remain pending
+
 ## 2026-10-13 — EM-010 scoped synthetic foundation verified in Draft
 
 - Independently reconcile reviewed head/merge and all five actual job logs against authoritative progress/recovery acceptance
