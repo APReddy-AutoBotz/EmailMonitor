@@ -43,8 +43,10 @@ x-app: &app
 services:
   egress-proxy:
     profiles: [local, server]
-    image: ubuntu/squid:6.6-24.04_edge@sha256:d9c34c5ab74c6dd41cf1070d9b4221aac072e67e983527ca2d41512958f77506
-    entrypoint: ["/usr/sbin/squid", "-f", "/etc/squid/em/squid.conf", "-N"]
+    # Ubuntu's stable channel. `squid-gnutls -v` reports Squid 7.7; the tag's
+    # "7.2-26.04" is the image series, not the Squid version.
+    image: ubuntu/squid:7.2-26.04_stable@sha256:51e524f1b8c72b5ce15c288ba0b1618771cee09dc1a317b0dd7d81dc4f441312
+    entrypoint: ["/usr/sbin/squid-gnutls", "-f", "/etc/squid/em/squid.conf", "-N"]
     volumes:
       - ./egress-proxy/squid.conf:/etc/squid/em/squid.conf:ro
       - ./egress-proxy/${EM_ALLOWLIST_FILE:-allowlist.txt}:/etc/squid/em/allowlist.txt:ro
