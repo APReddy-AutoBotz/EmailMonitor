@@ -6,7 +6,6 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
-
 from emailmonitor.fetching.publisher_policy import (
     Admission,
     FetchResult,
