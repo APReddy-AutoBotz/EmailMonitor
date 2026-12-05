@@ -11,7 +11,7 @@ from emailmonitor.extraction.html import ArticleObservation, CandidateFact
 from emailmonitor.extraction.jats_retained import RetainedJats
 from emailmonitor.extraction.pdf import PdfCandidate, PdfObservation
 from emailmonitor.extraction.xml_retained import RetainedXml, RetainedXmlCandidate
-from emailmonitor.fetching.fixture import require_fixture
+from emailmonitor.fetching.fixture import require_fixture_or_live
 
 NAMESPACE = UUID("a42e0727-8da5-4214-b8c3-ff41a8246800")
 
@@ -25,7 +25,7 @@ def map_observation(
     org: UUID,
     value: ArticleObservation | PdfObservation | RetainedXml | RetainedJats,
 ) -> Bundle:
-    require_fixture(settings)
+    require_fixture_or_live(settings)
     if type(org) is not UUID or value.content_digest is None:
         raise ValueError("Tenant context and bounded observed content digest required")
     # Revalidate the trusted-worker model: construction/copy are not proof.

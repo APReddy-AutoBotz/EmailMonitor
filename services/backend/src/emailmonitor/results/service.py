@@ -12,7 +12,7 @@ from sqlalchemy import Connection, text
 from sqlalchemy.exc import DBAPIError
 
 from emailmonitor.config import Settings
-from emailmonitor.fetching.fixture import require_fixture
+from emailmonitor.fetching.fixture import require_fixture_or_live
 from emailmonitor.organizations.database import AuthorizationDenied, RevisionConflict
 from emailmonitor.organizations.roles import Capability
 from emailmonitor.results.cursor import decode, encode
@@ -75,7 +75,7 @@ class Results:
         *,
         bindings: ServiceBindings | None = None,
     ) -> None:
-        require_fixture(settings)
+        require_fixture_or_live(settings)
         self.database, self.token, self.settings = database, token, settings
         self.bindings = bindings
 

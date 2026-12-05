@@ -1,3 +1,7 @@
+## Live Europe PMC planning in the durable path (WP-1.5d-2, partial)
+
+- Durable-path constructors accept fixture test mode or an owner-approved live source in production; a closed live policy shape; keyword jobs for `europe-pmc-live` plan the exact Europe PMC search URL and are admitted only for an enabled tenant with its own approved live policy. The live executor and the durable live run are not in this change.
+
 ## Live Europe PMC admission fences (WP-1.5d-1)
 
 - Migration `0029_live_europe_pmc`: live catalog row `europe-pmc-live` (www.ebi.ac.uk only), owner-written `tenant_live_sources`, and admission helpers; every fixture fence widened to also admit live work for an enabled tenant with an approved live policy and an exact Europe PMC REST URL. Enabled for no tenant.

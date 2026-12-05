@@ -15,6 +15,8 @@ ARTICLE_PATHS = frozenset(
 DEFAULT_TOPIC = "Myocardial Infarction"
 DEFAULT_SOURCE = "synthetic-publisher"
 OPEN_ACCESS_SOURCE = "europe-pmc"
+LIVE_SOURCE = "europe-pmc-live"
+LIVE_PAGE_SIZE = 25
 
 
 @dataclass(frozen=True)
@@ -34,6 +36,8 @@ class InputPlan:
         Derived from the validated input only, never from a client field, and kept
         out of the persisted plan document so existing plans stay byte-identical.
         """
+        if self.reason == "live_europe_pmc":
+            return LIVE_SOURCE
         return OPEN_ACCESS_SOURCE if self.reason == "open_access_fixture" else DEFAULT_SOURCE
 
 
@@ -63,6 +67,15 @@ def plan_input(request: JobRequest) -> InputPlan:
     if isinstance(value, KeywordInput):
         effective = value.effective_query or value.original_query
         suggestion = DEFAULT_TOPIC if value.original_query == "Myocardial Infraction" else None
+        if value.source_id == LIVE_SOURCE:
+            # WP-1.5d: the live Europe PMC search URL. Admission (tenant row, approved
+            # live policy, process configuration) is decided by Discovery and SQL.
+            from emailmonitor.sources.europepmc_search import EuropePmcSearchRequest
+
+            live_url = EuropePmcSearchRequest(query=effective, page_size=LIVE_PAGE_SIZE).plan_url()
+            return InputPlan(
+                "search_results", "live_europe_pmc", live_url, value.original_query, effective
+            )
         if value.source_id != DEFAULT_SOURCE:
             return InputPlan("unsupported", "source_onboarding_required")
         if effective == provider.QUERY:

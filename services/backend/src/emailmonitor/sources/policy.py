@@ -21,7 +21,8 @@ class Operation(StrEnum):
 class Limits(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     max_concurrent_requests: int = Field(ge=1, le=1)
-    min_request_interval_seconds: float = Field(ge=5, le=86400, allow_inf_nan=False)
+    # 5 s floor for fixture policies is enforced in PolicyProposal; live Europe PMC is 1 s.
+    min_request_interval_seconds: float = Field(ge=1, le=86400, allow_inf_nan=False)
     max_articles_per_job: int = Field(ge=1, le=500)
 
 
@@ -34,14 +35,18 @@ class Retention(BaseModel):
 
 class PolicyProposal(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    execution_mode: Literal["fixture"] = "fixture"
+    execution_mode: Literal["fixture", "live"] = "fixture"
     purpose: Literal["academic_contact_research"]
-    allowed_hosts: list[Literal["synthetic.publisher.example"]] = Field(min_length=1, max_length=1)
+    allowed_hosts: list[Literal["synthetic.publisher.example", "www.ebi.ac.uk"]] = Field(
+        min_length=1, max_length=1
+    )
     allowed_operations: list[Operation] = Field(min_length=1, max_length=8)
     permission_reference: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_-]{1,100}$")
     credential_reference: None = None
-    allowed_regions: list[Literal["test-only"]] = Field(min_length=1, max_length=1)
-    robots_handling: Literal["fixture_no_network"]
+    allowed_regions: list[Literal["test-only", "provider-hosted"]] = Field(
+        min_length=1, max_length=1
+    )
+    robots_handling: Literal["fixture_no_network", "provider_api_terms"]
     limits: Limits
     retention: Retention
     export_contacts_allowed: bool = False
@@ -62,7 +67,23 @@ class PolicyProposal(BaseModel):
             raise ValueError("Export operation and permission must agree")
         if self.retention.excerpt_days and Operation.EXCERPT not in self.allowed_operations:
             raise ValueError("Excerpt retention requires its own operation")
+        # One closed shape per mode (WP-1.5d; the SQL guard binds each to its catalog row).
+        shape = (self.allowed_hosts, self.allowed_regions, self.robots_handling)
+        if self.execution_mode == "fixture":
+            if shape != (["synthetic.publisher.example"], ["test-only"], "fixture_no_network"):
+                raise ValueError("Fixture policy shape required")
+            if self.limits.min_request_interval_seconds < 5:
+                raise ValueError("Fixture policies keep the 5 s minimum interval")
+        elif shape != (["www.ebi.ac.uk"], ["provider-hosted"], "provider_api_terms") or (
+            set(self.allowed_operations) - LIVE_OPERATIONS
+        ):
+            raise ValueError("Live Europe PMC policy shape required")
         return self
+
+
+LIVE_OPERATIONS = frozenset(
+    {Operation.SEARCH, Operation.XML, Operation.EXTRACT, Operation.EXCERPT, Operation.EXPORT}
+)
 
 
 class Revision(BaseModel):

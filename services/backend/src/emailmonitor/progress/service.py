@@ -18,7 +18,7 @@ from emailmonitor.discovery.state import DiscoveryState
 from emailmonitor.extraction.jats_service import JatsParser
 from emailmonitor.extraction.pdf_service import PdfParser
 from emailmonitor.extraction.service import Extraction
-from emailmonitor.fetching.fixture import require_fixture
+from emailmonitor.fetching.fixture import require_fixture_or_live
 from emailmonitor.organizations.database import AuthorizationDenied, RevisionConflict
 from emailmonitor.organizations.roles import Capability
 from emailmonitor.progress.binding import Lease, bound
@@ -73,7 +73,7 @@ class Progress:
         *,
         bindings: ServiceBindings | None = None,
     ) -> None:
-        require_fixture(settings)
+        require_fixture_or_live(settings)
         self.database, self.token, self.settings = database, token, settings
         self.bindings = bindings
         self.discovery = Discovery(database, token, settings)

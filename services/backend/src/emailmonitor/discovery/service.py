@@ -7,6 +7,7 @@ queue payloads and API callers cannot supply parsed HTML or arbitrary fetchers.
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import asdict
+from datetime import UTC, datetime
 from uuid import UUID, uuid4, uuid5
 
 from fastapi import HTTPException
@@ -15,10 +16,15 @@ from sqlalchemy.exc import DBAPIError
 
 from emailmonitor.administration.models import Entitlements, effective_article_cap
 from emailmonitor.config import Settings
-from emailmonitor.discovery.planning import ARTICLE_PATHS, plan_input, staged_bound_reuse_input
+from emailmonitor.discovery.planning import (
+    ARTICLE_PATHS,
+    LIVE_SOURCE,
+    plan_input,
+    staged_bound_reuse_input,
+)
 from emailmonitor.discovery.search import SearchPage
 from emailmonitor.discovery.state import DiscoveryState, advance
-from emailmonitor.fetching.fixture import HOSTS, require_fixture
+from emailmonitor.fetching.fixture import HOSTS, require_fixture_or_live
 from emailmonitor.fetching.safety import classify_url
 from emailmonitor.jobs.ledger import Ledger
 from emailmonitor.jobs.models import JobRequest, canonical
@@ -47,7 +53,7 @@ def policy_fence_denied(error: DBAPIError) -> bool:
 
 class Discovery:
     def __init__(self, database: WorkDatabase, token: WorkAuthority, settings: Settings):
-        require_fixture(settings)
+        require_fixture_or_live(settings)
         self.database, self.token, self.settings = database, token, settings
 
     @contextmanager
@@ -61,6 +67,42 @@ class Discovery:
             if policy_fence_denied(error):
                 raise AuthorizationDenied() from error
             raise
+
+    @staticmethod
+    def _authorize_live(
+        c: Connection,
+        org: UUID,
+        job: UUID,
+        version: int,
+        url: str,
+        search: bool,
+        settings: Settings,
+    ) -> dict[str, object]:
+        """Live Europe PMC (WP-1.5d): process gate, current live policy, SQL admission."""
+        if "europe-pmc" not in settings.live_sources:
+            raise AuthorizationDenied()
+        c.execute(
+            text("SELECT emailmonitor.discovery_source_fence(:org,:job,:version,:source)"),
+            {"org": org, "job": job, "version": version, "source": LIVE_SOURCE},
+        )
+        policy = current_policy(c, org, LIVE_SOURCE)
+        proposal = PolicyProposal.model_validate(policy["policy"])
+        operation = Operation.SEARCH if search else Operation.XML
+        admitted: object = c.execute(
+            text("SELECT emailmonitor.live_source_admitted(:org,:source,:url)"),
+            {"org": org, "source": LIVE_SOURCE, "url": url},
+        ).scalar_one()
+        if not (
+            admitted is True
+            and policy["enabled"] is True
+            and policy["version"] == version
+            and policy["state"] == "approved"
+            and proposal.execution_mode == "live"
+            and proposal.valid_until > datetime.now(UTC)
+            and operation in proposal.allowed_operations
+        ):
+            raise AuthorizationDenied()
+        return policy
 
     @staticmethod
     def _authorize(
@@ -173,15 +215,26 @@ WHERE organization_id=:org AND job_id=:job"""),
             source = plan.source_id
             policy = current_policy(c, org, source)
             version = int(str(policy["version"]))
-            self._authorize(
-                c,
-                org,
-                job,
-                version,
-                plan.start_url,
-                plan.classification == "search_results",
-                source,
-            )
+            if source == LIVE_SOURCE:
+                self._authorize_live(
+                    c,
+                    org,
+                    job,
+                    version,
+                    plan.start_url,
+                    plan.classification == "search_results",
+                    self.settings,
+                )
+            else:
+                self._authorize(
+                    c,
+                    org,
+                    job,
+                    version,
+                    plan.start_url,
+                    plan.classification == "search_results",
+                    source,
+                )
             if existing is not None:
                 if existing["source_id"] != source:
                     raise HTTPException(409, "Plan source conflict; create a new job")
