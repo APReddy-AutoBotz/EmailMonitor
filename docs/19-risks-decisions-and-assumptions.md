@@ -222,3 +222,8 @@ The 2026-11-21 entry "Production transport is blocked on deployment egress" is c
 * **Window by first publication date.** `FIRST_PDATE:[today − N months TO today]` in the Europe PMC query. Keywords with `( ) [ ] :` are refused so the clause cannot be escaped.
 * **Single page.** One search page (≤100 results) per run. Paging through the whole window is later work (WP-2.2 merges and orders results across sources).
 * **No persistence.** Results go to the workbook only. Wiring live runs into the durable job, review and history path is later work (WP-3.x).
+
+### 2026-12-05 — Production service profile: design first (WP-1.4 item 3)
+
+* **Owner choice.** Gate 1 asked for `api`, web and a running worker in Compose with a production runtime configuration, without weakening the fail-closed test guard. The owner chose a reviewed design first ([document 96](96-production-service-profile-design.md)); implementation is a separate work package after review.
+* **Approach.** New closed production models next to the unchanged test models, Compose service names instead of loopback, a per-tenant live source table instead of an environment flag, and a supervised publisher loop. Open decisions: D5 (identity issuer), P1 (local certificate), P2 (migration allowing `execution_mode='live'`), P3 (keep the WP-1.3 CLI as fallback). Until D5 is decided the production profile does not start.

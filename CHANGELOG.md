@@ -1,3 +1,7 @@
+## Production service profile design (WP-1.4 item 3)
+
+- Document 96: design for an explicit production profile (`api`, `worker`, `publisher`, `migrate`) beside the unchanged test runtime, with owner decisions D5 and P1–P3. Design only; no code.
+
 ## Live Europe PMC keyword run (WP-1.3)
 
 - `discovery/live_run.py`: `python -m emailmonitor.discovery.live_run` runs one live Europe PMC keyword search for a flagged tenant through the egress proxy and writes a formula-safe XLSX outside the repository; `test_live_run.py`; runbook section in document 95; counts-only report `reports/wp-1.3-europe-pmc-live-run-2026-12-05.json`.
