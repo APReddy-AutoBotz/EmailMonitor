@@ -5,7 +5,8 @@ take addresses that appear literally in each author's affiliation text, and comp
 them with the JATS-derived contacts of the same articles (the 180 articles of the
 WP-1.4 benchmark): coverage, agreement on the person, and time. This is a
 measurement only. It does not change the extraction ladder and produces no
-contacts for outreach.
+contacts for outreach. Gate 1c (document 19) rejected it as a ladder step; it
+stays as a report tool.
 
 Usage, inside a one-off ``worker`` container (document 95), with the WP-1.4
 workbook mounted read-only:

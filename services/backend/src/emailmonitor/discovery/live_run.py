@@ -3,7 +3,7 @@
 Usage, inside an application container of the Compose deployment (document 95):
 
     python -m emailmonitor.discovery.live_run --tenant UUID --query "myocardial infarction" \
-        --months 24 --target-contacts 100 --concurrency 3 --out /exports/run.xlsx
+        --months 24 --target-contacts 100 --out /exports/run.xlsx
 
 Controls, all checked before any network request:
 
@@ -58,8 +58,9 @@ APPROVAL_VALIDITY = timedelta(days=1)
 MAX_TARGET_CONTACTS = 1000
 # The connector approval caps articles per job at 500 (LiveApiLimits).
 MAX_ARTICLES = 500
-# Owner decision 2026-12-05 (document 19): concurrency 3 with automatic fall-back.
-DEFAULT_CONCURRENCY = EUROPE_PMC_MAX_CONCURRENCY
+# Owner decision at gate 1c (document 19): default 1; 2-3 only when configured
+# (--concurrency), with the automatic fall-back to 1.
+DEFAULT_CONCURRENCY = 1
 # A 429/503 back-off up to this long is waited out (Retry-After honoured, nothing
 # requested meanwhile); a longer one ends the run with the results so far.
 BACKOFF_WAIT_SECONDS = 120.0

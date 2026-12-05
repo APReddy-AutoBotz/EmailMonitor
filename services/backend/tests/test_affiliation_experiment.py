@@ -224,6 +224,7 @@ def test_execute_reports_counts_and_writes_detail_only_to_the_workbook() -> None
         transport_factory=factory,
         now=lambda: NOW,
         throttle=SourceThrottle(1.0, max_concurrent=3, clock=clock, sleep=clock.sleep),
+        concurrency=3,
     )
     assert len(factory.transport.urls) == 1 and "resultType=core" in factory.transport.urls[0]
     comparison = summary["comparison"]
@@ -297,6 +298,7 @@ def test_batch_size_is_bounded_and_splits_requests() -> None:
         transport_factory=factory,
         now=lambda: NOW,
         throttle=SourceThrottle(1.0, max_concurrent=3, clock=clock, sleep=clock.sleep),
+        concurrency=3,
         batch_size=1,
     )
     assert len(factory.transport.urls) == 3 and summary["batch_size"] == 1

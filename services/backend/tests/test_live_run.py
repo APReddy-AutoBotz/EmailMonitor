@@ -311,7 +311,7 @@ def test_concurrency_is_bounded_before_any_transport(tmp_path: Path) -> None:
         assert factory.proxies == []
 
 
-def test_concurrency_three_is_the_default_and_is_reported(tmp_path: Path) -> None:
+def test_concurrency_three_by_configuration_is_reported(tmp_path: Path) -> None:
     factory = Factory()
     clock = FakeClock()
     summary = run(
@@ -325,6 +325,7 @@ def test_concurrency_three_is_the_default_and_is_reported(tmp_path: Path) -> Non
         transport_factory=factory,
         now=lambda: NOW,
         throttle=SourceThrottle(1, max_concurrent=3, clock=clock, sleep=clock.sleep),
+        concurrency=3,
     )
     assert factory.max_connections == 3
     assert summary["concurrency"] == {
@@ -335,3 +336,23 @@ def test_concurrency_three_is_the_default_and_is_reported(tmp_path: Path) -> Non
         "ttfb_baseline_median_ms": None,
         "ttfb_latest_median_ms": None,
     }
+
+
+def test_default_concurrency_is_one(tmp_path: Path) -> None:
+    from emailmonitor.discovery import live_run
+
+    assert live_run.DEFAULT_CONCURRENCY == 1
+    factory = Factory()
+    summary = run(
+        tenant=TENANT_A,
+        keyword="myocardial infarction",
+        months=24,
+        target_contacts=100,
+        max_articles=10,
+        out=tmp_path / "c1.xlsx",
+        env=ENV,
+        transport_factory=factory,
+        now=lambda: NOW,
+    )
+    assert factory.max_connections == 1
+    assert summary["concurrency"]["configured"] == 1
