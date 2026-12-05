@@ -196,4 +196,4 @@ The owner's answers of 2026-12-05 are recorded in [document 93](93-revised-scope
 5. **Unchanged and still binding:** no guessed or generated email addresses; evidence for every extracted address; no bypass of CAPTCHA, login, paywall or robots restrictions; no IP, identity or mailbox rotation; tenant isolation tested with two tenants; untrusted content can never trigger network access, code or sending.
 6. **Safe defaults for open decisions D1–D7** (document 93 section 10): no push to `main` before approval; no publisher host fetched outside an owner-approved list; corresponding author only; sources needing keys or a contact identity stay off; self-hosted / own Google app only; sending limited to seed addresses; no distribution licence.
 
-Known gap in document 93: it cites requirements NR-D01 and NR-D02 (one deployment for PC, self-hosted and hosted; network-level egress proxy) in section 2 but has no table defining them. Until the owner adds them, the egress proxy requirement is taken from document 94 section 1 decision 3 and WP-1.1.
+NR-D01–D03 (deployment and operation) are now defined in [document 93](93-revised-scope-and-requirements.md) section 3a.

@@ -2,7 +2,7 @@
 
 - Record the owner decisions of 2026-12-05 ([document 93](docs/93-revised-scope-and-requirements.md)) and the build plan ([document 94](docs/94-build-plan-claude-code.md)); add `CLAUDE.md`.
 - Charter, AGENTS.md, documents 18 and 90: Reach (governed sending) and Monitor (reply triage) become modules behind their own gates; publisher landing pages and PDFs on approved hosts are in scope; live access only through the egress proxy. The unchanged safety invariants (no guessed addresses, evidence, no CAPTCHA/login/paywall/robots bypass, no rotation, tenant isolation, untrusted content) are kept word for word or tightened.
-- Document 19: 2026-12-05 decisions, safe defaults for D1–D7, and the undefined NR-D01/NR-D02 references in document 93. Document 16: one backlog row per work package WP-0.1–WP-7.3. Document 22 and README: current status.
+- Document 19: 2026-12-05 decisions, safe defaults for D1–D7. Document 93 gains section 3a (NR-D01–D03, deployment and operation). Document 16: one backlog row per work package WP-0.1–WP-7.3. Document 22 and README: current status.
 
 ## Open Access truthful pipeline — local candidate
 

@@ -40,6 +40,14 @@ Unchanged and still binding: no guessed or generated email addresses; evidence f
 | NR-F12 | **Output.** XLSX and CSV with the columns in section 7, formula-safe (existing EM-011 rules), plus the existing outreach presets. |
 | NR-F13 | **Evidence.** Every row keeps where the email was seen (API record, page URL, or PDF URL + page), the exact text excerpt and a digest. Raw full text is not retained by default (owner decision 2026-11-21: raw retention 0 hours). |
 
+## 3a. Requirements — Deployment and operation
+
+| ID | Requirement |
+|---|---|
+| NR-D01 | **One product, three ways to run it.** The same code and the same container images run on the owner's Windows PC (Docker Desktop with WSL2), on a publisher's own server (self-hosted), and as the owner's hosted multi-tenant service. Differences between the three are configuration only, never code forks ([charter](00-product-charter.md), customer boundaries). |
+| NR-D02 | **Network-level egress control.** Application containers have no direct route to the internet. All outbound traffic passes one allowlisting egress proxy: HTTPS only, allowlist generated from approved API sources and the tenant's approved publisher hosts, private/loopback/link-local/cloud-metadata destinations refused after DNS resolution, request logs without key-bearing query strings. The in-process checks of EM-004 stay in place. This closes the 2026-11-21 production-transport blocker in [document 19](19-risks-decisions-and-assumptions.md). |
+| NR-D03 | **Ad hoc and scheduled.** Every Find job can run on demand (keyword or pasted link) or on a schedule (NR-F11). Inbox checks (NR-M01) and manager digests (NR-M11) run on schedules with a manual "run now". Schedules survive restarts. |
+
 ## 4. Requirements — Reach (sending)
 
 | ID | Requirement |
