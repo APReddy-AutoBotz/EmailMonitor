@@ -2,6 +2,39 @@
 
 **Baseline:** 2026-10-08. **Current implementation checkpoint:** scoped synthetic/offline foundations EM-001–014 are independently reviewed and exact-head CI-verified in unmerged Drafts. Earlier partial EM-004 records remain historical in the reports; its scoped protected-fetch/sandbox acceptance and dependency gates subsequently closed. EM-015/016 require real-source permissions and authorized samples. A bounded partial EM-017 disposable synthetic restore exercise can proceed independently on EM-013/014; full staging/deployment acceptance remains unmet. Complexity labels are relative planning estimates, not calendar commitments. One reviewable PR per task or smaller accepted slice.
 
+## Work packages from the December 2026 build plan
+
+Owner decisions of 2026-12-05 ([document 93](93-revised-scope-and-requirements.md)) and the build plan ([document 94](94-build-plan-claude-code.md)) define the work after the EM tasks above. One work package per pull request, branched from `main`; each phase ends at a review gate where work stops until the owner says to continue. Acceptance criteria for each package are in document 94. Status is kept in [document 22](22-implementation-status.md).
+
+| WP | Phase | Work | Requirements | Owner decision needed |
+|---|---|---|---|---|
+| WP-0.1 | 0 | Fast-forward `main` to the newest tip; record CI on `main`; remove stale worktree | — | D1 |
+| WP-0.2 | 0 | Baseline docs aligned with document 93 | — | — |
+| WP-1.1 | 1 | Compose deployment (`local`, `server`) with internal network and allowlisting egress proxy; `scripts/local-up.ps1` | NR-F06 | — |
+| WP-1.2 | 1 | Production protected gateway through the proxy, in-process checks kept; closes the doc 19 production-transport blocker | NR-F05 | — |
+| WP-1.3 | 1 | Europe PMC live for one tenant flag, keyword to XLSX | NR-F01, F03, F12, F13 | D4 (none needed for Europe PMC) |
+| WP-2.1 | 2 | Live PubMed, OpenAlex, Crossref, Unpaywall connectors with budgets and back-off | NR-F03 | D4 |
+| WP-2.2 | 2 | Discovery orchestrator: merge, de-duplicate, newest first | NR-F03, F04 | — |
+| WP-2.3 | 2 | Email resolution ladder (JATS, PubMed, landing page, PDF in isolated parser) | NR-F05, F13 | — |
+| WP-2.4 | 2 | Publisher host policy: approval flow, robots, per-host throttle, stop rules; starter host list proposal | NR-F06 | D2 |
+| WP-2.5 | 2 | Link mode live: URL classification and same-host expansion | NR-F02 | D2 |
+| WP-2.6 | 2 | Manual fallback through document/batch intake | NR-F08 | — |
+| WP-3.1 | 3 | Goal-driven job: target N, time budget, stop reasons, progress | NR-F01, F09 | D3 |
+| WP-3.2 | 3 | History, repeats, saved and scheduled searches, export columns | NR-F10, F11, F12 | — |
+| WP-3.3 | 3 | Benchmark harness and one recorded run | NR-F07, section 6 | — |
+| WP-4.1 | 4 | Mailbox model and connectors (Graph, Gmail API, IMAP/SMTP), encrypted secrets, setup checks | NR-R01–R04 | D5 |
+| WP-4.2 | 4 | Versioned templates with merge fields and preview | NR-R05 | — |
+| WP-4.3 | 4 | Campaigns: approval, pacing, suppression re-check, unsubscribe, send log, seed allowlist | NR-R06–R10 | D6 |
+| WP-5.1 | 5 | Inbox ingestion, thread matching, deterministic pre-checks | NR-M01–M03 | — |
+| WP-5.2 | 5 | Decision-provider interface with Jev adapter, abstention and rules-only fallback | NR-M04–M06, M09 | D4 |
+| WP-5.3 | 5 | Evaluation set (≥200 synthetic/redacted replies) and per-bucket report | NR-M12 | — |
+| WP-5.4 | 5 | Automatic actions and attention queue | NR-M07, M08 | — |
+| WP-6.1 | 6 | Manager dashboard per journal and mailbox | NR-M10 | — |
+| WP-6.2 | 6 | Scheduled manager digest | NR-M11 | — |
+| WP-7.1 | 7 | Self-host package: images, install guide, backup/restore, upgrades | EM-017 | D7 |
+| WP-7.2 | 7 | Hosted mode: onboarding, usage metering, support access | EM-013, EM-017 | D5 |
+| WP-7.3 | 7 | Owner decisions D5–D7 as configuration and documentation | EM-018 | D5–D7 |
+
 ## Core tasks
 
 ### EM-001 — Reproducible scaffold and offline fixture harness (M)
@@ -80,9 +113,10 @@ Depends EM-016/017 plus owner/customer decisions. Finalize SBOM/license/security
 
 EM-EXT-01: bounded OCR adapter and evaluation, after EM-008/016 and dependency review.
 EM-EXT-02: approved wider-web/institutional identity enrichment, after EM-015/016 and source-purpose review.
-EM-EXT-03: recurring saved searches and freshness workflow, after EM-013/014.
-EM-EXT-04: governed outreach, provider authentication and suppression, after a separate product/legal gate.
-EM-EXT-05: replaceable AI reply triage and manuscript intake, after EM-EXT-04 and processor/security review.
+EM-EXT-03 (historical): recurring saved searches and freshness workflow, after EM-013/014.
+EM-EXT-03, EM-EXT-04 and EM-EXT-05 are superseded (2026-12-05) by NR-F11 (WP-3.2), Reach (WP-4.x) and Monitor (WP-5.x, WP-6.x) above. Manuscript storage and editorial integration remain deferred.
+EM-EXT-04 (historical): governed outreach, provider authentication and suppression, after a separate product/legal gate.
+EM-EXT-05 (historical): replaceable AI reply triage and manuscript intake, after EM-EXT-04 and processor/security review.
 
 No extension is part of the first Codex prompt. Exact task dates are intentionally not promised; use measured velocity and source-approval lead times after EM-001.
 

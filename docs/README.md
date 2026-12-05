@@ -84,3 +84,6 @@ Versioning: documents use Git history; public API uses `/api/v1`; event/schema r
 
 - [81 — Retained job timing](81-retained-job-timing.md)
 - [80 — Contextual contact suppression](80-contextual-contact-suppression.md)
+
+- [93 — Revised scope and requirements (owner decisions 2026-12-05)](93-revised-scope-and-requirements.md)
+- [94 — Build plan for Claude Code (December 2026)](94-build-plan-claude-code.md)

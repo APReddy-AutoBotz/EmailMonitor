@@ -6,7 +6,9 @@
 
 Goal: let an approved organisation run the Open Access pipeline ([document 88](88-open-access-pipeline.md)) against Europe PMC, OpenAlex, Crossref and bioRxiv with the same guarantees the offline pipeline has today, plus enforced egress, throttling, credentials and durable state.
 
-Non-goals: generic web crawling, following publisher landing pages or PDF links found in API responses, any bypass of access controls, and any change to the extraction/association rules.
+Non-goals: generic web crawling, any bypass of access controls, and any change to the extraction/association rules.
+
+**Changed 2026-12-05 ([document 93](93-revised-scope-and-requirements.md)).** Following DOI landing pages and article PDFs is no longer a non-goal: it is the core of the email resolution ladder (NR-F05), limited to publisher hosts on the tenant's approved host list with robots.txt, per-host throttle, honest User-Agent and stop rules (NR-F06). Links found in API responses are still untrusted data: they are fetched only when they resolve to an approved host, never to discover new hosts. The production-transport blocker recorded in document 19 (2026-11-21) is addressed by the network-level egress proxy planned in [document 94](94-build-plan-claude-code.md) WP-1.1/1.2; until those land, nothing live is reachable.
 
 ## Request path (per hop)
 

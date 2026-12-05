@@ -8,10 +8,11 @@ EmailMonitor discovers academic articles via keywords, DOIs, search results, or 
 
 ## Current Project Status
 
-> **Status Update (2026-11-11):**  
-> - **Staging Integration Candidate:** 299 commits across 70 pull requests staged on branch [`codex/checkpoint-recovered-focus-20261111`](https://github.com/APReddy-AutoBotz/EmailMonitor/pull/70) (PR #70).
-> - **Verified Capabilities:** Tasks EM-001 through EM-013 are verified offline across 600+ tests—including multi-tenant PostgreSQL Row-Level Security (RLS), Celery/RabbitMQ transactional outbox, SSRF & DNS-pinned protected fetch, synthetic HTML/PDF/tooltip extraction, deterministic author-email association, formula-safe CSV/XLSX export, and a full React/Vite operator SPA.
-> - **Next Production Milestones:** Resolving headless Chromium CI runner isolation, merging PR #70 into `main`, and onboarding direct Open Access APIs (OpenAlex, Europe PMC JATS XML, Crossref). See the [Open Access strategic roadmap](docs/25-open-access-strategic-roadmap.md) and [status ledger](docs/22-implementation-status.md).
+> **Status update (2026-12-05):**
+> - **Scope revised by the owner:** three modules. *Find* (keyword or link → recent articles → author emails with evidence → Excel/CSV) is built first; *Reach* (governed template sending from each journal's mailboxes) and *Monitor* (inbox triage with the Jev decision model and manager dashboards) follow behind their own gates. See [document 93](docs/93-revised-scope-and-requirements.md) and the build plan in [document 94](docs/94-build-plan-claude-code.md).
+> - **Code state:** synthetic/offline verification through EM-013, Open Access pipeline OA-001–OA-030 (Europe PMC as its own fixture-only source). All work sits on the stacked branch `feat/oa-030-europe-pmc-source`; fast-forwarding `main` to it awaits owner approval (WP-0.1, decision D1).
+> - **Not yet possible:** any live network call. Live access needs the egress-proxy deployment of phase 1 (WP-1.1/1.2). No sending or AI triage exists yet.
+> - Details: [status ledger](docs/22-implementation-status.md), [backlog](docs/16-delivery-backlog.md).
 
 ---
 
