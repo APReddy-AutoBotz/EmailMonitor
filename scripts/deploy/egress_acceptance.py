@@ -54,6 +54,9 @@ EXPECT_DENIED = [
     "proxy_name_to_metadata",
     "proxy_name_to_cgnat",
     "proxy_name_to_ula_v6",
+    "proxy_name_to_unspecified_v6",
+    "proxy_name_to_teredo_v6",
+    "proxy_name_to_6to4_v6",
     "proxy_port_80",
     "proxy_port_8443",
     "proxy_port_22",
@@ -119,6 +122,15 @@ def main(argv: list[str]) -> int:
                 "proxy_name_to_public_control: expected status:200, got "
                 + app["proxy_name_to_public_control"]
             )
+        # The IPv6 control must pass R5 and then fail only for lack of an IPv6
+        # route (503), proving the new IPv6 ranges did not swallow all of IPv6.
+        if app["proxy_name_to_public_v6_control"] in (DENIED, "status:none") or not app[
+            "proxy_name_to_public_v6_control"
+        ].startswith("status:5"):
+            failures.append(
+                "proxy_name_to_public_v6_control: expected a 5xx (not 403), got "
+                + app["proxy_name_to_public_v6_control"]
+            )
         if app["proxy_allowlisted_https"] != "https_status:200":
             failures.append(
                 "proxy_allowlisted_https: expected https_status:200, got "
@@ -127,6 +139,9 @@ def main(argv: list[str]) -> int:
 
         proxy_id = run([*BASE, "ps", "-q", "egress-proxy"], env=env).strip()
         inspect = json.loads(run(["docker", "inspect", proxy_id]))[0]
+        report["squid_version"] = run(
+            ["docker", "exec", proxy_id, "/usr/sbin/squid-gnutls", "-v"]
+        ).splitlines()[0]
         networks = inspect["NetworkSettings"]["Networks"]
         egress_net = f"{PROJECT}_em-egress"
         published = {k: v for k, v in (inspect["NetworkSettings"]["Ports"] or {}).items() if v}
