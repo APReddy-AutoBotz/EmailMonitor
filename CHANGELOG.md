@@ -1,3 +1,7 @@
+## Installed acceptance publisher retries transient claim refusals (WP-1.4 item 4)
+
+- `scripts/isolation/test_installed_operator_acceptance.py` and `test_installed_xml_acceptance.py`: the background publisher retries a `publish-once` claim refusal with SQLSTATE 55P03, 40P01 or 40001 on its next pass (at most 25 in a row) instead of stopping, as the runtime contract expects. Root cause of the recurring `export_preview` ready-wait `TimeoutError`. Other failures still stop the publisher and fail the test.
+
 ## Live Europe PMC keyword run (WP-1.3)
 
 - `discovery/live_run.py`: `python -m emailmonitor.discovery.live_run` runs one live Europe PMC keyword search for a flagged tenant through the egress proxy and writes a formula-safe XLSX outside the repository; `test_live_run.py`; runbook section in document 95; counts-only report `reports/wp-1.3-europe-pmc-live-run-2026-12-05.json`.
