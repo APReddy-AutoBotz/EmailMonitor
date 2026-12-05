@@ -7,8 +7,6 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from pdf_fixture_builder import document
-
 from emailmonitor.discovery import email_ladder
 from emailmonitor.discovery.email_ladder import (
     LadderArticle,
@@ -25,6 +23,7 @@ from emailmonitor.extraction.citation_meta import parse_citation_page
 from emailmonitor.extraction.jats import parse_jats_xml
 from emailmonitor.extraction.pdf_contacts import parse_pdf_contacts
 from emailmonitor.sources.openaccess import PmcIdentifier
+from pdf_fixture_builder import document
 
 ROOT = Path(__file__).resolve().parents[3]
 JATS = ROOT / "fixtures" / "jats"
