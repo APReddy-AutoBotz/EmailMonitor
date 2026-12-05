@@ -82,7 +82,7 @@ The committed report is [reports/wp-1.1-egress-acceptance-2026-12-05.json](../re
 * **Licence.** Squid is GPL-2.0. It runs as an unmodified upstream container image that is pulled, not built or shipped by this repository. Distributing it inside a self-host package (WP-7.1) needs the licence check of AGENTS.md rule 9 and decision D7.
 * **First start.** On one interrupted first start RabbitMQ logged `eacces` reading `.erlang.cookie`; a clean start (`down -v`, `up`) was healthy. Recorded, not reproduced.
 
-## Live Europe PMC keyword run (WP-1.3)
+## Live Europe PMC keyword run (WP-1.3, paging and timings WP-1.4)
 
 `emailmonitor.discovery.live_run` runs one keyword search against live Europe PMC for one tenant and writes a formula-safe XLSX. It runs in a one-off `worker` container, so the only way out is the egress proxy.
 
@@ -92,11 +92,13 @@ $tenant = '<tenant uuid>'
 docker compose --project-directory $c --env-file "$c\.env" --env-file "$c\local.env" --profile local run --rm --no-deps `
   -v "$env:USERPROFILE\EmailMonitor-exports:/exports" `
   -e "EM_LIVE_EUROPE_PMC_TENANTS=$tenant" -e "EM_LIVE_EUROPE_PMC_APPROVAL=owner-decision-2026-11-19" `
-  worker python -m emailmonitor.discovery.live_run --tenant $tenant --query "myocardial infarction" --months 24 --max-results 100 --out /exports/run.xlsx
+  worker python -m emailmonitor.discovery.live_run --tenant $tenant --query "myocardial infarction" --months 24 --target-contacts 100 --max-articles 500 --out /exports/run.xlsx
 ```
 
 * **Tenant flag.** `EM_LIVE_EUROPE_PMC_TENANTS` (comma-separated tenant ids) is empty by default; any tenant not listed is refused with `live_source_not_enabled_for_tenant` before a transport is built. `EM_LIVE_EUROPE_PMC_APPROVAL` names the owner decision and is required.
 * **Window.** `--months` (1–120) adds `FIRST_PDATE:[start TO today]` to the query; the search request adds `OPEN_ACCESS:y AND IN_EPMC:y`. Keywords containing `( ) [ ] :` are refused so the window clause cannot be bypassed.
-* **Limits.** One search page of at most 100 results, then one full-text JATS request per open-access hit, at one request per second, concurrency 1, raw full text kept 0 hours.
-* **Output.** The workbook (sheets Contacts, Articles, Run) is written only to `--out`, which must not already exist. Mount a folder outside the repository. Standard output carries counts only. Rows with formula or control characters are withheld and counted, not rewritten.
+* **Paging.** Search pages (100 results, newest first) are followed with Europe PMC's `cursorMark` until `--target-contacts` contacts (1–1000) are found, `--max-articles` articles (1–500) have been examined, or the window has no more results. The Run sheet gives `stop_reason` (`target_contacts_reached`, `max_articles_reached`, `window_exhausted`) and `seconds_to_contacts` milestones.
+* **Limits.** One full-text JATS request per open-access hit, at most one request start per second, concurrency 1, raw full text kept 0 hours. One TLS tunnel to `www.ebi.ac.uk` is kept open and reused while the origin allows it (HTTP/1.1, no `Connection: close`, idle under 30 s, below the proxy's 60 s `read_timeout`); a kept tunnel that turns out closed is replaced once.
+* **Timings.** The Timings sheet has one row per request (CONNECT, TLS handshake, time to first byte, body, total, reuse); the Run sheet and stdout carry the median, p90 and total per phase. No URLs or addresses are in these rows.
+* **Output.** The workbook (sheets Contacts, Articles, Run, Timings) is written only to `--out`, which must not already exist. Mount a folder outside the repository. Standard output carries counts only. Rows with formula or control characters are withheld and counted, not rewritten.
 * **Review.** Each contact carries the review status from the existing eligibility rules (`needs_review`, `eligible` or `suppressed`) with reasons. The run does not write to the database; the persisted review and history path is later work (WP-3.x).

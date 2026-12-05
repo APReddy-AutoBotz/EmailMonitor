@@ -1,3 +1,9 @@
+## Live latency, connection reuse and paging (WP-1.4 item 2)
+
+- `fetching/egress.py`: per-request `RequestTiming` (CONNECT, TLS, time to first byte, body, total, reuse) and one kept TLS tunnel per host (HTTP/1.1 keep-alive only, 30 s idle limit, stale tunnel replaced once, fresh requests never retried).
+- `discovery/openaccess_orchestrator.discover_europe_pmc_until`: follows `cursorMark` pages until N contacts, an article ceiling or the end of the window.
+- `discovery/live_run.py`: `--target-contacts`, `--max-articles`, `seconds_to_contacts` milestones, timing summary and a Timings sheet; counts-only report `reports/wp-1.4-europe-pmc-latency-2026-12-05.json`.
+
 ## Live Europe PMC keyword run (WP-1.3)
 
 - `discovery/live_run.py`: `python -m emailmonitor.discovery.live_run` runs one live Europe PMC keyword search for a flagged tenant through the egress proxy and writes a formula-safe XLSX outside the repository; `test_live_run.py`; runbook section in document 95; counts-only report `reports/wp-1.3-europe-pmc-live-run-2026-12-05.json`.
