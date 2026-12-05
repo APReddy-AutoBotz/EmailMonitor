@@ -81,3 +81,22 @@ The committed report is [reports/wp-1.1-egress-acceptance-2026-12-05.json](../re
 * **IPv6.** The Docker networks are IPv4-only. IPv6 rules are in place for hosts that later enable IPv6.
 * **Licence.** Squid is GPL-2.0. It runs as an unmodified upstream container image that is pulled, not built or shipped by this repository. Distributing it inside a self-host package (WP-7.1) needs the licence check of AGENTS.md rule 9 and decision D7.
 * **First start.** On one interrupted first start RabbitMQ logged `eacces` reading `.erlang.cookie`; a clean start (`down -v`, `up`) was healthy. Recorded, not reproduced.
+
+## Live Europe PMC keyword run (WP-1.3)
+
+`emailmonitor.discovery.live_run` runs one keyword search against live Europe PMC for one tenant and writes a formula-safe XLSX. It runs in a one-off `worker` container, so the only way out is the egress proxy.
+
+```powershell
+$c = 'E:\EmailMonitor\deploy\compose'
+$tenant = '<tenant uuid>'
+docker compose --project-directory $c --env-file "$c\.env" --env-file "$c\local.env" --profile local run --rm --no-deps `
+  -v "$env:USERPROFILE\EmailMonitor-exports:/exports" `
+  -e "EM_LIVE_EUROPE_PMC_TENANTS=$tenant" -e "EM_LIVE_EUROPE_PMC_APPROVAL=owner-decision-2026-11-19" `
+  worker python -m emailmonitor.discovery.live_run --tenant $tenant --query "myocardial infarction" --months 24 --max-results 100 --out /exports/run.xlsx
+```
+
+* **Tenant flag.** `EM_LIVE_EUROPE_PMC_TENANTS` (comma-separated tenant ids) is empty by default; any tenant not listed is refused with `live_source_not_enabled_for_tenant` before a transport is built. `EM_LIVE_EUROPE_PMC_APPROVAL` names the owner decision and is required.
+* **Window.** `--months` (1–120) adds `FIRST_PDATE:[start TO today]` to the query; the search request adds `OPEN_ACCESS:y AND IN_EPMC:y`. Keywords containing `( ) [ ] :` are refused so the window clause cannot be bypassed.
+* **Limits.** One search page of at most 100 results, then one full-text JATS request per open-access hit, at one request per second, concurrency 1, raw full text kept 0 hours.
+* **Output.** The workbook (sheets Contacts, Articles, Run) is written only to `--out`, which must not already exist. Mount a folder outside the repository. Standard output carries counts only. Rows with formula or control characters are withheld and counted, not rewritten.
+* **Review.** Each contact carries the review status from the existing eligibility rules (`needs_review`, `eligible` or `suppressed`) with reasons. The run does not write to the database; the persisted review and history path is later work (WP-3.x).
