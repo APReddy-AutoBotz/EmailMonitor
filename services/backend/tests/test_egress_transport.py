@@ -108,6 +108,7 @@ class FakeProxy:
     refuse: bool = False
     certificate_host: str = HOST
     stall: bool = False
+    silent_close: bool = False
     connects: list[str] = field(default_factory=list)
     requests: list[bytes] = field(default_factory=list)
 
@@ -153,6 +154,8 @@ class FakeProxy:
                     return
                 request += chunk
             self.requests.append(request)
+            if self.silent_close:
+                return
             if self.stall:
                 threading.Event().wait(3)
                 return
@@ -319,10 +322,39 @@ def test_untrusted_ca_is_refused(pki: Pki, proxy: FakeProxy) -> None:
 
 def test_stalled_origin_is_bounded_by_the_deadline(pki: Pki, proxy: FakeProxy) -> None:
     proxy.stall = True
-    with pytest.raises(FetchDenied, match="egress_(deadline_exceeded|connection_denied)"):
+    with pytest.raises(FetchDenied, match="egress_deadline_exceeded"):
         transport(pki, proxy, deadline_seconds=1.0).get(
             classify_url(SEARCH_URL, HOSTS), Operation.SEARCH, 1000
         )
+
+
+def test_tunnel_closed_before_any_reply_is_reported_as_no_response(
+    pki: Pki, proxy: FakeProxy
+) -> None:
+    """Live finding 2026-12-05: Squid closes an idle tunnel after its read limit
+    while the origin has sent nothing; that is not a framing error."""
+    proxy.silent_close = True
+    with pytest.raises(FetchDenied, match="egress_no_response"):
+        transport(pki, proxy).get(classify_url(XML_URL, HOSTS), Operation.XML, 1000)
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        http("200 OK", {"Content-Type": "application/xml", "Content-Length": "100"}, b"<a>"),
+        http(
+            "200 OK",
+            {"Content-Type": "application/xml", "Transfer-Encoding": "chunked"},
+            chunked(b"<article>" * 20)[:-5],
+        ),
+    ],
+)
+def test_body_cut_off_before_its_end_is_truncated(
+    pki: Pki, proxy: FakeProxy, response: bytes
+) -> None:
+    proxy.response = response
+    with pytest.raises(FetchDenied, match="egress_response_truncated"):
+        transport(pki, proxy).get(classify_url(XML_URL, HOSTS), Operation.XML, 10_000)
 
 
 def test_oversized_headers_are_refused(pki: Pki, proxy: FakeProxy) -> None:
