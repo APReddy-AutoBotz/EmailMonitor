@@ -73,6 +73,8 @@ Every CI job re-run during Phase 1 is listed here with run number, test and caus
 
 | Date | PR / branch | Workflow / job | Run (attempt) | Test | Cause | Outcome |
 |---|---|---|---|---|---|---|
+| 2026-12-05 | #78 `feat/wp-1.1-egress-proxy` at `9d2a704` | Synthetic transport isolation / installed-operator | 47504030965 (attempt 1 failed; failed jobs re-run) | `scripts/isolation/test_installed_operator_acceptance.py::test_required_installed_https_operator_journey` and `::test_required_installed_retained_reuse_journey` | Browser login timed out at the keyword worker stage (`installed_login_deadline`, callback document phase 22.6 s). WP-1.1 does not touch the operator UI, browser or service runtime; same family as the Phase 0 `installed-operator` TimeoutError | Re-run requested; result recorded below |
+| 2026-12-05 | #78 `feat/wp-1.1-egress-proxy` at `9d2a704` | Scaffold / backend (and the scaffold join that depends on it) | 47504030859 (attempt 1) | `services/backend/tests/test_application_check_phases.py` (17 tests) | **Real defect, not a flake.** `scripts/check.sh` gained `scripts/deploy` in the ruff/mypy paths; the exact-command test was not updated | Fixed in `2415f26` (185 tests pass locally in Linux); not re-run, a new run follows the push |
 
 Local (non-CI) runs that failed and were repeated are noted in the WP rows: WP-1.1 acceptance failed once because the one real Europe PMC request exceeded the probe's 8 s read limit (proxy CONNECT succeeded); the limit for that request was raised to 30 s and the run passed.
 
