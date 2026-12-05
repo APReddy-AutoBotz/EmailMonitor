@@ -10,8 +10,6 @@ from urllib.parse import parse_qs, urlsplit
 from uuid import UUID
 
 import pytest
-from test_europepmc_live import FakeClock, ReplayTransport, search_body
-
 from emailmonitor.discovery.live_run import (
     CONTACT_COLUMNS,
     LiveRunConfig,
@@ -23,6 +21,7 @@ from emailmonitor.discovery.live_run import (
 from emailmonitor.fetching.safety import FetchDenied
 from emailmonitor.sources.europepmc_live import SourceThrottle
 from emailmonitor.sources.policy import Operation
+from test_europepmc_live import FakeClock, ReplayTransport, search_body
 
 TENANT_A = UUID("00000000-0000-4000-8000-00000000000a")
 TENANT_B = UUID("00000000-0000-4000-8000-00000000000b")
