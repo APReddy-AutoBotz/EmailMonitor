@@ -355,4 +355,5 @@ def test_default_concurrency_is_one(tmp_path: Path) -> None:
         now=lambda: NOW,
     )
     assert factory.max_connections == 1
-    assert summary["concurrency"]["configured"] == 1
+    concurrency = summary["concurrency"]
+    assert isinstance(concurrency, dict) and concurrency["configured"] == 1
