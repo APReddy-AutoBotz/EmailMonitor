@@ -252,8 +252,8 @@ def test_two_tenants_get_separate_principals_and_configs(admin_url: str, tmp_pat
     compose_url = f"postgresql+pg8000://unused:unused@postgres:5432/{database}"
     assert provision.database_name(compose_url) == database
     engine = create_engine(admin_url)
+    written: list[dict[str, object]] = []
     try:
-        written: list[dict[str, object]] = []
         for index, organization in enumerate(organizations):
             out = tmp_path / f"tenant-{index}"
             out.mkdir()
@@ -338,4 +338,33 @@ def test_two_tenants_get_separate_principals_and_configs(admin_url: str, tmp_pat
                 finally:
                     service.engine.dispose()
     finally:
+        # Shared CI database: leave no service principal or login behind (the
+        # restore exercises require only their own two tenants' authority).
+        with engine.begin() as connection:
+            for result in written:
+                for key in ("worker_principal", "publisher_principal"):
+                    principal = UUID(str(result[key]))
+                    for table in ("admission_requests", "source_resource_requests"):
+                        connection.execute(
+                            text(
+                                f"DELETE FROM emailmonitor.{table} WHERE service_delegation IN "
+                                "(SELECT id FROM emailmonitor.service_delegations "
+                                "WHERE principal_id=:id)"
+                            ),
+                            {"id": principal},
+                        )
+                    for table, column in (
+                        ("service_audit", "principal_id"),
+                        ("service_delegations", "principal_id"),
+                        ("service_principals", "id"),
+                    ):
+                        connection.execute(
+                            text(f"DELETE FROM emailmonitor.{table} WHERE {column}=:id"),
+                            {"id": principal},
+                        )
+            for organization in organizations:
+                for kind in ("worker", "publisher"):
+                    connection.exec_driver_sql(
+                        f"DROP ROLE IF EXISTS em_{kind}_{organization.hex[:8]}"
+                    )
         engine.dispose()
