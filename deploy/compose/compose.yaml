@@ -1,0 +1,105 @@
+# EmailMonitor Compose deployment (WP-1.1, document 94; NR-D01/NR-D02, document 93).
+#
+# Network boundary:
+#   em-internal  internal network, no route to the internet. Every application
+#                container and the data services attach only here.
+#   em-egress    ordinary bridge with internet access. Only egress-proxy attaches.
+# No service publishes a port. The proxy config and the meaning of each rule are
+# in egress-proxy/squid.conf; the runbook is docs/95-compose-deployment-runbook.md.
+#
+# Profiles: `local` (owner's Windows PC, Docker Desktop + WSL2) and `server`
+# (self-hosted or hosted). Both start the same services; they differ only in the
+# settings in local.env / server.env. Secrets come from .env (never committed),
+# created by scripts/local-up.ps1.
+
+name: emailmonitor
+
+networks:
+  em-internal:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.53.0/24
+          ip_range: 172.30.53.0/25
+  em-egress:
+    driver: bridge
+
+volumes:
+  em-postgres-data:
+  em-rabbitmq-data:
+
+x-app: &app
+  build:
+    context: ../..
+    dockerfile: deploy/compose/app.Dockerfile
+  image: emailmonitor-app:local
+  read_only: true
+  tmpfs:
+    - /tmp:size=64m
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  restart: ${EM_RESTART_POLICY:-no}
+
+services:
+  egress-proxy:
+    profiles: [local, server]
+    image: ubuntu/squid:6.6-24.04_edge@sha256:d9c34c5ab74c6dd41cf1070d9b4221aac072e67e983527ca2d41512958f77506
+    entrypoint: ["/usr/sbin/squid", "-f", "/etc/squid/em/squid.conf", "-N"]
+    volumes:
+      - ./egress-proxy/squid.conf:/etc/squid/em/squid.conf:ro
+      - ./egress-proxy/${EM_ALLOWLIST_FILE:-allowlist.txt}:/etc/squid/em/allowlist.txt:ro
+    tmpfs:
+      - /var/spool/squid:size=16m,uid=13,gid=13
+      - /var/run/squid:size=1m,uid=13,gid=13
+    read_only: true
+    user: "13:13"  # the image's unprivileged `proxy` user; no capabilities at all
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks:
+      em-internal:
+        ipv4_address: 172.30.53.250
+      em-egress: {}
+    restart: ${EM_RESTART_POLICY:-no}
+
+  postgres:
+    profiles: [local, server]
+    image: postgres:17.11-bookworm@sha256:3645570cccdfa447589da9f57dd740faa29b30938e861289a5574b6ca6b03826
+    environment:
+      POSTGRES_PASSWORD: ${EM_POSTGRES_PASSWORD:?run scripts/local-up.ps1 to create deploy/compose/.env}
+    volumes:
+      - em-postgres-data:/var/lib/postgresql/data
+    networks: [em-internal]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 5s
+      retries: 12
+    restart: ${EM_RESTART_POLICY:-no}
+
+  rabbitmq:
+    profiles: [local, server]
+    image: rabbitmq:4.3.6@sha256:42b190dffdd0cdb656f989f5404c30e1049d6b7d9c987089669b1905e5e3a1a6
+    environment:
+      RABBITMQ_DEFAULT_USER: em_broker
+      RABBITMQ_DEFAULT_PASS: ${EM_RABBITMQ_PASSWORD:?run scripts/local-up.ps1 to create deploy/compose/.env}
+    volumes:
+      - em-rabbitmq-data:/var/lib/rabbitmq
+    networks: [em-internal]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      retries: 18
+    restart: ${EM_RESTART_POLICY:-no}
+
+  # Network-using application container (live fetch runs here, through the proxy).
+  worker:
+    <<: *app
+    profiles: [local, server]
+    environment:
+      EM_EGRESS_PROXY: http://egress-proxy:3128
+    networks: [em-internal]
+
+  # Parser worker: untrusted bytes are parsed with no network at all (EM-008).
+  parser:
+    <<: *app
+    profiles: [local, server]
+    network_mode: none

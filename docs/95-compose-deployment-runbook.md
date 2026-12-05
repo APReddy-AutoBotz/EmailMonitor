@@ -1,0 +1,83 @@
+# 95 — Compose deployment and egress proxy (WP-1.1)
+
+**Status:** WP-1.1 of [document 94](94-build-plan-claude-code.md), 2026-12-05. Requirements: NR-D01 and NR-D02 in [document 93](93-revised-scope-and-requirements.md) section 3a. This closes the network half of the 2026-11-21 production-transport blocker in [document 19](19-risks-decisions-and-assumptions.md). The application half (a production transport that sends through the proxy) is WP-1.2.
+
+## What runs
+
+`deploy/compose/compose.yaml`, profiles `local` (owner's Windows PC with Docker Desktop and WSL2) and `server` (self-hosted or hosted). Both profiles start the same services. They differ only in `local.env` / `server.env` (today: the restart policy).
+
+| Service | Image | Networks | Notes |
+|---|---|---|---|
+| `egress-proxy` | `ubuntu/squid` 6.14, pinned by digest | `em-internal` (fixed address 172.30.53.250) and `em-egress` | The only container with a route to the internet. Runs as the image's unprivileged `proxy` user (uid 13), no Linux capabilities, read-only root filesystem |
+| `postgres` | `postgres:17.11-bookworm`, same digest as CI | `em-internal` | Data in volume `em-postgres-data` |
+| `rabbitmq` | `rabbitmq:4.3.6`, same digest as CI | `em-internal` | Data in volume `em-rabbitmq-data` |
+| `worker` | `emailmonitor-app:local` (`deploy/compose/app.Dockerfile`) | `em-internal` | Network-using application container. Read-only root, no capabilities, uid 65532. Proxy address in `EM_EGRESS_PROXY` |
+| `parser` | `emailmonitor-app:local` | none (`network_mode: none`) | Parses untrusted bytes with no network at all (EM-008) |
+
+`em-internal` is a Docker `internal` network: it has no default route, so a container that only has this network cannot reach anything outside the Docker host, whatever its code does. No service publishes a port.
+
+**Not in this package yet.** The `api` and `web` processes and a running durable `worker` process are not composed. The existing service runtime (document 66) accepts only the closed `test` profile with PostgreSQL and RabbitMQ on `127.0.0.1`, and production configuration fails closed by design. Composing them needs a production runtime configuration. That is a separate change; WP-1.1 does not weaken the loopback guard to make it fit. Until then the `worker` container is idle and commands run in it with `docker compose exec`. WP-1.3 uses this for the live Europe PMC run.
+
+## Start and stop on the PC
+
+```powershell
+scripts\local-up.ps1            # first run creates deploy\compose\.env with random passwords
+scripts\local-up.ps1 -Verify    # also runs the egress acceptance check (one Europe PMC request)
+scripts\local-up.ps1 -Down      # stop; volumes are kept
+```
+
+`deploy/compose/.env` holds the local database and broker passwords. It is in `.gitignore` and must never be committed.
+
+## Egress proxy rules (`deploy/compose/egress-proxy/squid.conf`)
+
+Rules are checked top to bottom and the first match wins. Every rule except R6 is a refusal.
+
+| # | Rule | Why |
+|---|---|---|
+| R1 | `deny !app_net`: only clients from 172.30.53.0/24 (`em-internal`) may use the proxy | A container on the egress network, or any other machine, cannot use the proxy as an open relay |
+| R2 | `deny !CONNECT`, `deny !https_port`: only `CONNECT host:443` | HTTPS only. No plain-HTTP forwarding, so the proxy never sees a URL path or query string. Port 80, 8443, 22 and the rest are refused |
+| R3 | `deny ip_literal_v4`, `deny ip_literal_v6` | A request must name a host. Numeric destinations (public or private, IPv4 or IPv6) are refused before any lookup, so the allowlist cannot be sidestepped with an address |
+| R4 | `deny !allowed_hosts`: exact names from `allowlist.txt` | Only hosts of owner-approved sources. Exact match: `evil.www.ebi.ac.uk` and `www.ebi.ac.uk.attacker.example` are refused. `-n` disables reverse-DNS matching |
+| R5 | `deny blocked_dst`: the name's resolved addresses | If an allowed name resolves to any loopback, private (RFC 1918), carrier-grade NAT, link-local (including 169.254.169.254 cloud metadata), documentation, benchmarking, multicast, reserved, IPv6 loopback, unique-local, link-local or NAT64 address, the tunnel is refused. Squid resolves the name itself and dials the address it checked (`host_verify_strict on`) |
+| R6 | `allow CONNECT allowed_hosts` | Everything that survived R1–R5 |
+| R7 | `deny all` | Default deny |
+
+Other settings: no caching; client address not forwarded; connect/read/request time limits; 8 KB request header limit. Each access log line records time, client address, result, method, destination host and port, server address and bytes. There is no URL path or query in the log format, so an API key in a URL cannot be logged.
+
+The allowlist is generated, never edited by hand:
+
+```powershell
+services\backend\.venv\Scripts\python.exe scripts\deploy\generate_egress_allowlist.py          # regenerate
+services\backend\.venv\Scripts\python.exe scripts\deploy\generate_egress_allowlist.py --check  # verify
+```
+
+Inputs: `approved-sources.json` (owner-approved live API sources; their host names come from the connector code, so this file cannot add an arbitrary host) and `approved-publisher-hosts.txt` (owner-approved publisher hosts; empty until decision D2). Today the allowlist is exactly `www.ebi.ac.uk`.
+
+## Proof of enforcement
+
+`scripts/deploy/egress_acceptance.py` starts `egress-proxy` and `worker` in a separate project (`em-egress-test`) with the test override `compose.egress-test.yaml`. It runs `scripts/deploy/egress_probe.py` **inside the running worker container**, using raw sockets and hand-written CONNECT requests rather than application code. So the refusals come from the network and the proxy, even if application code were changed. It also probes from a container on the egress network and from the host, inspects port bindings and proxy logs, writes a JSON report and removes the test project.
+
+The test override allowlists synthetic `.test` names that the proxy resolves (through its `/etc/hosts`) to 10.20.30.40, 127.0.0.1, 169.254.10.10, 169.254.169.254, 100.64.1.1 and fd00::1. A control name `public-control.test` resolves to Europe PMC's real public address and must be tunnelled. That shows the other names are refused by R5 after resolution, not by some other rule. The override and its allowlist are test-only and are not referenced by `compose.yaml`.
+
+| Check | Expected | Result 2026-12-05 |
+|---|---|---|
+| Direct TCP from worker to 1.1.1.1:443 and :80 | refused | `OSError 101` (network unreachable) |
+| Direct DNS / TCP from worker to www.ebi.ac.uk | refused | name does not resolve; no route |
+| CONNECT www.ebi.ac.uk:443, TLS verified to origin, one Europe PMC search | 200 | `https_status:200` |
+| Non-allowlisted name, allowlisted-suffix trick, subdomain of allowed name | 403 | 403 |
+| IP literals: 1.1.1.1, 10.0.0.1, 127.0.0.1, 169.254.169.254, [2606:4700:4700::1111], [::1] | 403 | 403 |
+| Allowlisted names resolving to private, loopback, link-local, metadata, CGNAT, IPv6 ULA | 403 | 403 |
+| Control: allowlisted name resolving to a public address | 200 | 200 |
+| Ports 80, 8443, 22 on the allowed host; plain-HTTP GET with a key in the query | 403 | 403; log line shows `host=www.ebi.ac.uk port=80`, no query |
+| CONNECT from a container on the egress network | refused | 403 (R1) |
+| Host 127.0.0.1:3128; proxy port bindings | refused; none | `ConnectionRefusedError`; `{}` |
+| Worker networks; `em-internal` internal flag | only `em-internal`; true | as expected |
+
+The committed report is [reports/wp-1.1-egress-acceptance-2026-12-05.json](../reports/wp-1.1-egress-acceptance-2026-12-05.json). `tests/test_egress_deployment.py` keeps the committed configuration in line with what was proved: rule order, blocked ranges, generated allowlist, no published ports, network membership and pinned images. The compose checks use `docker compose config` and skip when Docker is absent.
+
+## Limits and notes
+
+* **DNS rebinding.** Squid checks and dials the same cached resolution. A name whose record changes between two separate requests is checked again on the next request.
+* **IPv6.** The Docker networks are IPv4-only. IPv6 rules are in place for hosts that later enable IPv6.
+* **Licence.** Squid is GPL-2.0. It runs as an unmodified upstream container image that is pulled, not built or shipped by this repository. Distributing it inside a self-host package (WP-7.1) needs the licence check of AGENTS.md rule 9 and decision D7.
+* **First start.** On one interrupted first start RabbitMQ logged `eacces` reading `.erlang.cookie`; a clean start (`down -v`, `up`) was healthy. Recorded, not reproduced.

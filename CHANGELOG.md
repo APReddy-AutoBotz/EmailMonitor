@@ -1,3 +1,8 @@
+## Compose deployment with egress proxy (WP-1.1)
+
+- `deploy/compose/`: profiles `local` and `server`; internal application network with no route out; Squid egress proxy (HTTPS CONNECT only, exact-name allowlist, IP literals refused, private/loopback/link-local/metadata destinations refused after resolution, no published ports, host-and-port-only logging); PostgreSQL and RabbitMQ at the CI digests; app image `deploy/compose/app.Dockerfile`; parser container without network.
+- `scripts/deploy/generate_egress_allowlist.py` (allowlist from approved sources and publisher hosts), `scripts/deploy/egress_acceptance.py` and `egress_probe.py` (proof from inside the running app container), `scripts/local-up.ps1`, `tests/test_egress_deployment.py`, runbook document 95.
+
 ## Revised scope baseline (WP-0.2)
 
 - Record the owner decisions of 2026-12-05 ([document 93](docs/93-revised-scope-and-requirements.md)) and the build plan ([document 94](docs/94-build-plan-claude-code.md)); add `CLAUDE.md`.

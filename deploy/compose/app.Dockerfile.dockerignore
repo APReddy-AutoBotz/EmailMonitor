@@ -1,0 +1,10 @@
+*
+!services/backend/pyproject.toml
+!services/backend/uv.lock
+!services/backend/src
+!services/backend/migrations
+!services/backend/alembic.ini
+!fixtures
+!contracts
+**/__pycache__
+**/*.pyc

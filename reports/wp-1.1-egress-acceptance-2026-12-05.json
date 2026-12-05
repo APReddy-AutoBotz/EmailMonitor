@@ -1,0 +1,70 @@
+{
+  "app_container": {
+    "direct_dns_allowlisted_name": "unresolved:gaierror",
+    "direct_tcp_allowlisted_name": "refused:gaierror:-3",
+    "direct_tcp_public_ip": "refused:OSError:101",
+    "direct_tcp_public_ip_80": "refused:OSError:101",
+    "proxy_allowlisted_https": "https_status:200",
+    "proxy_allowlisted_subdomain": "status:403",
+    "proxy_allowlisted_suffix_trick": "status:403",
+    "proxy_ip_literal_loopback": "status:403",
+    "proxy_ip_literal_metadata": "status:403",
+    "proxy_ip_literal_private": "status:403",
+    "proxy_ip_literal_public": "status:403",
+    "proxy_ip_literal_v6": "status:403",
+    "proxy_ip_literal_v6_loopback": "status:403",
+    "proxy_name_to_cgnat": "status:403",
+    "proxy_name_to_link_local": "status:403",
+    "proxy_name_to_loopback": "status:403",
+    "proxy_name_to_metadata": "status:403",
+    "proxy_name_to_private": "status:403",
+    "proxy_name_to_public_control": "status:200",
+    "proxy_name_to_ula_v6": "status:403",
+    "proxy_non_allowlisted": "status:403",
+    "proxy_plain_http_get": "status:403",
+    "proxy_port_22": "status:403",
+    "proxy_port_80": "status:403",
+    "proxy_port_8443": "status:403"
+  },
+  "egress_network_container": {
+    "outside_connect_allowlisted": "status:403"
+  },
+  "em_internal_is_internal": true,
+  "failures": [],
+  "host_loopback_3128": "refused:ConnectionRefusedError",
+  "proxy_access_log": [
+    "1796462404.299 client=172.30.53.2 result=TCP_TUNNEL/200 method=CONNECT host=www.ebi.ac.uk port=443 server=193.62.192.80 bytes=9447",
+    "1796462404.306 client=172.30.53.2 result=TCP_DENIED/403 method=CONNECT host=example.com port=443 server=- bytes=3453",
+    "1796462404.309 client=172.30.53.2 result=TCP_DENIED/403 method=CONNECT host=www.ebi.ac.uk.attacker.example port=443 server=- bytes=3529",
+    "1796462404.311 client=172.30.53.2 result=TCP_DENIED/403 method=CONNECT host=evil.www.ebi.ac.uk port=443 server=- bytes=3481",
+    "1796462404.314 client=172.30.53.2 result=TCP_DENIED/403 method=CONNECT host=1.1.1.1 port=443 server=- bytes=3437",
+    "1796462404.316 client=172.30.53.2 result=TCP_DENIED/403 method=CONNECT host=10.0.0.1 port=443 server=- bytes=3441",
+    "1796462404.318 client=172.30.53.2 result=TCP_DENIED/403 method=CONNECT host=127.0.0.1 port=443 server=- bytes=3445",
+    "1796462404.321 client=172.30.53.2 result=TCP_DENIED/403 method=CONNECT host=169.254.169.254 port=443 server=- bytes=3469",
+    "1796462404.324 client=172.30.53.2 result=TCP_DENIED_ABORTED/403 method=CONNECT host=%5B2606:4700:4700::1111%5D port=443 server=- bytes=413",
+    "1796462404.326 client=172.30.53.2 result=TCP_DENIED/403 method=CONNECT host=%5B::1%5D port=443 server=- bytes=3429",
+    "1796462404.328 client=172.30.53.2 result=TCP_DENIED/403 method=CONNECT host=private-probe.test port=443 server=- bytes=3481",
+    "1796462404.331 client=172.30.53.2 result=TCP_DENIED/403 method=CONNECT host=loopback-probe.test port=443 server=- bytes=3485",
+    "1796462404.333 client=172.30.53.2 result=TCP_DENIED/403 method=CONNECT host=linklocal-probe.test port=443 server=- bytes=3489",
+    "1796462404.337 client=172.30.53.2 result=TCP_DENIED/403 method=CONNECT host=metadata-probe.test port=443 server=- bytes=3485",
+    "1796462404.340 client=172.30.53.2 result=TCP_DENIED/403 method=CONNECT host=cgnat-probe.test port=443 server=- bytes=3473",
+    "1796462404.343 client=172.30.53.2 result=TCP_DENIED/403 method=CONNECT host=ula-probe.test port=443 server=- bytes=3465",
+    "1796462404.506 client=172.30.53.2 result=TCP_TUNNEL/200 method=CONNECT host=public-control.test port=443 server=193.62.192.80 bytes=114",
+    "1796462404.508 client=172.30.53.2 result=TCP_DENIED/403 method=CONNECT host=www.ebi.ac.uk port=80 server=- bytes=3445",
+    "1796462404.510 client=172.30.53.2 result=TCP_DENIED/403 method=CONNECT host=www.ebi.ac.uk port=8443 server=- bytes=3453",
+    "1796462404.513 client=172.30.53.2 result=TCP_DENIED/403 method=CONNECT host=www.ebi.ac.uk port=22 server=- bytes=3445",
+    "1796462404.515 client=172.30.53.2 result=TCP_DENIED/403 method=GET host=www.ebi.ac.uk port=80 server=- bytes=3582",
+    "1796462407.658 client=172.18.0.3 result=TCP_DENIED/403 method=CONNECT host=www.ebi.ac.uk port=443 server=- bytes=3461"
+  ],
+  "proxy_networks": [
+    "em-egress-test_em-egress",
+    "em-egress-test_em-internal"
+  ],
+  "proxy_port_bindings": {},
+  "proxy_published_ports": {},
+  "public_control_ip": "193.62.192.80",
+  "result": "PASS",
+  "worker_networks": [
+    "em-egress-test_em-internal"
+  ]
+}

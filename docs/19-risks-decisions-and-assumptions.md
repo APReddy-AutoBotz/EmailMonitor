@@ -197,3 +197,10 @@ The owner's answers of 2026-12-05 are recorded in [document 93](93-revised-scope
 6. **Safe defaults for open decisions D1–D7** (document 93 section 10): no push to `main` before approval; no publisher host fetched outside an owner-approved list; corresponding author only; sources needing keys or a contact identity stay off; self-hosted / own Google app only; sending limited to seed addresses; no distribution licence.
 
 NR-D01–D03 (deployment and operation) are now defined in [document 93](93-revised-scope-and-requirements.md) section 3a.
+
+### 2026-12-05 — Compose deployment and egress proxy (WP-1.1)
+
+* **Proxy.** Squid 6.14 (`ubuntu/squid` image, pinned by digest) as an HTTPS-only CONNECT proxy with an exact-name allowlist and a post-resolution address denylist; rules and evidence in [document 95](95-compose-deployment-runbook.md). Squid is GPL-2.0; it runs as an unmodified upstream image and is not built or shipped by this repository. Shipping it in a self-host package is a WP-7.1 licence item (D7).
+* **Least privilege.** The proxy runs as the image's `proxy` user (uid 13) with no capabilities and a read-only root filesystem; application containers run as uid 65532, read-only, no capabilities, no new privileges.
+* **Allowlist provenance.** Hosts come from connector code for owner-approved sources plus an owner-maintained publisher host file (empty until D2). A source id without connector hosts is refused by the generator.
+* **API and web not composed.** The service runtime accepts only the test loopback profile; production configuration fails closed (document 66). WP-1.1 keeps that guard and leaves the production runtime configuration as a separate change, so the Compose stack today provides the network boundary, data services and application containers for command runs.
