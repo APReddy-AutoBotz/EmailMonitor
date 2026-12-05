@@ -1,0 +1,86 @@
+{
+  "work_package": "WP-1.3",
+  "date": "2026-12-05",
+  "result": "PASS (partial: see gaps)",
+  "command": "docker compose ... --profile local run --rm --no-deps -v %USERPROFILE%\\EmailMonitor-exports:/exports -e EM_LIVE_EUROPE_PMC_TENANTS=<tenant> -e EM_LIVE_EUROPE_PMC_APPROVAL=owner-decision-2026-11-19 worker python -m emailmonitor.discovery.live_run --tenant <tenant> --query \"myocardial infarction\" --months 24 --max-results 100 --out /exports/wp-1.3-myocardial-infarction-2026-12-05.xlsx",
+  "run_summary_stdout": {
+    "article_outcomes": {
+      "contacts_observed": 44,
+      "failed": 4,
+      "no_contact": 52
+    },
+    "articles_examined": 100,
+    "articles_with_full_text": 96,
+    "author_role": "corresponding",
+    "contacts": 53,
+    "contacts_by_review_status": {
+      "eligible": 53
+    },
+    "elapsed_seconds": 1934.2,
+    "europe_pmc_query": "(myocardial infarction) AND FIRST_PDATE:[2024-12-05 TO 2026-12-05]",
+    "hit_count_reported": 77525,
+    "keyword": "myocardial infarction",
+    "open_access_only": true,
+    "output_bytes": 33715,
+    "requests_made": 101,
+    "rows_withheld_formula_unsafe": 0,
+    "source": "europe-pmc (live)",
+    "source_errors": {},
+    "started_at_utc": "2026-12-05T09:38:59+00:00",
+    "stop_reason": "single search page processed (max_results)",
+    "tenant": "414f485b-e5a8-4d40-9342-1570221f80ea",
+    "window_months": 24
+  },
+  "proxy_log": {
+    "tunnels": 101,
+    "result": "TCP_TUNNEL/200 for all",
+    "hosts": {
+      "www.ebi.ac.uk:443": 101
+    },
+    "other_hosts": 0,
+    "tunnels_with_no_reply": 4,
+    "note": "Those 4 tunnels carried 7603 bytes (TLS handshake and request only): the origin sent nothing within 60 s."
+  },
+  "workbook_checks": {
+    "stored": "owner PC, %USERPROFILE%\\EmailMonitor-exports (not in Git)",
+    "bytes": 33715,
+    "sheets": [
+      "Contacts",
+      "Articles",
+      "Run"
+    ],
+    "contacts": 53,
+    "distinct_addresses": 53,
+    "address_present_in_its_evidence_excerpt": 53,
+    "evidence_locator_present": 53,
+    "evidence_sha256_present": 53,
+    "email_found_at_host": {
+      "www.ebi.ac.uk": 53
+    },
+    "article_url_present": 53,
+    "role": {
+      "corresponding": 53
+    },
+    "review_status": {
+      "eligible": 53
+    },
+    "licence": {
+      "cc-by": 44,
+      "cc-by-nc-nd": 8,
+      "cc-by-nc": 1
+    },
+    "publication_year": {
+      "2026": 53
+    }
+  },
+  "failed_articles": {
+    "egress_response_framing_denied": 3,
+    "egress_connection_denied": 1,
+    "diagnosis": "Origin sent no reply within 60 s; the proxy read_timeout or the transport deadline closed the request. Re-fetched raw responses for the 3 framing cases parse correctly with the transport parser. Reason labels fixed in WP-1.2 (a32adb1): egress_no_response, egress_deadline_exceeded, egress_response_truncated."
+  },
+  "not_shown": [
+    "Coverage of the whole 24-month window: Europe PMC reported 77525 hits; one page of 100 (newest first) was processed, so all 53 contacts are from 2026.",
+    "Persisted review/history: contacts are not written to the database; review status comes from the eligibility rules only."
+  ],
+  "real_data_in_git": "none; this report holds counts only"
+}
