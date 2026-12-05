@@ -1,3 +1,8 @@
+## Egress proxy hardening (WP-1.4 item 6)
+
+- Squid from Ubuntu's stable image (`ubuntu/squid:7.2-26.04_stable`, Squid 7.7), digest-pinned; acceptance report records `squid-gnutls -v`.
+- `blocked_dst` gains `::/128`, `2001::/32` (Teredo) and `2002::/16` (6to4), with acceptance probes and a public IPv6 control; `host_verify_strict` comment corrected.
+
 ## Live Europe PMC keyword run (WP-1.3)
 
 - `discovery/live_run.py`: `python -m emailmonitor.discovery.live_run` runs one live Europe PMC keyword search for a flagged tenant through the egress proxy and writes a formula-safe XLSX outside the repository; `test_live_run.py`; runbook section in document 95; counts-only report `reports/wp-1.3-europe-pmc-live-run-2026-12-05.json`.
