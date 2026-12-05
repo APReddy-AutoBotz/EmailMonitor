@@ -1,3 +1,9 @@
+## Live latency, connection reuse and paging (WP-1.4 item 2)
+
+- `fetching/egress.py`: per-request `RequestTiming` (CONNECT, TLS, time to first byte, body, total, reuse) and one kept TLS tunnel per host (HTTP/1.1 keep-alive only, 30 s idle limit, stale tunnel replaced once, fresh requests never retried).
+- `discovery/openaccess_orchestrator.discover_europe_pmc_until`: follows `cursorMark` pages until N contacts, an article ceiling or the end of the window.
+- `discovery/live_run.py`: `--target-contacts`, `--max-articles`, `seconds_to_contacts` milestones, timing summary and a Timings sheet; counts-only report `reports/wp-1.4-europe-pmc-latency-2026-12-05.json`.
+
 ## Installed acceptance publisher retries transient claim refusals (WP-1.4 item 4)
 
 - `scripts/isolation/test_installed_operator_acceptance.py` and `test_installed_xml_acceptance.py`: the background publisher retries a `publish-once` claim refusal with SQLSTATE 55P03, 40P01 or 40001 on its next pass (at most 25 in a row) instead of stopping, as the runtime contract expects. Root cause of the recurring `export_preview` ready-wait `TimeoutError`. Other failures still stop the publisher and fail the test.

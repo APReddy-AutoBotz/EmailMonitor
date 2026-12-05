@@ -1,7 +1,7 @@
 """Production protected transport through the deployment's egress proxy (WP-1.2).
 
 Implements the :class:`~emailmonitor.sources.europepmc_live.ProtectedTransport`
-port. Every request opens one HTTPS tunnel (``CONNECT host:443``) through the
+port. Each connection is one HTTPS tunnel (``CONNECT host:443``) through the
 configured egress proxy and verifies the origin's certificate end to end, so the
 proxy can neither read nor change the exchange. Network-level controls live in the
 proxy (document 95: HTTPS only, exact-name allowlist, IP literals and private,
@@ -27,6 +27,7 @@ import ipaddress
 import re
 import socket
 import ssl
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -40,6 +41,9 @@ MAX_HEADER_BYTES = 16_384
 MAX_PROXY_REPLY_BYTES = 4_096
 DEFAULT_DEADLINE_SECONDS = 60.0
 CONNECT_TIMEOUT_SECONDS = 15.0
+# Below the proxy's 60 s idle limit (squid.conf read_timeout), so a kept tunnel is
+# normally still open when reused.
+MAX_IDLE_SECONDS = 30.0
 USER_AGENT = "EmailMonitor/0.1 (academic contact research; operator-configured contact pending)"
 
 # Media types accepted on a 200 response, per operation.
@@ -93,9 +97,49 @@ class EgressProxy:
             raise FetchDenied("egress_proxy_config_denied") from None
 
 
+@dataclass(frozen=True)
+class RequestTiming:
+    """Where one request's time went (WP-1.4). No URL, query or body content."""
+
+    operation: str
+    host: str
+    reused_connection: bool
+    reconnected: bool
+    connect_ms: int
+    tls_ms: int
+    ttfb_ms: int
+    body_ms: int
+    total_ms: int
+    status: int | None
+    response_bytes: int
+    outcome: str
+
+
+class _StaleConnection(Exception):
+    """A reused tunnel was closed (by the proxy or origin) before any reply byte."""
+
+
+@dataclass
+class _Phases:
+    connect_ms: int = 0
+    tls_ms: int = 0
+    ttfb_ms: int = 0
+    body_ms: int = 0
+    response_bytes: int = 0
+
+
 @dataclass
 class EgressProxyTransport:
-    """One HTTPS request per call, tunnelled through the egress proxy."""
+    """HTTPS requests tunnelled through the egress proxy.
+
+    With ``reuse_connections`` (default) a verified TLS connection to an approved
+    host is kept after a cleanly framed response and reused for the next request
+    to the same host, one request at a time. It is dropped after any error, a
+    ``Connection: close`` reply, unread or surplus bytes, or ``max_idle_seconds``
+    of idleness (below the proxy's 60 s idle limit). A reused connection that
+    turns out to be closed before any reply byte is replaced by one fresh
+    connection for the same request; nothing else is ever retried.
+    """
 
     proxy: EgressProxy
     allowed_hosts: frozenset[str]
@@ -103,6 +147,13 @@ class EgressProxyTransport:
     tls_context: ssl.SSLContext = field(default_factory=ssl.create_default_context)
     user_agent: str = USER_AGENT
     clock: Callable[[], float] = time.monotonic
+    reuse_connections: bool = True
+    max_idle_seconds: float = MAX_IDLE_SECONDS
+    on_timing: Callable[[RequestTiming], None] | None = None
+    _idle: dict[str, tuple[ssl.SSLSocket, float]] = field(
+        default_factory=dict, init=False, repr=False
+    )
+    _lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
 
     def __post_init__(self) -> None:
         if type(self.proxy) is not EgressProxy:
@@ -111,6 +162,8 @@ class EgressProxyTransport:
             raise FetchDenied("egress_hosts_denied")
         if not 0 < self.deadline_seconds <= 300:
             raise FetchDenied("egress_deadline_denied")
+        if not 0 < self.max_idle_seconds <= MAX_IDLE_SECONDS:
+            raise FetchDenied("egress_idle_limit_denied")
         if not re.fullmatch(r"[\x20-\x7e]{1,200}", self.user_agent):
             raise FetchDenied("egress_user_agent_denied")
         if self.tls_context.verify_mode != ssl.CERT_REQUIRED or not self.tls_context.check_hostname:
@@ -130,54 +183,154 @@ class EgressProxyTransport:
             raise FetchDenied("egress_limit_denied")
         started = self.clock()
         deadline = started + self.deadline_seconds
+        phases = _Phases()
+        reused = reconnected = False
+        status: int | None = None
+        outcome = "ok"
+        try:
+            with self._lock:
+                stream = self._take_idle(url.host)
+                reused = stream is not None
+                if stream is None:
+                    stream = self._open(url.host, deadline, phases)
+                try:
+                    try:
+                        status, headers, body, reusable = self._exchange(
+                            stream, url, operation, deadline, max_bytes, phases, reused
+                        )
+                    except _StaleConnection:
+                        stream.close()
+                        reconnected = True
+                        phases = _Phases()
+                        stream = self._open(url.host, deadline, phases)
+                        status, headers, body, reusable = self._exchange(
+                            stream, url, operation, deadline, max_bytes, phases, False
+                        )
+                except BaseException:
+                    stream.close()
+                    raise
+                if reusable and self.reuse_connections:
+                    self._idle[url.host] = (stream, self.clock())
+                else:
+                    stream.close()
+            if 300 <= status < 400:
+                raise FetchDenied("egress_redirect_refused")
+            media_type = headers.get("content-type", "").split(";", 1)[0].strip().lower()
+            if status == 200 and media_type not in MEDIA_TYPES[operation]:
+                raise FetchDenied("egress_media_type_denied")
+            return TransportReply(
+                status_code=status,
+                media_type=media_type,
+                body=body,
+                elapsed_ms=int((self.clock() - started) * 1000),
+                retry_after_seconds=_retry_after(headers.get("retry-after")),
+            )
+        except FetchDenied as error:
+            outcome = str(error)
+            raise
+        finally:
+            if self.on_timing is not None:
+                self.on_timing(
+                    RequestTiming(
+                        operation=operation.value,
+                        host=url.host,
+                        reused_connection=reused,
+                        reconnected=reconnected,
+                        connect_ms=phases.connect_ms,
+                        tls_ms=phases.tls_ms,
+                        ttfb_ms=phases.ttfb_ms,
+                        body_ms=phases.body_ms,
+                        total_ms=int((self.clock() - started) * 1000),
+                        status=status,
+                        response_bytes=phases.response_bytes,
+                        outcome=outcome,
+                    )
+                )
+
+    def close(self) -> None:
+        """Close kept connections (end of a run)."""
+        with self._lock:
+            for stream, _ in self._idle.values():
+                stream.close()
+            self._idle.clear()
+
+    # ------------------------------------------------------------------ helpers
+
+    def _take_idle(self, host: str) -> ssl.SSLSocket | None:
+        kept = self._idle.pop(host, None)
+        if kept is None:
+            return None
+        stream, since = kept
+        if self.clock() - since > self.max_idle_seconds:
+            stream.close()
+            return None
+        return stream
+
+    def _open(self, host: str, deadline: float, phases: _Phases) -> ssl.SSLSocket:
+        mark = self.clock()
         try:
             raw = socket.create_connection(
                 (self.proxy.host, self.proxy.port),
                 timeout=min(CONNECT_TIMEOUT_SECONDS, self._remaining(deadline)),
             )
+        except TimeoutError:
+            raise FetchDenied("egress_proxy_unreachable") from None
         except OSError:
             raise FetchDenied("egress_proxy_unreachable") from None
         try:
-            self._tunnel(raw, url.host, deadline)
             try:
-                stream = self.tls_context.wrap_socket(raw, server_hostname=url.host)
+                self._tunnel(raw, host, deadline)
+            except TimeoutError:
+                raise FetchDenied("egress_deadline_exceeded") from None
+            except OSError:
+                raise FetchDenied("egress_connection_denied") from None
+            phases.connect_ms = int((self.clock() - mark) * 1000)
+            mark = self.clock()
+            try:
+                raw.settimeout(self._remaining(deadline))
+                stream = self.tls_context.wrap_socket(raw, server_hostname=host)
             except TimeoutError:
                 raise FetchDenied("egress_deadline_exceeded") from None
             except (OSError, ssl.SSLError):
                 raise FetchDenied("egress_tls_denied") from None
-            with stream:
-                stream.settimeout(self._remaining(deadline))
-                stream.sendall(
-                    (
-                        f"GET {url.path} HTTP/1.1\r\nHost: {url.host}\r\n"
-                        f"User-Agent: {self.user_agent}\r\nAccept: {ACCEPT[operation]}\r\n"
-                        "Accept-Encoding: identity\r\nConnection: close\r\n\r\n"
-                    ).encode("ascii")
-                )
-                status, headers, body = self._response(stream, deadline, max_bytes)
-        except FetchDenied:
+            phases.tls_ms = int((self.clock() - mark) * 1000)
+            return stream
+        except BaseException:
+            raw.close()
+            raise
+
+    def _exchange(
+        self,
+        stream: ssl.SSLSocket,
+        url: SafeURL,
+        operation: Operation,
+        deadline: float,
+        max_bytes: int,
+        phases: _Phases,
+        reused: bool,
+    ) -> tuple[int, dict[str, str], bytes, bool]:
+        connection = "keep-alive" if self.reuse_connections else "close"
+        try:
+            stream.settimeout(self._remaining(deadline))
+            stream.sendall(
+                (
+                    f"GET {url.path} HTTP/1.1\r\nHost: {url.host}\r\n"
+                    f"User-Agent: {self.user_agent}\r\nAccept: {ACCEPT[operation]}\r\n"
+                    f"Accept-Encoding: identity\r\nConnection: {connection}\r\n\r\n"
+                ).encode("ascii")
+            )
+            return self._response(stream, deadline, max_bytes, phases)
+        except FetchDenied as error:
+            if reused and str(error) == "egress_no_response":
+                raise _StaleConnection from None
             raise
         except TimeoutError:
             # A socket timeout is the request deadline, not a refused connection.
             raise FetchDenied("egress_deadline_exceeded") from None
         except (OSError, ssl.SSLError, UnicodeError, ValueError):
+            if reused and phases.ttfb_ms == 0:
+                raise _StaleConnection from None
             raise FetchDenied("egress_connection_denied") from None
-        finally:
-            raw.close()
-        if 300 <= status < 400:
-            raise FetchDenied("egress_redirect_refused")
-        media_type = headers.get("content-type", "").split(";", 1)[0].strip().lower()
-        if status == 200 and media_type not in MEDIA_TYPES[operation]:
-            raise FetchDenied("egress_media_type_denied")
-        return TransportReply(
-            status_code=status,
-            media_type=media_type,
-            body=body,
-            elapsed_ms=int((self.clock() - started) * 1000),
-            retry_after_seconds=_retry_after(headers.get("retry-after")),
-        )
-
-    # ------------------------------------------------------------------ helpers
 
     def _remaining(self, deadline: float) -> float:
         left = deadline - self.clock()
@@ -210,8 +363,10 @@ class EgressProxyTransport:
         return stream.recv(size)
 
     def _response(
-        self, stream: ssl.SSLSocket, deadline: float, max_bytes: int
-    ) -> tuple[int, dict[str, str], bytes]:
+        self, stream: ssl.SSLSocket, deadline: float, max_bytes: int, phases: _Phases
+    ) -> tuple[int, dict[str, str], bytes, bool]:
+        """Read one response. The flag says whether the connection may be reused."""
+        sent = self.clock()
         buffer = bytearray()
         while b"\r\n\r\n" not in buffer:
             if len(buffer) > MAX_HEADER_BYTES:
@@ -223,7 +378,10 @@ class EgressProxyTransport:
                 raise FetchDenied(
                     "egress_no_response" if not buffer else "egress_response_framing_denied"
                 )
+            if not buffer:
+                phases.ttfb_ms = max(1, int((self.clock() - sent) * 1000))
             buffer.extend(chunk)
+        first_byte = self.clock()
         head, _, rest = bytes(buffer).partition(b"\r\n\r\n")
         if len(head) > MAX_HEADER_BYTES:
             raise FetchDenied("egress_headers_too_large")
@@ -247,13 +405,18 @@ class EgressProxyTransport:
             headers[key] = value.strip()
         if headers.get("content-encoding", "identity").lower() not in ("identity", ""):
             raise FetchDenied("egress_compressed_response_denied")
+        reusable = (
+            status_parts[0] == "HTTP/1.1" and "close" not in headers.get("connection", "").lower()
+        )
         if 300 <= status < 400:
-            return status, headers, b""
+            return status, headers, b"", False
         encoding = headers.get("transfer-encoding", "").lower()
         if encoding:
             if encoding != "chunked" or "content-length" in headers:
                 raise FetchDenied("egress_response_framing_denied")
-            body = self._chunked(stream, deadline, bytearray(rest), max_bytes)
+            remainder = bytearray(rest)
+            body = self._chunked(stream, deadline, remainder, max_bytes)
+            reusable = reusable and not remainder
         else:
             length = headers.get("content-length")
             if length is None or not re.fullmatch(r"[0-9]{1,10}", length):
@@ -270,7 +433,9 @@ class EgressProxyTransport:
             if len(body_buffer) != size:
                 raise FetchDenied("egress_response_framing_denied")
             body = bytes(body_buffer)
-        return status, headers, body
+        phases.body_ms = int((self.clock() - first_byte) * 1000)
+        phases.response_bytes = len(body)
+        return status, headers, body, reusable
 
     def _chunked(
         self, stream: ssl.SSLSocket, deadline: float, buffer: bytearray, max_bytes: int
@@ -320,7 +485,9 @@ def _retry_after(value: str | None) -> float | None:
     return float(value.strip())
 
 
-def europe_pmc_transport(proxy_url: str | None) -> EgressProxyTransport:
+def europe_pmc_transport(
+    proxy_url: str | None, on_timing: Callable[[RequestTiming], None] | None = None
+) -> EgressProxyTransport:
     """Deployment composition for the owner-approved Europe PMC source.
 
     ``proxy_url`` is the trusted deployment value (``EM_EGRESS_PROXY`` in
@@ -330,4 +497,6 @@ def europe_pmc_transport(proxy_url: str | None) -> EgressProxyTransport:
 
     if not proxy_url:
         raise FetchDenied("egress_proxy_unconfigured")
-    return EgressProxyTransport(EgressProxy.from_url(proxy_url), EUROPE_PMC_HOSTS)
+    return EgressProxyTransport(
+        EgressProxy.from_url(proxy_url), EUROPE_PMC_HOSTS, on_timing=on_timing
+    )
