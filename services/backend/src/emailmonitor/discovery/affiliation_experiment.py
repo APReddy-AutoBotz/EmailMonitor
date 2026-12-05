@@ -291,11 +291,14 @@ def execute(
     throttle: SourceThrottle | None = None,
     monotonic: Callable[[], float] = time.monotonic,
     concurrency: int = DEFAULT_CONCURRENCY,
+    batch_size: int = MAX_CORE_PAGE_SIZE,
 ) -> tuple[dict[str, object], bytes]:
     config = LiveRunConfig.from_environment(env)
     config.require_tenant(tenant)  # before any network or file output
     if type(concurrency) is not int or not 1 <= concurrency <= EUROPE_PMC_MAX_CONCURRENCY:
         raise FetchDenied("concurrency_out_of_bounds")
+    if type(batch_size) is not int or not 1 <= batch_size <= MAX_CORE_PAGE_SIZE:
+        raise FetchDenied("batch_size_out_of_bounds")
     started_at = now()
     approval = config.approval(started_at, len(baseline.pmcids), concurrency)
     timings: list[RequestTiming] = []
@@ -313,9 +316,8 @@ def execute(
 
     try:
         with ThreadPoolExecutor(max_workers=concurrency) as pool:
-            for group, outcome in zip(
-                batches(baseline.pmcids), pool.map(one, batches(baseline.pmcids)), strict=True
-            ):
+            groups = batches(baseline.pmcids, batch_size)
+            for group, outcome in zip(groups, pool.map(one, groups), strict=True):
                 if isinstance(outcome, str):
                     failures[outcome] = failures.get(outcome, 0) + len(group)
                     continue
@@ -328,10 +330,19 @@ def execute(
             close()
     elapsed = round(monotonic() - clock, 1)
     counts, rows = compare(baseline, records)
+    returned = Baseline(
+        tuple(p for p in baseline.pmcids if p in records),
+        tuple(c for c in baseline.contacts if c.pmcid in records),
+        baseline.fetch_requests,
+        baseline.fetch_seconds,
+    )
+    counts_returned, _ = compare(returned, records)
     summary: dict[str, object] = {
         "experiment": "europe-pmc core affiliation addresses vs JATS contacts (WP-1.5a)",
         "started_at_utc": started_at.isoformat(timespec="seconds"),
         "comparison": counts,
+        "comparison_on_articles_returned_by_core": counts_returned,
+        "batch_size": batch_size,
         "failed_articles": failures,
         "time": {
             "core_requests": gateway.requests_made,
@@ -360,6 +371,7 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
     parser.add_argument("--tenant", required=True, type=UUID)
     parser.add_argument("--baseline", required=True, type=Path)
     parser.add_argument("--concurrency", type=int, default=DEFAULT_CONCURRENCY)
+    parser.add_argument("--batch-size", type=int, default=MAX_CORE_PAGE_SIZE)
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args(argv)
     try:
@@ -372,6 +384,7 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
             baseline=read_baseline(args.baseline),
             env=environment,
             concurrency=args.concurrency,
+            batch_size=args.batch_size,
         )
         args.out.write_bytes(data)
     except FetchDenied as error:

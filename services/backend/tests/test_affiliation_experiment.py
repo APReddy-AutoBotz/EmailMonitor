@@ -281,3 +281,24 @@ def test_cli_refuses_an_existing_output(tmp_path: Path, capsys: pytest.CaptureFi
 def test_record_model_is_closed() -> None:
     with pytest.raises(ValueError):
         CoreRecord(pmcid="12345")
+
+
+def test_batch_size_is_bounded_and_splits_requests() -> None:
+    clock = FakeClock()
+    with pytest.raises(FetchDenied, match="batch_size_out_of_bounds"):
+        execute(
+            tenant=TENANT_A, baseline=BASELINE, env=ENV, transport_factory=Factory(), batch_size=26
+        )
+    factory = Factory()
+    summary, _ = execute(
+        tenant=TENANT_A,
+        baseline=BASELINE,
+        env=ENV,
+        transport_factory=factory,
+        now=lambda: NOW,
+        throttle=SourceThrottle(1.0, max_concurrent=3, clock=clock, sleep=clock.sleep),
+        batch_size=1,
+    )
+    assert len(factory.transport.urls) == 3 and summary["batch_size"] == 1
+    returned = summary["comparison_on_articles_returned_by_core"]
+    assert isinstance(returned, dict) and returned["articles_requested"] == 2
