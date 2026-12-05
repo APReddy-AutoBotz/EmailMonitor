@@ -88,3 +88,4 @@ Versioning: documents use Git history; public API uses `/api/v1`; event/schema r
 - [93 — Revised scope and requirements (owner decisions 2026-12-05)](93-revised-scope-and-requirements.md)
 - [94 — Build plan for Claude Code (December 2026)](94-build-plan-claude-code.md)
 - [95 — Compose deployment and egress proxy](95-compose-deployment-runbook.md)
+- [96 — Production service profile: design for review](96-production-service-profile-design.md)
