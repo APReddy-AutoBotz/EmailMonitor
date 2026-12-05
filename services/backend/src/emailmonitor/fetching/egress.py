@@ -141,6 +141,8 @@ class EgressProxyTransport:
             self._tunnel(raw, url.host, deadline)
             try:
                 stream = self.tls_context.wrap_socket(raw, server_hostname=url.host)
+            except TimeoutError:
+                raise FetchDenied("egress_deadline_exceeded") from None
             except (OSError, ssl.SSLError):
                 raise FetchDenied("egress_tls_denied") from None
             with stream:
@@ -155,6 +157,9 @@ class EgressProxyTransport:
                 status, headers, body = self._response(stream, deadline, max_bytes)
         except FetchDenied:
             raise
+        except TimeoutError:
+            # A socket timeout is the request deadline, not a refused connection.
+            raise FetchDenied("egress_deadline_exceeded") from None
         except (OSError, ssl.SSLError, UnicodeError, ValueError):
             raise FetchDenied("egress_connection_denied") from None
         finally:
@@ -213,7 +218,11 @@ class EgressProxyTransport:
                 raise FetchDenied("egress_headers_too_large")
             chunk = self._recv(stream, deadline, 4096)
             if not chunk:
-                raise FetchDenied("egress_response_framing_denied")
+                # Closed before any reply (e.g. the proxy's idle limit while the
+                # origin was still preparing it) or in the middle of the headers.
+                raise FetchDenied(
+                    "egress_no_response" if not buffer else "egress_response_framing_denied"
+                )
             buffer.extend(chunk)
         head, _, rest = bytes(buffer).partition(b"\r\n\r\n")
         if len(head) > MAX_HEADER_BYTES:
@@ -256,7 +265,7 @@ class EgressProxyTransport:
             while len(body_buffer) < size:
                 chunk = self._recv(stream, deadline, min(65536, size - len(body_buffer)))
                 if not chunk:
-                    raise FetchDenied("egress_response_framing_denied")
+                    raise FetchDenied("egress_response_truncated")
                 body_buffer.extend(chunk)
             if len(body_buffer) != size:
                 raise FetchDenied("egress_response_framing_denied")
@@ -274,7 +283,7 @@ class EgressProxyTransport:
                     raise FetchDenied("egress_body_too_large")
                 chunk = self._recv(stream, deadline, 65536)
                 if not chunk:
-                    raise FetchDenied("egress_response_framing_denied")
+                    raise FetchDenied("egress_response_truncated")
                 buffer.extend(chunk)
 
         def line() -> bytes:
