@@ -279,7 +279,7 @@ def assert_pdf_upgrade_history(
 def without_open_access_delta(
     after: dict[str, list[tuple[object, ...]]],
 ) -> dict[str, list[tuple[object, ...]]]:
-    """Remove exactly the 0027/0028 Open Access catalog deltas (OA-029, OA-030), or fail.
+    """Remove exactly the 0027/0028/0029 catalog deltas (OA-029, OA-030, WP-1.5d), or fail.
 
     0027 appended the four article paths to the synthetic routes (kept so retained
     0027-era rows stay valid); 0028 moved the registry to a new fixture-only
@@ -290,6 +290,7 @@ def without_open_access_delta(
     paths = ["/oa/" + document.pmcid + ".xml" for document in DOCUMENTS]
     rows: list[tuple[object, ...]] = []
     europe = 0
+    live = 0
     for row in after["source_catalog"]:
         assert len(row) == 1 and isinstance(row[0], str)
         value = json.loads(row[0])
@@ -321,6 +322,36 @@ def without_open_access_delta(
                 )
             }
             continue
+        if value.get("source_id") == "europe-pmc-live":
+            # 0029 (WP-1.5d): exactly one live row, Europe PMC on www.ebi.ac.uk only.
+            live += 1
+            assert value == {
+                "source_id": "europe-pmc-live",
+                "manifest_version": "1.0.0",
+                "enabled": True,
+                "execution_mode": "live",
+                "allowed_hosts": ["www.ebi.ac.uk"],
+                "allowed_operations": [
+                    "search",
+                    "fetch_xml",
+                    "extract_contacts",
+                    "retain_excerpt",
+                    "export_contacts",
+                ],
+                "support": {
+                    "input_types": ["keyword"],
+                    "known_limits": [
+                        "Live Europe PMC REST API through the egress proxy only",
+                        "Per-tenant enablement (tenant_live_sources) and an approved live "
+                        "source policy required",
+                        "Raw full text kept 0 hours",
+                    ],
+                    "pdf_supported": False,
+                    "pdf_fixture_opt_in": False,
+                    "acquisition_implemented": True,
+                },
+            }
+            continue
         if value.get("source_id") == "synthetic-publisher":
             support = value["support"]
             assert "open_access_documents" not in support
@@ -334,7 +365,7 @@ def without_open_access_delta(
                 assert not set(paths) & set(values), operation
             row = (json.dumps(value),)
         rows.append(row)
-    assert europe == 1
+    assert europe == 1 and live == 1
     return {**after, "source_catalog": rows}
 
 
