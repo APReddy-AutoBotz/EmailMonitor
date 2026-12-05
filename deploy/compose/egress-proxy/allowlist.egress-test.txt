@@ -7,4 +7,8 @@ linklocal-probe.test
 metadata-probe.test
 cgnat-probe.test
 ula-probe.test
+unspecified-probe.test
+teredo-probe.test
+sixtofour-probe.test
+public-v6-control.test
 public-control.test
