@@ -1,0 +1,446 @@
+"""WP-1.2: production protected transport through the egress proxy.
+
+A local fake proxy accepts ``CONNECT``, then terminates TLS itself with a
+certificate from a throw-away test CA and plays the origin. No network beyond
+127.0.0.1 is used. The real proxy's network rules are proven separately in
+scripts/deploy/egress_acceptance.py (document 95).
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import socket
+import ssl
+import threading
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import NameOID
+from emailmonitor.fetching.egress import EgressProxy, EgressProxyTransport
+from emailmonitor.fetching.europepmc import HOSTS
+from emailmonitor.fetching.safety import FetchDenied, SafeURL, classify_url
+from emailmonitor.sources.europepmc_live import (
+    EuropePmcLiveGateway,
+    LiveApiLimits,
+    LiveSourceApproval,
+    SourceThrottle,
+)
+from emailmonitor.sources.europepmc_search import EuropePmcSearchRequest
+from emailmonitor.sources.policy import Operation
+
+ROOT = Path(__file__).resolve().parents[3]
+HOST = "www.ebi.ac.uk"
+SEARCH_URL = EuropePmcSearchRequest(query="myocardial infarction").plan_url()
+XML_URL = f"https://{HOST}/europepmc/webservices/rest/PMC1234567/fullTextXML"
+
+
+# --------------------------------------------------------------------- test PKI
+
+
+def _name(common: str) -> x509.Name:
+    return x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, common)])
+
+
+@dataclass
+class Pki:
+    ca_file: Path
+    leaf: dict[str, tuple[Path, Path]]
+
+
+@pytest.fixture(scope="module")
+def pki(tmp_path_factory: pytest.TempPathFactory) -> Pki:
+    base = tmp_path_factory.mktemp("pki")
+    now = datetime.now(UTC)
+    ca_key = ec.generate_private_key(ec.SECP256R1())
+    ca = (
+        x509.CertificateBuilder()
+        .subject_name(_name("WP-1.2 test CA"))
+        .issuer_name(_name("WP-1.2 test CA"))
+        .public_key(ca_key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - timedelta(minutes=5))
+        .not_valid_after(now + timedelta(days=1))
+        .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
+        .sign(ca_key, hashes.SHA256())
+    )
+    ca_file = base / "ca.pem"
+    ca_file.write_bytes(ca.public_bytes(serialization.Encoding.PEM))
+    leaf: dict[str, tuple[Path, Path]] = {}
+    for host in (HOST, "wrong.example"):
+        key = ec.generate_private_key(ec.SECP256R1())
+        cert = (
+            x509.CertificateBuilder()
+            .subject_name(_name(host))
+            .issuer_name(ca.subject)
+            .public_key(key.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(now - timedelta(minutes=5))
+            .not_valid_after(now + timedelta(days=1))
+            .add_extension(x509.SubjectAlternativeName([x509.DNSName(host)]), critical=False)
+            .sign(ca_key, hashes.SHA256())
+        )
+        cert_file, key_file = base / f"{host}.pem", base / f"{host}.key"
+        cert_file.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+        key_file.write_bytes(
+            key.private_bytes(
+                serialization.Encoding.PEM,
+                serialization.PrivateFormat.PKCS8,
+                serialization.NoEncryption(),
+            )
+        )
+        leaf[host] = (cert_file, key_file)
+    return Pki(ca_file, leaf)
+
+
+# ------------------------------------------------------------------ fake proxy
+
+
+@dataclass
+class FakeProxy:
+    pki: Pki
+    response: bytes = b""
+    refuse: bool = False
+    certificate_host: str = HOST
+    stall: bool = False
+    silent_close: bool = False
+    connects: list[str] = field(default_factory=list)
+    requests: list[bytes] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        self.server = socket.create_server(("127.0.0.1", 0))
+        self.port = self.server.getsockname()[1]
+        self.thread = threading.Thread(target=self._serve, daemon=True)
+        self.thread.start()
+
+    def _serve(self) -> None:
+        while True:
+            try:
+                client, _ = self.server.accept()
+            except OSError:
+                return
+            with client:
+                client.settimeout(5)
+                try:
+                    self._handle(client)
+                except (OSError, ssl.SSLError):
+                    pass
+
+    def _handle(self, client: socket.socket) -> None:
+        head = b""
+        while b"\r\n\r\n" not in head:
+            chunk = client.recv(1)
+            if not chunk:
+                return
+            head += chunk
+        self.connects.append(head.split(b"\r\n", 1)[0].decode())
+        if self.refuse:
+            client.sendall(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n")
+            return
+        client.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        cert, key = self.pki.leaf[self.certificate_host]
+        context.load_cert_chain(cert, key)
+        with context.wrap_socket(client, server_side=True) as tls:
+            request = b""
+            while b"\r\n\r\n" not in request:
+                chunk = tls.recv(4096)
+                if not chunk:
+                    return
+                request += chunk
+            self.requests.append(request)
+            if self.silent_close:
+                return
+            if self.stall:
+                threading.Event().wait(3)
+                return
+            tls.sendall(self.response)
+
+    def close(self) -> None:
+        self.server.close()
+
+
+@pytest.fixture
+def proxy(pki: Pki) -> Iterator[FakeProxy]:
+    fake = FakeProxy(pki)
+    yield fake
+    fake.close()
+
+
+def transport(pki: Pki, proxy: FakeProxy, **kwargs: object) -> EgressProxyTransport:
+    return EgressProxyTransport(
+        EgressProxy("127.0.0.1", proxy.port),
+        HOSTS,
+        tls_context=ssl.create_default_context(cafile=str(pki.ca_file)),
+        **kwargs,  # type: ignore[arg-type]
+    )
+
+
+def http(status: str, headers: dict[str, str], body: bytes = b"") -> bytes:
+    lines = [f"HTTP/1.1 {status}"] + [f"{k}: {v}" for k, v in headers.items()]
+    return ("\r\n".join(lines) + "\r\n\r\n").encode() + body
+
+
+def chunked(body: bytes, size: int = 7) -> bytes:
+    out = b""
+    for start in range(0, len(body), size):
+        piece = body[start : start + size]
+        out += f"{len(piece):x}\r\n".encode() + piece + b"\r\n"
+    return out + b"0\r\n\r\n"
+
+
+SEARCH_JSON = (ROOT / "fixtures" / "europepmc" / "search-crispr.json").read_bytes()
+
+
+# ----------------------------------------------------------------------- tests
+
+
+def test_search_is_tunnelled_through_the_proxy_with_verified_tls(
+    pki: Pki, proxy: FakeProxy
+) -> None:
+    proxy.response = http(
+        "200 OK",
+        {"Content-Type": "application/json;charset=UTF-8", "Content-Length": str(len(SEARCH_JSON))},
+        SEARCH_JSON,
+    )
+    url = classify_url(SEARCH_URL, HOSTS)
+    reply = transport(pki, proxy).get(url, Operation.SEARCH, 1_000_000)
+    assert reply.status_code == 200 and reply.body == SEARCH_JSON
+    assert reply.media_type == "application/json"
+    assert proxy.connects == [f"CONNECT {HOST}:443 HTTP/1.1"]
+    request = proxy.requests[0].decode()
+    assert request.startswith(f"GET {url.path} HTTP/1.1\r\n")
+    assert f"Host: {HOST}\r\n" in request and "Accept-Encoding: identity" in request
+    lowered = request.lower()
+    assert "cookie" not in lowered and "authorization" not in lowered and "proxy-" not in lowered
+
+
+def test_chunked_full_text_is_decoded(pki: Pki, proxy: FakeProxy) -> None:
+    body = b"<?xml version='1.0'?><article>" + b"x" * 5000 + b"</article>"
+    proxy.response = http(
+        "200 OK", {"Content-Type": "application/xml", "Transfer-Encoding": "chunked"}, chunked(body)
+    )
+    reply = transport(pki, proxy).get(classify_url(XML_URL, HOSTS), Operation.XML, 1_000_000)
+    assert reply.body == body and reply.media_type == "application/xml"
+
+
+def test_host_outside_the_approved_set_is_refused_before_any_socket(
+    pki: Pki, proxy: FakeProxy
+) -> None:
+    other = classify_url(
+        "https://api.crossref.org/works/10.5555/x", frozenset({"api.crossref.org"})
+    )
+    with pytest.raises(FetchDenied, match="egress_host_denied"):
+        transport(pki, proxy).get(other, Operation.SEARCH, 1000)
+    forged = SafeURL("https://evil.example/x", HOST, "/x")
+    with pytest.raises(FetchDenied, match="egress_url_denied"):
+        transport(pki, proxy).get(forged, Operation.SEARCH, 1000)
+    with pytest.raises(FetchDenied, match="egress_host_denied"):
+        transport(pki, proxy).get(f"https://{HOST}/x", Operation.SEARCH, 1000)  # type: ignore[arg-type]
+    assert proxy.connects == []
+
+
+def test_proxy_refusal_stops_the_request(pki: Pki, proxy: FakeProxy) -> None:
+    proxy.refuse = True
+    with pytest.raises(FetchDenied, match="egress_proxy_refused"):
+        transport(pki, proxy).get(classify_url(SEARCH_URL, HOSTS), Operation.SEARCH, 1000)
+    assert proxy.requests == []
+
+
+@pytest.mark.parametrize(
+    "location", ["https://evil.example/steal", f"https://{HOST}/elsewhere", "http://10.0.0.1/"]
+)
+def test_redirects_are_refused_and_never_followed(
+    pki: Pki, proxy: FakeProxy, location: str
+) -> None:
+    proxy.response = http("302 Found", {"Location": location, "Content-Length": "0"})
+    with pytest.raises(FetchDenied, match="egress_redirect_refused"):
+        transport(pki, proxy).get(classify_url(SEARCH_URL, HOSTS), Operation.SEARCH, 1000)
+    assert len(proxy.connects) == 1
+
+
+def test_oversized_declared_body_is_refused_before_reading(pki: Pki, proxy: FakeProxy) -> None:
+    proxy.response = http("200 OK", {"Content-Type": "application/json", "Content-Length": "5000"})
+    with pytest.raises(FetchDenied, match="egress_body_too_large"):
+        transport(pki, proxy).get(classify_url(SEARCH_URL, HOSTS), Operation.SEARCH, 4999)
+
+
+def test_oversized_chunked_body_is_refused(pki: Pki, proxy: FakeProxy) -> None:
+    proxy.response = http(
+        "200 OK",
+        {"Content-Type": "application/json", "Transfer-Encoding": "chunked"},
+        chunked(b"{" + b" " * 3000 + b"}", size=1000),
+    )
+    with pytest.raises(FetchDenied, match="egress_body_too_large"):
+        transport(pki, proxy).get(classify_url(SEARCH_URL, HOSTS), Operation.SEARCH, 2000)
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"Content-Type": "application/json", "Content-Length": "2", "Content-Encoding": "gzip"},
+        {"Content-Type": "application/json"},
+        {"Content-Type": "application/json", "Content-Length": "2", "Transfer-Encoding": "chunked"},
+        {"Content-Type": "application/json", "Transfer-Encoding": "gzip, chunked"},
+    ],
+)
+def test_unsupported_framing_or_encoding_is_refused(
+    pki: Pki, proxy: FakeProxy, headers: dict[str, str]
+) -> None:
+    proxy.response = http("200 OK", headers, b"{}")
+    with pytest.raises(FetchDenied, match="egress_(compressed_response|response_framing)_denied"):
+        transport(pki, proxy).get(classify_url(SEARCH_URL, HOSTS), Operation.SEARCH, 1000)
+
+
+def test_wrong_media_type_on_success_is_refused(pki: Pki, proxy: FakeProxy) -> None:
+    proxy.response = http("200 OK", {"Content-Type": "text/html", "Content-Length": "2"}, b"<>")
+    with pytest.raises(FetchDenied, match="egress_media_type_denied"):
+        transport(pki, proxy).get(classify_url(SEARCH_URL, HOSTS), Operation.SEARCH, 1000)
+
+
+def test_certificate_for_another_host_is_refused(pki: Pki, proxy: FakeProxy) -> None:
+    """A proxy (or anything on the path) presenting another name cannot read the request."""
+    proxy.certificate_host = "wrong.example"
+    with pytest.raises(FetchDenied, match="egress_tls_denied"):
+        transport(pki, proxy).get(classify_url(SEARCH_URL, HOSTS), Operation.SEARCH, 1000)
+    assert proxy.requests == []
+
+
+def test_untrusted_ca_is_refused(pki: Pki, proxy: FakeProxy) -> None:
+    proxy.response = http(
+        "200 OK", {"Content-Type": "application/json", "Content-Length": "2"}, b"{}"
+    )
+    system_trust = EgressProxyTransport(EgressProxy("127.0.0.1", proxy.port), HOSTS)
+    with pytest.raises(FetchDenied, match="egress_tls_denied"):
+        system_trust.get(classify_url(SEARCH_URL, HOSTS), Operation.SEARCH, 1000)
+
+
+def test_stalled_origin_is_bounded_by_the_deadline(pki: Pki, proxy: FakeProxy) -> None:
+    proxy.stall = True
+    with pytest.raises(FetchDenied, match="egress_deadline_exceeded"):
+        transport(pki, proxy, deadline_seconds=1.0).get(
+            classify_url(SEARCH_URL, HOSTS), Operation.SEARCH, 1000
+        )
+
+
+def test_tunnel_closed_before_any_reply_is_reported_as_no_response(
+    pki: Pki, proxy: FakeProxy
+) -> None:
+    """Live finding 2026-12-05: Squid closes an idle tunnel after its read limit
+    while the origin has sent nothing; that is not a framing error."""
+    proxy.silent_close = True
+    with pytest.raises(FetchDenied, match="egress_no_response"):
+        transport(pki, proxy).get(classify_url(XML_URL, HOSTS), Operation.XML, 1000)
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        http("200 OK", {"Content-Type": "application/xml", "Content-Length": "100"}, b"<a>"),
+        http(
+            "200 OK",
+            {"Content-Type": "application/xml", "Transfer-Encoding": "chunked"},
+            chunked(b"<article>" * 20)[:-5],
+        ),
+    ],
+)
+def test_body_cut_off_before_its_end_is_truncated(
+    pki: Pki, proxy: FakeProxy, response: bytes
+) -> None:
+    proxy.response = response
+    with pytest.raises(FetchDenied, match="egress_response_truncated"):
+        transport(pki, proxy).get(classify_url(XML_URL, HOSTS), Operation.XML, 10_000)
+
+
+def test_oversized_headers_are_refused(pki: Pki, proxy: FakeProxy) -> None:
+    proxy.response = http("200 OK", {"X-Pad": "a" * 20_000, "Content-Length": "0"})
+    with pytest.raises(FetchDenied, match="egress_headers_too_large"):
+        transport(pki, proxy).get(classify_url(SEARCH_URL, HOSTS), Operation.SEARCH, 1000)
+
+
+def test_rate_limit_reply_carries_retry_after(pki: Pki, proxy: FakeProxy) -> None:
+    proxy.response = http("429 Too Many Requests", {"Retry-After": "120", "Content-Length": "0"})
+    reply = transport(pki, proxy).get(classify_url(SEARCH_URL, HOSTS), Operation.SEARCH, 1000)
+    assert reply.status_code == 429 and reply.retry_after_seconds == 120.0
+
+
+def test_environment_proxy_variables_are_ignored(
+    pki: Pki, proxy: FakeProxy, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HTTPS_PROXY", "http://203.0.113.9:9")
+    monkeypatch.setenv("https_proxy", "http://203.0.113.9:9")
+    proxy.response = http(
+        "200 OK", {"Content-Type": "application/json", "Content-Length": "2"}, b"{}"
+    )
+    transport(pki, proxy).get(classify_url(SEARCH_URL, HOSTS), Operation.SEARCH, 1000)
+    assert len(proxy.connects) == 1
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "https://egress-proxy:3128",
+        "http://user:pw@egress-proxy:3128",
+        "http://egress-proxy",
+        "http://egress-proxy:3128/path",
+        "http://egress-proxy:3128?x=1",
+        "http://EGRESS PROXY:3128",
+    ],
+)
+def test_proxy_configuration_is_strict(value: str) -> None:
+    with pytest.raises(FetchDenied, match="egress_proxy_config_denied"):
+        EgressProxy.from_url(value)
+    assert EgressProxy.from_url("http://egress-proxy:3128") == EgressProxy("egress-proxy", 3128)
+
+
+def test_tls_verification_cannot_be_disabled() -> None:
+    weak = ssl.create_default_context()
+    weak.check_hostname = False
+    weak.verify_mode = ssl.CERT_NONE
+    with pytest.raises(FetchDenied, match="tls_verification_required"):
+        EgressProxyTransport(EgressProxy("egress-proxy", 3128), HOSTS, tls_context=weak)
+
+
+def test_europe_pmc_gateway_runs_over_the_proxy_transport(pki: Pki, proxy: FakeProxy) -> None:
+    """The existing live connector, unchanged, on top of the production transport."""
+    proxy.response = http(
+        "200 OK",
+        {"Content-Type": "application/json", "Transfer-Encoding": "chunked"},
+        chunked(SEARCH_JSON, size=4096),
+    )
+    now = datetime(2026, 12, 5, tzinfo=dt.UTC)
+    approval = LiveSourceApproval(
+        source="europe_pmc",
+        purpose="academic_contact_research",
+        permission_reference="owner-decision-2026-11-19",
+        valid_until=now + timedelta(days=30),
+        limits=LiveApiLimits(
+            max_concurrent_requests=1, min_request_interval_seconds=1.0, max_articles_per_job=10
+        ),
+    )
+    clock: Callable[[], float] = lambda: 0.0  # noqa: E731
+    gateway = EuropePmcLiveGateway(
+        approval,
+        transport(pki, proxy),
+        throttle=SourceThrottle(1.0, clock=clock, sleep=lambda _: None),
+        now=lambda: now,
+    )
+    page = gateway.search(EuropePmcSearchRequest(query="myocardial infarction"))
+    assert page.hits and gateway.requests_made == 1
+    assert proxy.connects == [f"CONNECT {HOST}:443 HTTP/1.1"]
+
+
+def test_deployment_composition_requires_the_proxy() -> None:
+    from emailmonitor.fetching.egress import europe_pmc_transport
+
+    for missing in (None, ""):
+        with pytest.raises(FetchDenied, match="egress_proxy_unconfigured"):
+            europe_pmc_transport(missing)
+    built = europe_pmc_transport("http://egress-proxy:3128")
+    assert built.proxy == EgressProxy("egress-proxy", 3128)
+    assert built.allowed_hosts == HOSTS == frozenset({HOST})
