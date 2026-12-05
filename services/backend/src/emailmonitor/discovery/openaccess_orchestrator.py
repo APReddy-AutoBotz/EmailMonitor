@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from typing import Literal, Protocol
 
@@ -559,27 +559,136 @@ class OpenAccessOrchestrator:
         contacts: list[ExtractedAcademicContact] = []
         seen: set[tuple[str, str]] = set()
         for work in works[:max_results]:
-            excluded = self._filter_reason(work, filters)
-            if excluded:
-                outcomes.append(self._outcome(work, "excluded_by_filter", excluded))
-                continue
-            try:
-                outcome, found = self._process(work, target_roles, suppressed_e, suppressed_d)
-            except (FetchDenied, ValueError) as exc:
-                # One hostile or malformed article must not fail the whole run.
-                reason = str(exc) if isinstance(exc, FetchDenied) else "article_rejected_by_bounds"
-                outcomes.append(self._outcome(work, "failed", reason[:200]))
-                continue
-            kept: list[ExtractedAcademicContact] = []
-            for contact in found:
-                key = (contact.comparison_key, contact.doi or contact.pmcid or work.work_key)
-                if key in seen:
-                    continue
-                seen.add(key)
-                kept.append(contact)
-            contacts.extend(kept)
-            outcomes.append(outcome.model_copy(update={"contacts_retained": len(kept)}))
+            self._extract_work(
+                work, filters, target_roles, suppressed_e, suppressed_d, seen, outcomes, contacts
+            )
+        return self._result(
+            query, effective, reason, target_roles, outcomes, contacts, hit_count, source_errors
+        )
 
+    def discover_europe_pmc_until(
+        self,
+        query: str,
+        *,
+        target_contacts: int,
+        max_articles: int,
+        page_size: int = MAX_RESULTS,
+        target_roles: TargetRoles = "corresponding",
+        suppressed_emails: Iterable[str] = (),
+        suppressed_domains: Iterable[str] = (),
+        on_article: Callable[[ArticleOutcome, int], None] | None = None,
+    ) -> tuple[DiscoveryResult, str, int]:
+        """Page through Europe PMC (cursorMark) until ``target_contacts`` contacts are
+        kept, ``max_articles`` articles were examined, or the result set is exhausted.
+
+        Returns the result, the stop reason and the number of search pages read.
+        Articles are processed one at a time in the order Europe PMC returns them.
+        """
+        query = query.strip()
+        if not query or len(query) > 1000 or any(ord(c) < 32 for c in query):
+            raise FetchDenied("invalid_query")
+        if "europe-pmc" not in self._enabled:
+            raise FetchDenied("source_not_enabled")
+        if not 1 <= target_contacts <= 10_000 or not 1 <= max_articles <= 10_000:
+            raise FetchDenied("paging_bounds_denied")
+        if not 1 <= page_size <= MAX_RESULTS:
+            raise FetchDenied("max_results_out_of_bounds")
+        suppressed_e = frozenset(e.strip().casefold() for e in suppressed_emails if e.strip())
+        suppressed_d = frozenset(
+            d.strip().lower().lstrip("@").lstrip(".") for d in suppressed_domains if d.strip()
+        )
+        filters = DiscoveryFilters()
+        outcomes: list[ArticleOutcome] = []
+        contacts: list[ExtractedAcademicContact] = []
+        seen: set[tuple[str, str]] = set()
+        seen_works: set[str] = set()
+        cursor = "*"
+        pages = 0
+        hit_count: int | None = None
+        stop = "window_exhausted"
+        while True:
+            page = self._search.search(
+                EuropePmcSearchRequest(query=query, page_size=page_size, cursor_mark=cursor)
+            )
+            pages += 1
+            hit_count = page.hit_count if hit_count is None else hit_count
+            for hit in page.hits:
+                work = self._work_from_hit(hit)
+                if work.work_key in seen_works:
+                    continue
+                seen_works.add(work.work_key)
+                self._extract_work(
+                    work,
+                    filters,
+                    target_roles,
+                    suppressed_e,
+                    suppressed_d,
+                    seen,
+                    outcomes,
+                    contacts,
+                )
+                if on_article is not None:
+                    on_article(outcomes[-1], len(contacts))
+                if len(contacts) >= target_contacts:
+                    stop = "target_contacts_reached"
+                    break
+                if len(outcomes) >= max_articles:
+                    stop = "max_articles_reached"
+                    break
+            else:
+                if page.exhausted or page.next_cursor_mark == cursor:
+                    break
+                cursor = page.next_cursor_mark or "*"
+                continue
+            break
+        result = self._result(
+            query, "europe-pmc", "explicit_source", target_roles, outcomes, contacts, hit_count, {}
+        )
+        return result, stop, pages
+
+    def _extract_work(
+        self,
+        work: _Work,
+        filters: DiscoveryFilters,
+        target_roles: TargetRoles,
+        suppressed_e: frozenset[str],
+        suppressed_d: frozenset[str],
+        seen: set[tuple[str, str]],
+        outcomes: list[ArticleOutcome],
+        contacts: list[ExtractedAcademicContact],
+    ) -> None:
+        excluded = self._filter_reason(work, filters)
+        if excluded:
+            outcomes.append(self._outcome(work, "excluded_by_filter", excluded))
+            return
+        try:
+            outcome, found = self._process(work, target_roles, suppressed_e, suppressed_d)
+        except (FetchDenied, ValueError) as exc:
+            # One hostile or malformed article must not fail the whole run.
+            reason = str(exc) if isinstance(exc, FetchDenied) else "article_rejected_by_bounds"
+            outcomes.append(self._outcome(work, "failed", reason[:200]))
+            return
+        kept: list[ExtractedAcademicContact] = []
+        for contact in found:
+            key = (contact.comparison_key, contact.doi or contact.pmcid or work.work_key)
+            if key in seen:
+                continue
+            seen.add(key)
+            kept.append(contact)
+        contacts.extend(kept)
+        outcomes.append(outcome.model_copy(update={"contacts_retained": len(kept)}))
+
+    def _result(
+        self,
+        query: str,
+        effective: SourceName | Literal["all"],
+        reason: str,
+        target_roles: TargetRoles,
+        outcomes: list[ArticleOutcome],
+        contacts: list[ExtractedAcademicContact],
+        hit_count: int | None,
+        source_errors: dict[str, str],
+    ) -> DiscoveryResult:
         return DiscoveryResult(
             query=query,
             source_used=effective,

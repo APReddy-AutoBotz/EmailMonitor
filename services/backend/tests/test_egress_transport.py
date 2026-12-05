@@ -22,7 +22,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
-from emailmonitor.fetching.egress import EgressProxy, EgressProxyTransport
+from emailmonitor.fetching.egress import EgressProxy, EgressProxyTransport, RequestTiming
 from emailmonitor.fetching.europepmc import HOSTS
 from emailmonitor.fetching.safety import FetchDenied, SafeURL, classify_url
 from emailmonitor.sources.europepmc_live import (
@@ -109,6 +109,8 @@ class FakeProxy:
     certificate_host: str = HOST
     stall: bool = False
     silent_close: bool = False
+    keep_alive: bool = False
+    responses: list[bytes] = field(default_factory=list)
     connects: list[str] = field(default_factory=list)
     requests: list[bytes] = field(default_factory=list)
 
@@ -147,19 +149,22 @@ class FakeProxy:
         cert, key = self.pki.leaf[self.certificate_host]
         context.load_cert_chain(cert, key)
         with context.wrap_socket(client, server_side=True) as tls:
-            request = b""
-            while b"\r\n\r\n" not in request:
-                chunk = tls.recv(4096)
-                if not chunk:
+            while True:
+                request = b""
+                while b"\r\n\r\n" not in request:
+                    chunk = tls.recv(4096)
+                    if not chunk:
+                        return
+                    request += chunk
+                self.requests.append(request)
+                if self.silent_close:
                     return
-                request += chunk
-            self.requests.append(request)
-            if self.silent_close:
-                return
-            if self.stall:
-                threading.Event().wait(3)
-                return
-            tls.sendall(self.response)
+                if self.stall:
+                    threading.Event().wait(3)
+                    return
+                tls.sendall(self.responses.pop(0) if self.responses else self.response)
+                if not self.keep_alive:
+                    return
 
     def close(self) -> None:
         self.server.close()
@@ -444,3 +449,109 @@ def test_deployment_composition_requires_the_proxy() -> None:
     built = europe_pmc_transport("http://egress-proxy:3128")
     assert built.proxy == EgressProxy("egress-proxy", 3128)
     assert built.allowed_hosts == HOSTS == frozenset({HOST})
+
+
+# ------------------------------------------------------- connection reuse (WP-1.4)
+
+
+def xml_reply(body: bytes = b"<article/>", version: str = "HTTP/1.1", **extra: str) -> bytes:
+    reply = http(
+        "200 OK",
+        {"Content-Type": "application/xml", "Content-Length": str(len(body)), **extra},
+        body,
+    )
+    return reply.replace(b"HTTP/1.1", version.encode(), 1)
+
+
+def recorded(
+    pki: Pki, proxy: FakeProxy, **kwargs: object
+) -> tuple[EgressProxyTransport, list[RequestTiming]]:
+    timings: list[RequestTiming] = []
+    return transport(pki, proxy, on_timing=timings.append, **kwargs), timings
+
+
+def test_one_verified_tunnel_is_reused_for_the_same_host(pki: Pki, proxy: FakeProxy) -> None:
+    proxy.keep_alive = True
+    proxy.response = xml_reply()
+    client, timings = recorded(pki, proxy)
+    url = classify_url(XML_URL, HOSTS)
+    for _ in range(3):
+        assert client.get(url, Operation.XML, 1000).body == b"<article/>"
+    client.close()
+    assert proxy.connects == [f"CONNECT {HOST}:443 HTTP/1.1"]
+    assert [t.reused_connection for t in timings] == [False, True, True]
+    assert all(b"Connection: keep-alive" in r for r in proxy.requests)
+    assert timings[0].ttfb_ms >= 1 and timings[0].outcome == "ok"
+    assert timings[0].response_bytes == len(b"<article/>")
+    assert timings[1].connect_ms == timings[1].tls_ms == 0
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        xml_reply(Connection="close"),
+        xml_reply() + b"HTTP/1.1 200 OK\r\n",  # surplus bytes after the body
+        xml_reply(version="HTTP/1.0"),
+    ],
+)
+def test_connection_is_not_kept_after_close_surplus_or_http10(
+    pki: Pki, proxy: FakeProxy, response: bytes
+) -> None:
+    proxy.keep_alive = True
+    proxy.response = response
+    client, timings = recorded(pki, proxy)
+    url = classify_url(XML_URL, HOSTS)
+    for _ in range(2):
+        try:
+            client.get(url, Operation.XML, 1000)
+        except FetchDenied:
+            pass
+    assert len(proxy.connects) == 2
+    assert [t.reused_connection for t in timings] == [False, False]
+
+
+def test_reused_tunnel_closed_before_reply_is_replaced_once(pki: Pki, proxy: FakeProxy) -> None:
+    proxy.response = xml_reply()  # the fake closes after each reply, like an idle timeout
+    client, timings = recorded(pki, proxy)
+    url = classify_url(XML_URL, HOSTS)
+    client.get(url, Operation.XML, 1000)
+    assert client.get(url, Operation.XML, 1000).body == b"<article/>"
+    assert len(proxy.connects) == 2 and len(proxy.requests) == 2
+    assert timings[1].reused_connection and timings[1].reconnected  # tried, then replaced
+
+
+def test_fresh_connection_closed_before_reply_is_not_retried(pki: Pki, proxy: FakeProxy) -> None:
+    proxy.silent_close = True
+    client, timings = recorded(pki, proxy)
+    with pytest.raises(FetchDenied, match="egress_no_response"):
+        client.get(classify_url(XML_URL, HOSTS), Operation.XML, 1000)
+    assert len(proxy.connects) == 1
+    assert timings[0].outcome == "egress_no_response" and not timings[0].reconnected
+
+
+def test_idle_connection_past_the_limit_is_not_reused(pki: Pki, proxy: FakeProxy) -> None:
+    proxy.keep_alive = True
+    proxy.response = xml_reply()
+    now = [100.0]
+    client, timings = recorded(pki, proxy, clock=lambda: now[0], max_idle_seconds=5.0)
+    url = classify_url(XML_URL, HOSTS)
+    client.get(url, Operation.XML, 1000)
+    now[0] += 6.0
+    client.get(url, Operation.XML, 1000)
+    assert len(proxy.connects) == 2 and not timings[1].reused_connection
+
+
+def test_no_reuse_when_disabled(pki: Pki, proxy: FakeProxy) -> None:
+    proxy.keep_alive = True
+    proxy.response = xml_reply()
+    client, _ = recorded(pki, proxy, reuse_connections=False)
+    url = classify_url(XML_URL, HOSTS)
+    client.get(url, Operation.XML, 1000)
+    client.get(url, Operation.XML, 1000)
+    assert len(proxy.connects) == 2
+    assert all(b"Connection: close" in r for r in proxy.requests)
+
+
+def test_idle_limit_cannot_exceed_the_proxy_idle_window() -> None:
+    with pytest.raises(FetchDenied, match="egress_idle_limit_denied"):
+        EgressProxyTransport(EgressProxy("127.0.0.1", 3128), HOSTS, max_idle_seconds=61)

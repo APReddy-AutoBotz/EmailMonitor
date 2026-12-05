@@ -3,9 +3,10 @@
 import ast
 import inspect
 import subprocess
+import textwrap
 import threading
 from pathlib import Path
-from typing import Literal, cast
+from typing import Any, Literal, cast
 from uuid import uuid4
 
 import pytest
@@ -178,9 +179,11 @@ def test_actual_nested_publisher_reports_fixed_failure_stage(
     exec(compile(factory, "actual-publisher", "exec"), namespace)
     worker, stage = namespace["factory"]()
     worker()
-    assert calls == [enabled] and stage() == (
-        ("claim" if retained_reuse else "confirm") if enabled else None
-    )
+    # Diagnostics are always requested so a transient claim refusal can be
+    # recognised; a run of them longer than the cap is still fatal.
+    attempts = acceptance.MAX_CONSECUTIVE_TRANSIENT_REFUSALS + 1 if retained_reuse else 1
+    assert calls == [True] * attempts
+    assert stage() == ("claim" if retained_reuse else "confirm")
     assert event.is_set() and stop.stopped and errors == ["RuntimeError"]
     if enabled:
         assert (tmp_path / "output").read_text() == "installed_publisher_failure=exit_nonzero\n" + (
@@ -401,3 +404,138 @@ def test_output_key_is_closed(tmp_path: Path) -> None:
             cast(Literal["stage", "reuse_stage"], "other\ninjected"),
         )
     assert not (tmp_path / "output").exists()
+
+
+def _publisher_under_test(
+    module: Any, enclosing: Any, finite: Any, publish_limit: int
+) -> tuple[Any, Any]:
+    """Build the actual nested ``publish`` loop of an installed journey with fakes."""
+    tree = ast.parse(textwrap.dedent(inspect.getsource(enclosing)))
+    publish = next(
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.FunctionDef) and node.name == "publish"
+    )
+    factory = ast.parse(
+        "def factory():\n"
+        "    publication_passes = 0\n"
+        "    publisher_failure_stage = None\n"
+        "    return publish, lambda: (publication_passes, publisher_failure_stage)\n"
+    )
+    factory_node = cast(ast.FunctionDef, factory.body[0])
+    factory_node.body.insert(-1, publish)
+    ast.fix_missing_locations(factory)
+
+    class Stop:
+        waits = 0
+        stopped = False
+
+        def wait(self, _: float) -> bool:
+            self.waits += 1
+            return self.stopped or self.waits > publish_limit
+
+        def set(self) -> None:
+            self.stopped = True
+
+    stop = Stop()
+    release = threading.Event()
+    release.set()
+    errors: list[str] = []
+    namespace = dict(module.__dict__)
+    namespace.update(
+        {
+            "stop": stop,
+            "release": release,
+            "installed": Path("."),
+            "configs": {"publisher": Path(".")},
+            "finite": finite,
+            "publisher_failure_observed": threading.Event(),
+            "errors": errors,
+            "retained_reuse": False,
+        }
+    )
+    exec(compile(factory, "actual-publisher", "exec"), namespace)
+    worker, state = namespace["factory"]()
+    return (lambda: worker()), (lambda: (state(), stop.stopped, errors))
+
+
+def _claim_refusal(state: str) -> RuntimeError:
+    error = RuntimeError("Installed finite service command failed")
+    error._em_finite_category = "exit_nonzero"  # type: ignore[attr-defined]
+    error._em_publisher_stage = "claim"  # type: ignore[attr-defined]
+    error._em_publisher_claim = f"claim_sql.{state}.export"  # type: ignore[attr-defined]
+    return error
+
+
+@pytest.mark.parametrize("state", ["sql_55p03", "sql_40p01", "sql_40001"])
+@pytest.mark.parametrize("module_name", ["operator", "xml"])
+def test_transient_claim_refusal_does_not_stop_the_publisher(state: str, module_name: str) -> None:
+    """CI 47505882569: one 55P03 claim refusal stopped the publisher for good and the
+    export never became ready (export_preview ready_wait TimeoutError)."""
+    import test_installed_xml_acceptance as xml_acceptance
+
+    module, enclosing = (
+        (acceptance, acceptance.installed_journey)
+        if module_name == "operator"
+        else (xml_acceptance, xml_acceptance.test_installed_controlled_xml_operator)
+    )
+    replies: list[object] = [_claim_refusal(state), _claim_refusal(state), "published=1"]
+
+    def finite(*args: object, publisher_diagnostics: bool) -> str:
+        assert publisher_diagnostics is True
+        reply = replies.pop(0) if replies else "published=0"
+        if isinstance(reply, BaseException):
+            raise reply
+        return cast(str, reply)
+
+    worker, observed = _publisher_under_test(module, enclosing, finite, publish_limit=5)
+    worker()
+    (passes, stage), stopped, errors = observed()
+    assert passes == 3 and stage is None and errors == [] and not stopped
+
+
+@pytest.mark.parametrize("state", ["sql_em017", "sql_42501", "sql_57014"])
+def test_other_claim_refusals_still_stop_the_publisher(state: str) -> None:
+    def finite(*args: object, publisher_diagnostics: bool) -> str:
+        raise _claim_refusal(state)
+
+    worker, observed = _publisher_under_test(
+        acceptance, acceptance.installed_journey, finite, publish_limit=5
+    )
+    worker()
+    (passes, stage), stopped, errors = observed()
+    assert passes == 0 and stage == "claim" and stopped and errors == ["RuntimeError"]
+
+
+def test_transient_refusals_reset_after_a_successful_pass() -> None:
+    cap = acceptance.MAX_CONSECUTIVE_TRANSIENT_REFUSALS
+    replies: list[object] = [_claim_refusal("sql_55p03")] * cap + ["published=0"]
+    replies += [_claim_refusal("sql_55p03")] * cap + ["published=0"]
+
+    def finite(*args: object, publisher_diagnostics: bool) -> str:
+        reply = replies.pop(0) if replies else "published=0"
+        if isinstance(reply, BaseException):
+            raise reply
+        return cast(str, reply)
+
+    worker, observed = _publisher_under_test(
+        acceptance, acceptance.installed_journey, finite, publish_limit=2 * cap + 3
+    )
+    worker()
+    (passes, _), stopped, errors = observed()
+    assert not stopped and errors == [] and passes == 3
+
+
+def test_transient_classifier_is_closed() -> None:
+    ok = _claim_refusal("sql_55p03")
+    assert acceptance.transient_publisher_refusal(ok)
+    for stage, claim in [
+        ("confirm", "claim_sql.sql_55p03.export"),
+        ("claim", "authority_or_cleanup.sql_55p03.export"),
+        ("claim", "claim_sql.sql_55p03"),
+        ("claim", None),
+    ]:
+        error = RuntimeError()
+        error._em_publisher_stage = stage  # type: ignore[attr-defined]
+        error._em_publisher_claim = claim  # type: ignore[attr-defined]
+        assert not acceptance.transient_publisher_refusal(error)

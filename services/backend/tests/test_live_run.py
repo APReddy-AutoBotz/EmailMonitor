@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import zipfile
+from collections.abc import Callable
 from datetime import UTC, date, datetime
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -16,10 +17,13 @@ from emailmonitor.discovery.live_run import (
     _safe,
     main,
     run,
+    timing_rows,
+    timing_summary,
     window_query,
 )
-from emailmonitor.fetching.safety import FetchDenied
-from emailmonitor.sources.europepmc_live import SourceThrottle
+from emailmonitor.fetching.egress import RequestTiming
+from emailmonitor.fetching.safety import FetchDenied, SafeURL
+from emailmonitor.sources.europepmc_live import SourceThrottle, TransportReply
 from emailmonitor.sources.policy import Operation
 from test_europepmc_live import FakeClock, ReplayTransport, search_body
 
@@ -42,7 +46,9 @@ class Factory:
         self.transport = ReplayTransport(search=search_body(HITS))
         self.proxies: list[str] = []
 
-    def __call__(self, proxy_url: str) -> ReplayTransport:
+    def __call__(
+        self, proxy_url: str, on_timing: Callable[[RequestTiming], None]
+    ) -> ReplayTransport:
         self.proxies.append(proxy_url)
         return self.transport
 
@@ -57,7 +63,8 @@ def go(
         tenant=tenant,
         keyword="myocardial infarction",
         months=24,
-        max_results=10,
+        target_contacts=100,
+        max_articles=10,
         out=out,
         env=ENV if env is None else env,
         transport_factory=factory,
@@ -89,7 +96,8 @@ def test_two_tenants_only_the_flagged_one_runs(tmp_path: Path) -> None:
             tenant=TENANT_B,
             keyword="myocardial infarction",
             months=24,
-            max_results=10,
+            target_contacts=100,
+            max_articles=10,
             out=tmp_path / "b.xlsx",
             env=ENV,
             transport_factory=factory,
@@ -172,3 +180,103 @@ def test_workbook_has_contacts_articles_and_run_sheets(tmp_path: Path) -> None:
 def test_formula_unsafe_rows_are_withheld_and_counted() -> None:
     kept, withheld = _safe([["ok", "fine"], ["=HYPERLINK(1)", "x"], ["a\x07", "b"]])
     assert kept == [["ok", "fine"]] and withheld == 2
+
+
+# ------------------------------------------------------------- paging (WP-1.4)
+
+
+class PagedTransport(ReplayTransport):
+    """Two search pages linked by cursorMark; page 2 ends the result set."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.cursors: list[str] = []
+
+    def get(self, url: SafeURL, operation: Operation, max_bytes: int) -> TransportReply:
+        if operation is Operation.SEARCH:
+            self.requests.append((url, operation, max_bytes))
+            cursor = parse_qs(urlsplit(url.normalized).query)["cursorMark"][0]
+            self.cursors.append(cursor)
+            if cursor == "*":
+                body = {"hitCount": 3, "resultList": {"result": HITS[:1]}, "nextCursorMark": "AoE1"}
+            else:
+                body = {"hitCount": 3, "resultList": {"result": HITS[1:]}, "nextCursorMark": None}
+            return TransportReply(200, "application/json", json.dumps(body).encode(), 5)
+        return super().get(url, operation, max_bytes)
+
+
+def paged(tmp_path: Path, **kwargs: int) -> tuple[dict[str, object], PagedTransport]:
+    transport = PagedTransport()
+    clock = FakeClock()
+    timings_seen: list[Callable[[RequestTiming], None]] = []
+
+    def factory(proxy_url: str, on_timing: Callable[[RequestTiming], None]) -> PagedTransport:
+        timings_seen.append(on_timing)
+        return transport
+
+    summary = run(
+        tenant=TENANT_A,
+        keyword="myocardial infarction",
+        months=24,
+        target_contacts=kwargs.get("target_contacts", 100),
+        max_articles=kwargs.get("max_articles", 50),
+        out=tmp_path / "paged.xlsx",
+        env=ENV,
+        transport_factory=factory,
+        now=lambda: NOW,
+        throttle=SourceThrottle(1, clock=clock, sleep=clock.sleep),
+    )
+    assert len(timings_seen) == 1
+    return summary, transport
+
+
+def test_pages_follow_the_cursor_until_the_results_end(tmp_path: Path) -> None:
+    summary, transport = paged(tmp_path)
+    assert transport.cursors == ["*", "AoE1"]
+    assert summary["search_pages"] == 2
+    assert summary["stop_reason"] == "window_exhausted"
+    assert summary["articles_examined"] == 2
+
+
+def test_paging_stops_at_the_target_number_of_contacts(tmp_path: Path) -> None:
+    summary, transport = paged(tmp_path, target_contacts=1)
+    assert summary["stop_reason"] == "target_contacts_reached"
+    assert transport.cursors == ["*"]  # page 2 never requested
+    assert summary["contacts"] != 0
+    assert summary["seconds_to_contacts"].keys() == {"1"}  # type: ignore[attr-defined]
+
+
+def test_paging_stops_at_the_article_ceiling(tmp_path: Path) -> None:
+    summary, transport = paged(tmp_path, max_articles=1)
+    assert summary["stop_reason"] == "max_articles_reached"
+    assert summary["articles_examined"] == 1 and transport.cursors == ["*"]
+
+
+def test_targets_are_bounded(tmp_path: Path) -> None:
+    with pytest.raises(FetchDenied, match="max_articles_out_of_bounds"):
+        paged(tmp_path, max_articles=501)
+    with pytest.raises(FetchDenied, match="target_contacts_out_of_bounds"):
+        paged(tmp_path, target_contacts=0)
+
+
+def test_timing_summary_reports_phases() -> None:
+    def timing(ttfb: int, reused: bool) -> RequestTiming:
+        return RequestTiming(
+            "fetch_xml",
+            "www.ebi.ac.uk",
+            reused,
+            False,
+            0 if reused else 200,
+            0 if reused else 400,
+            ttfb,
+            50,
+            ttfb + 650,
+            200,
+            1000,
+            "ok",
+        )
+
+    summary = timing_summary([timing(10_000, False), timing(12_000, True), timing(14_000, True)])
+    assert summary["requests"] == 3 and summary["reused_connections"] == 2
+    assert summary["ttfb_ms"] == {"median": 12_000, "p90": 14_000, "total_s": 36.0}
+    assert timing_rows([timing(1, False)])[1][2] == "no"

@@ -223,8 +223,25 @@ The 2026-11-21 entry "Production transport is blocked on deployment egress" is c
 * **Single page.** One search page (≤100 results) per run. Paging through the whole window is later work (WP-2.2 merges and orders results across sources).
 * **No persistence.** Results go to the workbook only. Wiring live runs into the durable job, review and history path is later work (WP-3.x).
 
+### 2026-12-05 — Production service profile: design first (WP-1.4 item 3)
+
+* **Owner choice.** Gate 1 asked for `api`, web and a running worker in Compose with a production runtime configuration, without weakening the fail-closed test guard. The owner chose a reviewed design first ([document 96](96-production-service-profile-design.md)); implementation is a separate work package after review.
+* **Approach.** New closed production models next to the unchanged test models, Compose service names instead of loopback, a per-tenant live source table instead of an environment flag, and a supervised publisher loop. Decided at gate 1b (below): D8 (identity issuer), P1 (local certificate), P2 (migration allowing `execution_mode='live'`), P3 (keep the WP-1.3 CLI as fallback).
+
+### 2026-12-05 — Live latency: where the time goes and a concurrency proposal (WP-1.4 item 2)
+
+* **Measured.** Live run "myocardial infarction", 24 months, target 100 contacts ([report](../reports/wp-1.4-europe-pmc-latency-2026-12-05.json)): 100 contacts after 2,242 s (37.4 min), 180 articles, 182 requests, 2 search pages. Time to first byte is 98.5 % of request time (median 12.7 s, p90 20.9 s, max 52.4 s); CONNECT and TLS were paid once (0.9 s) because one tunnel was reused for the other 181 requests; bodies took 32.6 s in total. The 1 request/s throttle never waited. **The 15-minute target is not met at concurrency 1**, and no client-side change at concurrency 1 can meet it: the wait is on Europe PMC's side.
+* **Reuse is kept** (safe: same verified host, HTTP/1.1 keep-alive only, idle limit 30 s below the proxy's 60 s `read_timeout`, one replacement on a stale tunnel, a fresh request is never retried). It saves about 0.6–0.9 s per request, a few minutes on this run.
+* **Proposal, not applied: concurrency 3 for Europe PMC.** At most 3 requests open at once, request starts still at most 1 per second, at most 3 tunnels to `www.ebi.ac.uk`. Estimate from this run (12.3 s per request, 0.556 contacts per article): concurrency 2 about 18.7 min, concurrency 3 about 12.5 min for 100 contacts. The estimate assumes the server's time to first byte does not grow with 3 open requests; that must be measured on the first run after approval. It needs `LiveApiLimits.max_concurrent_requests` raised from its pinned `le=1` (and the matching policy check in `sources/policy.py`), so it waits for an owner decision. Back-off on 429/503 and stop on 401/403 stay as they are.
+
 ### 2026-12-05 — Egress proxy: stable image, more IPv6 ranges (WP-1.4 item 6)
 
 * **Image.** The `_edge` image is replaced by Ubuntu's stable channel, `ubuntu/squid:7.2-26.04_stable`, pinned by digest. It reports Squid 7.7 (`squid-gnutls -v`); the tag's "7.2-26.04" is the image series. The binary is `/usr/sbin/squid-gnutls`; the unchanged `squid.conf` parses without errors and the full acceptance passes ([report](../reports/wp-1.4-egress-acceptance-2026-12-05.json)).
 * **R5 additions.** `::/128`, `2001::/32` (Teredo) and `2002::/16` (6to4) are refused after resolution, with acceptance probes; a public IPv6 control shows the refusal comes from R5. Teredo and 6to4 embed IPv4 addresses; refusing the whole prefixes is simpler and safer than decoding them.
 * **Comment fix.** `host_verify_strict` checks that the Host header matches the request target; it is not the DNS control. The DNS rebinding behaviour (check and dial from the same resolution) is described in document 95.
+
+### 2026-12-05 — Production profile approved; D8 identity issuer (gate 1b, owner)
+
+* **Document 96 approved.** Implemented as WP-1.5b (configuration models), WP-1.5c (OIDC adapter and identity bootstrap), WP-1.5d (live source in the durable path), WP-1.5e (Compose services and installed acceptance).
+* **D8 (identity issuer).** The owner's own Google OAuth client through a generic OIDC adapter. The owner creates the client and writes its ID and secret to the API secret file; Claude never handles the secret. Named D8 because D5 (document 93) is hosted Gmail.
+* **P1** local CA on the owner's PC: approved. **P2** migration allowing `execution_mode='live'` and the `tenant_live_sources` table: approved. **P3** keep the WP-1.3 CLI as a fallback: approved.

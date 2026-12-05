@@ -425,6 +425,26 @@ def cleanup_resources(
     report_cleanup(errors, primary)
 
 
+# A publish-once pass refused while claiming because rows are briefly locked
+# (55P03, from the NOWAIT locks of service_publish_event), or because the
+# transaction lost a deadlock or serialization race (40P01, 40001), is the
+# documented "a later pass retries" case (services/backend/tests/
+# test_service_runtime_broker.py). The independent publisher therefore keeps
+# going; only a long run of such refusals, or any other failure, stops it.
+TRANSIENT_CLAIM_STATES = frozenset({"sql_55p03", "sql_40p01", "sql_40001"})
+MAX_CONSECUTIVE_TRANSIENT_REFUSALS = 25  # about 5 s at the 0.2 s publisher cadence
+
+
+def transient_publisher_refusal(error: BaseException) -> bool:
+    if getattr(error, "_em_publisher_stage", None) != "claim":
+        return False
+    claim = getattr(error, "_em_publisher_claim", None)
+    if type(claim) is not str:
+        return False
+    fields = claim.split(".")
+    return len(fields) == 3 and fields[0] == "claim_sql" and fields[1] in TRANSIENT_CLAIM_STATES
+
+
 def finite(
     installed: Path, action: str, config: Path, *, publisher_diagnostics: bool = False
 ) -> str:
@@ -727,22 +747,30 @@ def installed_journey(
 
                 def publish() -> None:
                     nonlocal publication_passes, publisher_failure_stage
+                    transient = 0
                     while not stop.wait(0.2):
                         if not release.is_set():
                             continue
                         try:
+                            # Diagnostics always on: the claim receipt decides whether
+                            # a refusal is transient. Reporting stays opt-in below.
                             output = finite(
                                 installed,
                                 "publish-once",
                                 configs["publisher"],
-                                publisher_diagnostics=(
-                                    os.environ.get("EM_INSTALLED_STAGE_REPORT") == "true"
-                                ),
+                                publisher_diagnostics=True,
                             )
                             if not output.startswith("published=") or not output[10:].isdigit():
                                 raise RuntimeError("Bounded installed publication receipt missing")
                             publication_passes += 1
+                            transient = 0
                         except Exception as error:
+                            if (
+                                transient_publisher_refusal(error)
+                                and transient < MAX_CONSECUTIVE_TRANSIENT_REFUSALS
+                            ):
+                                transient += 1
+                                continue
                             try:
                                 publisher_failure_stage = getattr(
                                     error, "_em_publisher_stage", None

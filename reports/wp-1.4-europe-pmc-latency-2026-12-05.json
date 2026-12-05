@@ -1,0 +1,89 @@
+{
+  "work_package": "WP-1.4 item 2",
+  "date": "2026-12-05",
+  "result": "target of 100 contacts reached; 15-minute target NOT met (37.4 min)",
+  "command": "docker compose ... --profile local run --rm --no-deps -v %USERPROFILE%\\EmailMonitor-exports:/exports -e EM_LIVE_EUROPE_PMC_TENANTS=<tenant> -e EM_LIVE_EUROPE_PMC_APPROVAL=owner-decision-2026-11-19 worker python -m emailmonitor.discovery.live_run --tenant <tenant> --query \"myocardial infarction\" --months 24 --target-contacts 100 --max-articles 500 --out /exports/wp-1.4-myocardial-infarction-100-contacts-2026-12-05.xlsx",
+  "settings": {
+    "concurrency": 1,
+    "min_interval_seconds": 1.0,
+    "connection_reuse": "one kept TLS tunnel per host, idle limit 30 s",
+    "per_request_deadline_seconds": 60
+  },
+  "run_summary_stdout": {
+    "article_outcomes": {"contacts_observed": 85, "no_contact": 95},
+    "articles_by_year": {"2026": 180},
+    "articles_examined": 180,
+    "articles_with_full_text": 180,
+    "author_role": "corresponding",
+    "contacts": 100,
+    "contacts_by_review_status": {"eligible": 100},
+    "elapsed_seconds": 2242.0,
+    "europe_pmc_query": "(myocardial infarction) AND FIRST_PDATE:[2024-12-05 TO 2026-12-05]",
+    "hit_count_reported": 77502,
+    "requests_made": 182,
+    "rows_withheld_formula_unsafe": 0,
+    "search_pages": 2,
+    "seconds_to_contacts": {"25": 759.6, "50": 1381.1, "75": 1690.1, "100": 2242.0},
+    "started_at_utc": "2026-12-05T11:25:23+00:00",
+    "stop_reason": "target_contacts_reached",
+    "window_months": 24
+  },
+  "timings": {
+    "requests": 182,
+    "reused_connections": 181,
+    "reconnected": 0,
+    "refused": 0,
+    "connect_ms": {"first_request": 633, "median": 0, "p90": 0, "total_s": 0.6},
+    "tls_ms": {"first_request": 312, "median": 0, "p90": 0, "total_s": 0.3},
+    "ttfb_ms": {"median": 12743, "p90": 20881, "total_s": 2193.6},
+    "body_ms": {"median": 40, "p90": 505, "total_s": 32.6},
+    "total_ms": {"median": 12776, "p90": 21352, "total_s": 2227.7},
+    "by_operation": {
+      "search": {"requests": 2, "ttfb_ms_min": 1023, "ttfb_ms_max": 17091},
+      "fetch_xml": {"requests": 180, "ttfb_ms_median": 12758, "ttfb_ms_min": 278, "ttfb_ms_max": 52378, "status_200": 180}
+    }
+  },
+  "where_the_time_goes": "Time to first byte (Europe PMC server side) is 2193.6 s of 2227.7 s spent in requests (98.5 %). CONNECT and TLS were paid once (0.9 s) because the tunnel was reused for the other 181 requests; reading bodies took 32.6 s in total. The client-side throttle (1 request/s) never waited, since each request took far longer than 1 s.",
+  "comparison_with_wp_1_3": {
+    "wp_1_3_seconds_per_request": 19.2,
+    "wp_1_4_seconds_per_request": 12.3,
+    "attribution": "Reuse removes about 0.6-0.9 s per request (CONNECT plus TLS). Most of the difference is server-side variation in time to first byte between the two runs, not the client change."
+  },
+  "proxy_log": {
+    "tunnels": 1,
+    "result": "TCP_TUNNEL/200",
+    "hosts": {"www.ebi.ac.uk:443": 1},
+    "other_hosts": 0,
+    "bytes": 20563495
+  },
+  "workbook_checks": {
+    "stored": "owner PC, %USERPROFILE%\\EmailMonitor-exports (not in Git)",
+    "bytes": 69349,
+    "sheets": ["Contacts", "Articles", "Run", "Timings"],
+    "contacts": 100,
+    "distinct_addresses": 100,
+    "address_present_in_its_evidence_excerpt": 100,
+    "evidence_locator_present": 100,
+    "evidence_sha256_present": 100,
+    "email_found_at_host": {"www.ebi.ac.uk": 100},
+    "article_url_present": 100,
+    "role": {"corresponding": 100},
+    "publication_year": {"2026": 100},
+    "articles_rows": 180,
+    "timings_rows": 182
+  },
+  "concurrency_proposal_not_applied": {
+    "basis": "182 requests, mean 12.3 s each, 0.556 contacts per article examined",
+    "concurrency_1_measured_minutes": 37.4,
+    "concurrency_2_estimate_minutes": 18.7,
+    "concurrency_3_estimate_minutes": 12.5,
+    "rule": "request starts stay at most 1 per second; at most 3 requests open at once on at most 3 tunnels to www.ebi.ac.uk",
+    "recommendation": "3, the smallest value whose estimate is under 15 minutes. Estimates assume the server's time to first byte does not grow with 3 open requests; that has to be measured.",
+    "status": "proposal only; LiveApiLimits.max_concurrent_requests stays pinned at 1 until the owner approves"
+  },
+  "not_shown": [
+    "Window coverage: 180 newest articles (all 2026) of 77502 hits were enough for 100 contacts, so older months of the 24-month window were not reached.",
+    "Persisted review/history: contacts are not written to the database (WP-3.x)."
+  ],
+  "real_data_in_git": "none; this report holds counts only"
+}
