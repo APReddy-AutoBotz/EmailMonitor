@@ -1,0 +1,14 @@
+# Test-only override used by scripts/deploy/egress_acceptance.py. Never use it
+# for a real deployment: it allowlists synthetic .test names that resolve to
+# blocked addresses, to prove the proxy refuses them after DNS resolution.
+services:
+  egress-proxy:
+    extra_hosts:
+      - "private-probe.test:10.20.30.40"
+      - "loopback-probe.test:127.0.0.1"
+      - "linklocal-probe.test:169.254.10.10"
+      - "metadata-probe.test:169.254.169.254"
+      - "cgnat-probe.test:100.64.1.1"
+      - "ula-probe.test:fd00::1"
+      # Control: same rules, public address (Europe PMC's, resolved by the harness).
+      - "public-control.test:${EM_PUBLIC_CONTROL_IP:?set by egress_acceptance.py}"

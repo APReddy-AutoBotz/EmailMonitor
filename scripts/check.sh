@@ -15,9 +15,9 @@ fi
 if [[ "$phase" == all || "$phase" == static ]]; then
   uv run --project services/backend python -m py_compile scripts/validate_docs.py
   uv run --project services/backend python scripts/validate_docs.py
-  uv run --project services/backend ruff check --config services/backend/pyproject.toml services/backend/src services/backend/tests services/backend/migrations tests scripts/check_inventory.py scripts/create_ci_runtime.py scripts/isolation scripts/packaging
-  uv run --project services/backend ruff format --check --config services/backend/pyproject.toml services/backend/src services/backend/tests services/backend/migrations tests scripts/check_inventory.py scripts/create_ci_runtime.py scripts/isolation scripts/packaging
-  uv run --project services/backend mypy --config-file services/backend/pyproject.toml services/backend/src services/backend/tests services/backend/migrations tests scripts/create_ci_runtime.py scripts/isolation scripts/packaging
+  uv run --project services/backend ruff check --config services/backend/pyproject.toml services/backend/src services/backend/tests services/backend/migrations tests scripts/check_inventory.py scripts/create_ci_runtime.py scripts/isolation scripts/packaging scripts/deploy
+  uv run --project services/backend ruff format --check --config services/backend/pyproject.toml services/backend/src services/backend/tests services/backend/migrations tests scripts/check_inventory.py scripts/create_ci_runtime.py scripts/isolation scripts/packaging scripts/deploy
+  uv run --project services/backend mypy --config-file services/backend/pyproject.toml services/backend/src services/backend/tests services/backend/migrations tests scripts/create_ci_runtime.py scripts/isolation scripts/packaging scripts/deploy
 fi
 if [[ "$phase" == all || "$phase" == backend ]]; then
   uv run --project services/backend pytest services/backend/tests tests

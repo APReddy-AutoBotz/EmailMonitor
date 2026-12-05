@@ -35,3 +35,6 @@ coverage/
 .DS_Store
 .idea/
 .vscode/
+
+# Compose deployment secrets (created by scripts/local-up.ps1)
+deploy/compose/.env

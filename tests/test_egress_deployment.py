@@ -1,0 +1,157 @@
+"""Static checks for the Compose egress boundary (WP-1.1).
+
+The enforcement itself is proven against running containers by
+scripts/deploy/egress_acceptance.py; these tests keep the committed
+configuration from drifting away from what that run proved.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import re
+import shutil
+import subprocess
+from pathlib import Path
+from types import ModuleType
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+COMPOSE = ROOT / "deploy" / "compose"
+SQUID = (COMPOSE / "egress-proxy" / "squid.conf").read_text(encoding="utf-8")
+
+
+def _generator() -> ModuleType:
+    spec = importlib.util.spec_from_file_location(
+        "generate_egress_allowlist", ROOT / "scripts" / "deploy" / "generate_egress_allowlist.py"
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _compose() -> dict:  # type: ignore[type-arg]
+    """Docker's own parser, so anchors/merges are resolved exactly as deployed."""
+    if shutil.which("docker") is None:
+        pytest.skip("docker CLI unavailable")
+    env = dict(os.environ, EM_POSTGRES_PASSWORD="static-check", EM_RABBITMQ_PASSWORD="static-check")
+    done = subprocess.run(
+        [
+            "docker",
+            "compose",
+            "-f",
+            str(COMPOSE / "compose.yaml"),
+            "--profile",
+            "local",
+            "config",
+            "--format",
+            "json",
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        env=env,
+        timeout=60,
+        check=False,
+    )
+    if done.returncode != 0:
+        pytest.skip("docker compose unavailable: " + done.stderr[-200:])
+    return json.loads(done.stdout)  # type: ignore[no-any-return]
+
+
+def _hosts(path: Path) -> list[str]:
+    lines = path.read_text(encoding="utf-8").splitlines()
+    return [line for line in lines if line and not line.startswith("#")]
+
+
+def test_allowlist_is_generated_from_approved_sources() -> None:
+    generator = _generator()
+    assert (COMPOSE / "egress-proxy" / "allowlist.txt").read_text(
+        encoding="utf-8"
+    ) == generator.generate()
+    assert _hosts(COMPOSE / "egress-proxy" / "allowlist.txt") == ["www.ebi.ac.uk"]
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["10.0.0.1", "[::1]", "169.254.169.254", ".ebi.ac.uk", "WWW.EBI.AC.UK", "ebi", "a b.org"],
+)
+def test_allowlist_rejects_non_exact_hosts(value: str) -> None:
+    with pytest.raises(ValueError):
+        _generator().valid_host(value)
+
+
+def test_unknown_source_cannot_add_hosts(tmp_path: Path) -> None:
+    (tmp_path / "approved-sources.json").write_text(
+        '{"sources": [{"source": "openalex", "decision": "x"}]}', encoding="utf-8"
+    )
+    (tmp_path / "approved-publisher-hosts.txt").write_text("", encoding="utf-8")
+    with pytest.raises(ValueError, match="Unknown or unsupported"):
+        _generator().generate(tmp_path)
+
+
+def test_test_allowlist_is_generated_list_plus_synthetic_names_only() -> None:
+    extra = set(_hosts(COMPOSE / "egress-proxy" / "allowlist.egress-test.txt")) - set(
+        _hosts(COMPOSE / "egress-proxy" / "allowlist.txt")
+    )
+    assert extra and all(name.endswith(".test") for name in extra)
+    assert "allowlist.egress-test.txt" not in (COMPOSE / "compose.yaml").read_text(encoding="utf-8")
+
+
+def test_squid_rules_deny_in_the_proven_order() -> None:
+    rules = re.findall(r"^http_access .+$", SQUID, flags=re.M)
+    assert rules == [
+        "http_access deny !app_net",
+        "http_access deny !CONNECT",
+        "http_access deny !https_port",
+        "http_access deny ip_literal_v4",
+        "http_access deny ip_literal_v6",
+        "http_access deny !allowed_hosts",
+        "http_access deny blocked_dst",
+        "http_access allow CONNECT allowed_hosts",
+        "http_access deny all",
+    ]
+    assert re.search(r"^acl https_port port 443$", SQUID, flags=re.M)
+    assert re.search(
+        r'^acl allowed_hosts dstdomain -n "/etc/squid/em/allowlist.txt"$', SQUID, flags=re.M
+    )
+    blocked = " ".join(re.findall(r"^acl blocked_dst dst (.+)$", SQUID, flags=re.M)).split()
+    for required in (
+        "10.0.0.0/8",
+        "127.0.0.0/8",
+        "169.254.0.0/16",
+        "172.16.0.0/12",
+        "192.168.0.0/16",
+        "100.64.0.0/10",
+        "0.0.0.0/8",
+        "::1/128",
+        "fc00::/7",
+        "fe80::/10",
+    ):
+        assert required in blocked
+    assert "%ru" not in SQUID and "cache deny all" in SQUID
+
+
+def test_only_the_proxy_reaches_the_egress_network_and_nothing_publishes_ports() -> None:
+    compose = _compose()
+    assert compose["networks"]["em-internal"]["internal"] is True
+    subnet = compose["networks"]["em-internal"]["ipam"]["config"][0]["subnet"]
+    assert f"acl app_net src {subnet}" in SQUID
+    for name, service in compose["services"].items():
+        assert "ports" not in service, name
+        names = sorted(service.get("networks") or {})
+        if name == "egress-proxy":
+            assert sorted(names) == ["em-egress", "em-internal"]
+            assert service["user"] == "13:13" and service["cap_drop"] == ["ALL"]
+            assert "cap_add" not in service
+        elif name == "parser":
+            assert service["network_mode"] == "none"
+        else:
+            assert names == ["em-internal"], name
+            if name in ("worker",):
+                assert service["read_only"] is True and service["cap_drop"] == ["ALL"]
+    for name in ("egress-proxy", "postgres", "rabbitmq"):
+        assert "@sha256:" in compose["services"][name]["image"], name

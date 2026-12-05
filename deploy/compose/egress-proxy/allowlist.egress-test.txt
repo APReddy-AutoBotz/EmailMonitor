@@ -1,0 +1,10 @@
+# TEST ONLY (compose.egress-test.yaml): the generated allowlist plus synthetic
+# .test names that resolve to blocked addresses. Never mount in a deployment.
+www.ebi.ac.uk
+private-probe.test
+loopback-probe.test
+linklocal-probe.test
+metadata-probe.test
+cgnat-probe.test
+ula-probe.test
+public-control.test

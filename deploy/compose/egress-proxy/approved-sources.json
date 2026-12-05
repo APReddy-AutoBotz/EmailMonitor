@@ -1,0 +1,6 @@
+{
+  "comment": "Owner-approved live API sources whose hosts may be reached through the egress proxy. Adding a source here needs an owner decision recorded in docs/19-risks-decisions-and-assumptions.md. Hosts come from the connector code, not from this file.",
+  "sources": [
+    {"source": "europe-pmc", "decision": "2026-11-19 owner approval (document 19)"}
+  ]
+}

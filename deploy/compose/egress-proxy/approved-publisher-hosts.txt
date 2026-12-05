@@ -1,0 +1,2 @@
+# Owner-approved publisher hosts (NR-F06). One exact host name per line.
+# Empty until the owner approves the starter list proposed in WP-2.4 (decision D2).
