@@ -1,3 +1,9 @@
+## Production service configuration (WP-1.5b)
+
+- `runtime/production_config.py`: closed `ProductionServiceConfig` for worker, publisher and reconciler (Compose service names `postgres`/`rabbitmq` only, explicit `internal_network_plaintext`, queue `em-<organization hex>`, closed `live_sources` with an owner approval reference). The test runtime models are unchanged.
+- `config.Settings`: `live_sources` and `live_approval_reference` (production only, never from the environment).
+- `runtime/entrypoint.py`: selects the configuration model by its `environment`; the production API stays refused until WP-1.5c.
+
 ## Production service profile design (WP-1.4 item 3)
 
 - Document 96: design for an explicit production profile (`api`, `worker`, `publisher`, `migrate`) beside the unchanged test runtime, approved at gate 1b with decisions D8 (own Google OAuth client through a generic OIDC adapter) and P1–P3. Design only; no code.
