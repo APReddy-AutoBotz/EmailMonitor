@@ -1,11 +1,10 @@
-"""Installed service worker/publisher entrypoints for preprovisioned test systems.
+"""Installed service entrypoints: test reference runtime and production profile.
 
 No login, schema, grants, credentials or source approvals are created here. The
 configuration file is operator-supplied, bounded, and never printed. The file's
 ``environment`` value selects the closed model: ``test`` (unchanged reference
-runtime) or ``production`` (document 96, worker/publisher/reconciler only). Any other
-value is refused. The production API stays refused until its identity adapter is
-reviewed (WP-1.5c).
+runtime) or ``production`` (document 96). Any other value is refused before any
+execution module is imported.
 """
 
 import argparse
@@ -65,12 +64,20 @@ def main() -> int:
                 body = source.read(65_537)
             if len(body) > 65_536:
                 raise ValueError("Bounded API configuration required")
-            if _environment(body) != "test":
-                # Production API: OIDC adapter and identity bootstrap are WP-1.5c.
-                raise ValueError("Production API configuration is not available")
-            from emailmonitor.runtime.api_entrypoint import ReferenceAPI, run_api
+            environment = _environment(body)
+            if environment == "production":
+                from emailmonitor.runtime.production_api import (
+                    ProductionAPI,
+                    run_production_api,
+                )
 
-            run_api(ReferenceAPI.model_validate_json(body))
+                run_production_api(ProductionAPI.model_validate_json(body))
+            elif environment == "test":
+                from emailmonitor.runtime.api_entrypoint import ReferenceAPI, run_api
+
+                run_api(ReferenceAPI.model_validate_json(body))
+            else:
+                raise ValueError("Bounded API configuration required")
         else:
             config = load_config(options.config)
             if options.command == "publish-once":

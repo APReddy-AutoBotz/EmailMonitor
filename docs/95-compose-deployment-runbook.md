@@ -104,3 +104,18 @@ docker compose --project-directory $c --env-file "$c\.env" --env-file "$c\local.
 * **Timings.** The Timings sheet has one row per request (CONNECT, TLS handshake, time to first byte, body, total, reuse); the Run sheet and stdout carry the median, p90 and total per phase. No URLs or addresses are in these rows.
 * **Output.** The workbook (sheets Contacts, Articles, Run, Timings) is written only to `--out`, which must not already exist. Mount a folder outside the repository. Standard output carries counts only. Rows with formula or control characters are withheld and counted, not rewritten.
 * **Review.** Each contact carries the review status from the existing eligibility rules (`needs_review`, `eligible` or `suppressed`) with reasons. The run does not write to the database; the persisted review and history path is later work (WP-3.x).
+
+## Production sign-in (WP-1.5c, decision D8)
+
+Not enabled yet: the Compose `api` service is WP-1.5e, and the identity hosts below are **not** on the egress proxy allowlist. Adding them needs the owner's approval.
+
+1. **OAuth client (owner).** In the owner's Google Cloud project, create an OAuth client of type *Web application* with the authorised redirect URI `https://localhost:8443/auth/complete` (the API's `public_origin` + `/auth/complete`). Only the `openid` scope is requested.
+2. **API secret file (owner).** Write the client ID and secret into the `identity` block of the API configuration (`ProductionAPI`), stored as a Docker secret with file mode 0600. Claude never handles the secret. Fields: `issuer` `https://accounts.google.com`, `client_id`, `client_secret`, `identity_hosts` `["accounts.google.com", "oauth2.googleapis.com", "www.googleapis.com"]` (discovery, token and key endpoints).
+3. **Proxy allowlist (owner approval).** The API reaches the issuer only through the egress proxy, so those three names must be added to `deploy/compose/egress-proxy/allowlist.txt`. Today the allowlist holds only `www.ebi.ac.uk`.
+4. **Register the owner (once).** Sign in. An unregistered account gets `403` with its own `issuer` and `subject` (visible in the browser's network panel), and no session. Then, with the owner database login in a secret file:
+
+   ```
+   python -m emailmonitor.runtime.identity_bootstrap --owner-database-url-file /run/secrets/owner_database_url --issuer https://accounts.google.com --subject <subject> --organization-name "<name>" --region <region>
+   ```
+
+   It prints identifiers only and writes an `identity_bootstrap` audit event. A second run for the same owner and name changes nothing; an existing organisation name is refused.

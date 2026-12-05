@@ -1,0 +1,301 @@
+"""Production API profile: closed configuration, composition and listener (WP-1.5c).
+
+Document 96 sections 3.2-3.3. A separate model beside the loopback
+``ReferenceAPI``, which is unchanged. Sign-in uses the owner's own OIDC client
+(decision D8) through :mod:`emailmonitor.identity.issuer`; there are no local
+accounts and no self-sign-up (identities are registered with
+:mod:`emailmonitor.runtime.identity_bootstrap`). The API listens on HTTPS inside
+the Compose network; publishing it (``127.0.0.1:8443`` on the owner's PC) is the
+deployment's job. Validation imports no execution module and opens no socket.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import re
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import TYPE_CHECKING, Literal
+from urllib.parse import urlsplit
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from emailmonitor.config import LiveSource, Settings
+from emailmonitor.runtime.delegation import ServiceBindings
+from emailmonitor.runtime.production_config import compose_database_login
+
+if TYPE_CHECKING:
+    from fastapi import FastAPI
+
+    from emailmonitor.identity.oidc import OIDCProvider
+
+EGRESS_PROXY = "http://egress-proxy:3128"
+_DNS = re.compile(
+    r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$"
+)
+_PRINTABLE = re.compile(r"^[\x21-\x7e]+$")
+
+
+def _dns_name(value: str) -> bool:
+    """A DNS name, never an IP literal (the origin must match a certificate name)."""
+    try:
+        ipaddress.ip_address(value)
+        return False
+    except ValueError:
+        pass
+    return len(value) <= 253 and _DNS.fullmatch(value) is not None
+
+
+class ProductionIdentity(BaseModel):
+    """The owner's OIDC client (D8). The secret comes from the API secret file only."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    issuer: str = Field(max_length=2048)
+    client_id: str = Field(min_length=1, max_length=200)
+    client_secret: str = Field(min_length=1, max_length=512, repr=False)
+    identity_hosts: frozenset[str] = Field(min_length=1, max_length=4)
+
+    @field_validator("client_id", "client_secret")
+    @classmethod
+    def printable(cls, value: str) -> str:
+        if not _PRINTABLE.fullmatch(value):
+            raise ValueError("Printable OIDC client value required")
+        return value
+
+    @model_validator(mode="after")
+    def pinned(self) -> ProductionIdentity:
+        if not all("." in host and _dns_name(host) for host in self.identity_hosts):
+            raise ValueError("Identity hosts must be exact DNS names")
+        parsed = urlsplit(self.issuer)
+        if (
+            parsed.scheme != "https"
+            or parsed.hostname not in self.identity_hosts
+            or parsed.netloc != parsed.hostname
+            or parsed.path not in ("", "/")
+            or parsed.query
+            or parsed.fragment
+        ):
+            raise ValueError("HTTPS issuer on an identity host required")
+        return self
+
+
+class ProductionAPI(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    environment: Literal["production"]
+    profile: Literal["production-service"]
+    runtime_database_url: str = Field(repr=False)
+    authentication_database_url: str = Field(repr=False)
+    internal_network_plaintext: Literal[True]
+    bindings: ServiceBindings
+    identity: ProductionIdentity
+    public_origin: str = Field(max_length=300)
+    listen_port: int = Field(default=8443, ge=1024, le=65535)
+    certificate: Path
+    private_key: Path = Field(repr=False)
+    egress_proxy: Literal["http://egress-proxy:3128"]
+    live_sources: frozenset[LiveSource] = frozenset()
+    live_approval_reference: str | None = None
+
+    @model_validator(mode="after")
+    def boundary(self) -> ProductionAPI:
+        try:
+            runtime = compose_database_login(self.runtime_database_url)
+            authentication = compose_database_login(self.authentication_database_url)
+        except ValueError:
+            raise ValueError("Compose PostgreSQL service URLs required") from None
+        if runtime[1] != authentication[1] or runtime[0] == authentication[0]:
+            raise ValueError("Separate logins for the same database required")
+        parsed = urlsplit(self.public_origin)
+        try:
+            port = parsed.port
+        except ValueError:
+            raise ValueError("HTTPS public origin required") from None
+        if (
+            parsed.scheme != "https"
+            or not parsed.hostname
+            or not _dns_name(parsed.hostname)
+            or parsed.username
+            or parsed.password
+            or parsed.path
+            or parsed.query
+            or parsed.fragment
+            or self.public_origin != f"https://{parsed.hostname}" + (f":{port}" if port else "")
+        ):
+            raise ValueError("HTTPS public origin required")
+        if not self.bindings.tenants:
+            raise ValueError("Explicit service bindings required")
+        self.settings()
+        return self
+
+    @property
+    def redirect_uri(self) -> str:
+        return self.public_origin + "/auth/complete"
+
+    def settings(self) -> Settings:
+        return Settings(
+            environment="production",
+            live_sources=self.live_sources,
+            live_approval_reference=self.live_approval_reference,
+        )
+
+
+@contextmanager
+def production_service_api(config: ProductionAPI, provider: OIDCProvider) -> Iterator[FastAPI]:
+    """Caller owns the listener; the API owns exactly its two SQL pools.
+
+    The production counterpart of ``service_api.service_api``: same readiness checks
+    and routers, production settings, and a provider that must use the reviewed
+    confidential exchange (``Foundation.router`` checks it again).
+    """
+    from fastapi.responses import JSONResponse
+    from sqlalchemy import text
+
+    from emailmonitor.api import create_app
+    from emailmonitor.identity.foundation import Foundation
+    from emailmonitor.identity.issuer import ConfidentialExchange
+    from emailmonitor.organizations.database import AuthenticationDatabase, Database
+    from emailmonitor.runtime.assembly import _Admission, _AdmissionMiddleware
+
+    validated = ProductionAPI.model_validate(config.model_dump())
+    if provider.test_only or type(provider.exchange_adapter) is not ConfidentialExchange:
+        raise ValueError("Reviewed production identity provider required")
+    if provider.redirect_uri != validated.redirect_uri:
+        raise ValueError("Same-origin API callback required")
+    bindings = validated.bindings
+    database = authentication = None
+    admission = _Admission()
+    try:
+        database = Database(validated.runtime_database_url)
+        authentication = AuthenticationDatabase(validated.authentication_database_url)
+
+        def ready() -> bool:
+            assert database is not None and authentication is not None
+            try:
+                with authentication.transaction() as connection:
+                    if not connection.execute(
+                        text(
+                            "SELECT has_function_privilege(current_user,"
+                            "'emailmonitor.establish_session(text,text,text,text)','EXECUTE')"
+                        )
+                    ).scalar_one():
+                        return False
+                with database.transaction() as connection:
+                    return all(
+                        bool(
+                            connection.execute(
+                                text(
+                                    "SELECT emailmonitor.service_api_binding_ready("
+                                    ":org,:worker,:publisher)"
+                                ),
+                                {
+                                    "org": entry.organization,
+                                    "worker": entry.worker,
+                                    "publisher": entry.publisher,
+                                },
+                            ).scalar_one()
+                        )
+                        for entry in bindings.tenants
+                    )
+            except Exception:
+                return False
+
+        if not ready():
+            raise ValueError("Exact service schema and registered bindings required")
+        foundation = Foundation(database, provider, authentication, bindings)
+        application = create_app(validated.settings(), foundation)
+        application.add_middleware(_AdmissionMiddleware, admission=admission)
+
+        @application.get("/api/v1/runtime-profile", include_in_schema=False)
+        def profile() -> dict[str, object]:
+            return {
+                "profile": "production-service",
+                "production_ready": True,
+                "xml_available": False,
+                "pdf_available": False,
+                "dynamic_browser_available": False,
+                # Live execution in the durable path is WP-1.5d.
+                "live_sources_available": False,
+            }
+
+        @application.get("/readyz", include_in_schema=False)
+        def readiness() -> JSONResponse:
+            available = ready()
+            return JSONResponse(
+                {"api_dependencies_ready": available},
+                status_code=200 if available else 503,
+                headers={"Cache-Control": "no-store"},
+            )
+
+        yield application
+    finally:
+        admission.active = False
+        try:
+            if authentication is not None:
+                authentication.engine.dispose()
+        finally:
+            if database is not None:
+                database.engine.dispose()
+
+
+def production_provider(config: ProductionAPI) -> OIDCProvider:
+    """Discover the issuer, load its keys and build the confidential provider."""
+    from emailmonitor.identity.egress_http import identity_transport
+    from emailmonitor.identity.issuer import ConfidentialExchange, JwksKeys, discover
+    from emailmonitor.identity.oidc import OIDCProvider
+
+    identity = config.identity
+    http = identity_transport(config.egress_proxy, identity.identity_hosts)
+    endpoints = discover(http, identity.issuer, identity.identity_hosts)
+    keys = JwksKeys(http, endpoints.jwks_uri)
+    keys.refresh()
+    return OIDCProvider(
+        issuer=endpoints.issuer,
+        client_id=identity.client_id,
+        authorization_endpoint=endpoints.authorization_endpoint,
+        redirect_uri=config.redirect_uri,
+        verification_keys=keys,
+        exchange_adapter=ConfidentialExchange(
+            http,
+            endpoints.token_endpoint,
+            identity.client_id,
+            identity.client_secret,
+            config.redirect_uri,
+        ),
+        test_only=False,
+    )
+
+
+def run_production_api(config: ProductionAPI) -> None:
+    import uvicorn
+    from fastapi.responses import FileResponse
+    from fastapi.staticfiles import StaticFiles
+
+    provider = production_provider(config)
+    root = Path(__file__).resolve().parents[5]
+    web = root / "static-web"
+    if (
+        not web.is_dir()
+        or web.is_symlink()
+        or not (web / "index.html").is_file()
+        or (web / "index.html").is_symlink()
+    ):
+        raise ValueError("Installed static web artifact required")
+    with production_service_api(config, provider) as application:
+
+        @application.get("/auth/complete", include_in_schema=False)
+        def complete() -> FileResponse:
+            return FileResponse(web / "index.html", headers={"Cache-Control": "no-store"})
+
+        application.mount("/", StaticFiles(directory=web, html=True), name="operator")
+        uvicorn.run(
+            application,
+            host="0.0.0.0",  # noqa: S104 - inside the Compose network; published by Compose
+            port=config.listen_port,
+            ssl_certfile=str(config.certificate),
+            ssl_keyfile=str(config.private_key),
+            access_log=False,
+            log_level="critical",
+        )

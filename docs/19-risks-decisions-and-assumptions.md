@@ -245,3 +245,7 @@ The 2026-11-21 entry "Production transport is blocked on deployment egress" is c
 * **Document 96 approved.** Implemented as WP-1.5b (configuration models), WP-1.5c (OIDC adapter and identity bootstrap), WP-1.5d (live source in the durable path), WP-1.5e (Compose services and installed acceptance).
 * **D8 (identity issuer).** The owner's own Google OAuth client through a generic OIDC adapter. The owner creates the client and writes its ID and secret to the API secret file; Claude never handles the secret. Named D8 because D5 (document 93) is hosted Gmail.
 * **P1** local CA on the owner's PC: approved. **P2** migration allowing `execution_mode='live'` and the `tenant_live_sources` table: approved. **P3** keep the WP-1.3 CLI as a fallback: approved.
+
+### 2026-12-05 — Open: identity hosts on the egress proxy (WP-1.5c, needs owner approval)
+
+The production API (D8) must reach `accounts.google.com`, `oauth2.googleapis.com` and `www.googleapis.com` through the egress proxy for discovery, token exchange and signing keys. Document 96 section 3.6 says the `api` service has no egress; with D8 it needs egress to these three names only. **Not enabled:** the allowlist still holds only `www.ebi.ac.uk`. Asked at gate 1c.
