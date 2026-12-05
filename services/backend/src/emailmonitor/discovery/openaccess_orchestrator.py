@@ -35,6 +35,7 @@ from typing import Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from emailmonitor.discovery import merge
 from emailmonitor.extraction.jats import JatsObservation, parse_jats_xml
 from emailmonitor.extraction.orcid import validate_orcid_id
 from emailmonitor.fetching.europepmc import (
@@ -729,16 +730,14 @@ class OpenAccessOrchestrator:
     def _discover_all(
         self, query: str, limit: int, filters: DiscoveryFilters
     ) -> tuple[list[_Work], dict[str, str]]:
-        """Union of sources, merged by any shared PMCID or DOI. One work is read once.
+        """Union of sources, each work once, newest first (WP-2.2).
 
-        A record matching two earlier groups (one by PMCID, another by DOI) joins
-        them. A failing source is reported in ``source_errors``; others still run.
+        Merged by DOI, then PMCID, then normalised title plus year (``merge.merge``);
+        records with different DOIs or PMCIDs never merge. A failing source is
+        reported in ``source_errors``; others still run.
         """
-        groups: list[_Work] = []
+        records: list[_Work] = []
         errors: dict[str, str] = {}
-
-        def keys(work: _Work) -> set[str]:
-            return {k for k in (work.pmcid, work.doi) if k}
 
         def combine(a: _Work, b: _Work) -> _Work:
             return replace(
@@ -759,21 +758,14 @@ class OpenAccessOrchestrator:
                     :200
                 ]
                 continue
-            for work in found:
-                record = replace(work, found_in=(name,))
-                wanted = keys(record)
-                matched = [i for i, g in enumerate(groups) if wanted and keys(g) & wanted]
-                if not matched:
-                    groups.append(record)
-                    continue
-                first = matched[0]
-                merged = groups[first]
-                for i in matched[1:]:
-                    merged = combine(merged, groups[i])
-                groups[first] = combine(merged, record)
-                for i in reversed(matched[1:]):
-                    del groups[i]
-        return groups[:limit], errors
+            records.extend(replace(work, found_in=(name,)) for work in found)
+        groups = merge.merge(
+            records,
+            lambda w: merge.Identity(w.doi, w.pmcid, w.title, w.publication_year),
+            combine,
+        )
+        ordered, _ = merge.newest_first(groups, lambda w: w.publication_year)
+        return ordered[:limit], errors
 
     def _discover_europe_pmc(
         self, query: str, limit: int, filters: DiscoveryFilters
