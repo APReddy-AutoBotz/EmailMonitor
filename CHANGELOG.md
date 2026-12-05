@@ -1,3 +1,7 @@
+## Link mode classification and expansion (WP-2.5)
+
+- `discovery/link_mode.py`: classify a pasted URL (article, issue page, search page, PDF; unapproved host → request approval) and expand listing pages to same-host article links within a cap; fixtures only.
+
 ## Production service profile design (WP-1.4 item 3)
 
 - Document 96: design for an explicit production profile (`api`, `worker`, `publisher`, `migrate`) beside the unchanged test runtime, approved at gate 1b with decisions D8 (own Google OAuth client through a generic OIDC adapter) and P1–P3. Design only; no code.
