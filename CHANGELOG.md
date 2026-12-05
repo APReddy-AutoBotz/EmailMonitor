@@ -1,3 +1,8 @@
+## Publisher host policy (WP-2.4)
+
+- `fetching/publisher_policy.py`: per-tenant host approval, robots.txt cache, per-host throttle (2 s or `Crawl-delay`), stop on 401/403, repeated 429 or challenge page; fixtures only.
+- Document 97: starter list of 15 open-access publisher hosts with robots.txt and terms notes, for owner decision D2. No host enabled.
+
 ## Production service profile design (WP-1.4 item 3)
 
 - Document 96: design for an explicit production profile (`api`, `worker`, `publisher`, `migrate`) beside the unchanged test runtime, approved at gate 1b with decisions D8 (own Google OAuth client through a generic OIDC adapter) and P1–P3. Design only; no code.
