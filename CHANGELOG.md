@@ -1,3 +1,8 @@
+## Live Europe PMC admission fences (WP-1.5d-1)
+
+- Migration `0029_live_europe_pmc`: live catalog row `europe-pmc-live` (www.ebi.ac.uk only), owner-written `tenant_live_sources`, and admission helpers; every fixture fence widened to also admit live work for an enabled tenant with an approved live policy and an exact Europe PMC REST URL. Enabled for no tenant.
+- Source catalog API lists a live source only to a tenant enabled for it.
+
 ## Production service configuration (WP-1.5b)
 
 - `runtime/production_config.py`: closed `ProductionServiceConfig` for worker, publisher and reconciler (Compose service names `postgres`/`rabbitmq` only, explicit `internal_network_plaintext`, queue `em-<organization hex>`, closed `live_sources` with an owner approval reference). The test runtime models are unchanged.
