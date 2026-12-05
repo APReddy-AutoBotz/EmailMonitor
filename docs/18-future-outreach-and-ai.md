@@ -1,6 +1,6 @@
 # 18 — Future outreach, AI and manuscript workflows
 
-**Baseline:** 2026-10-08. All features here are deferred. They must not displace or delay the core keyword/URL extraction workflow.
+**Baseline:** 2026-10-08. **Status 2026-12-05:** no longer deferred. The owner brought outreach and reply triage into scope as the *Reach* and *Monitor* modules ([document 93](93-revised-scope-and-requirements.md), requirements NR-R01–R10 and NR-M01–M12), built in phases 4–6 of [document 94](94-build-plan-claude-code.md) after the Find module. Jev is the chosen initial decision provider, behind the provider interface below. The controls in this document remain binding and are the minimum for those modules; where document 93 is more specific it wins. Recurring saved searches (EM-EXT-03) become NR-F11 in phase 3. OCR (EM-EXT-01) and wider-web enrichment (EM-EXT-02) stay deferred. They must not displace or delay the core keyword/URL extraction workflow.
 
 ## Expansion sequence
 

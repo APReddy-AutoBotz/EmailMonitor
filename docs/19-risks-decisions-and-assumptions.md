@@ -184,3 +184,16 @@ The transport and installed-operator harnesses compared host network snapshots e
 
 On 2026-11-28 the owner approved one narrow rule. Two snapshots count as unchanged when every interface, address, flag, field, route, rule and their order are identical, and the only differences are `valid_life_time` / `preferred_life_time` values that decreased while staying above zero. Increases, reaching zero, switching to or from infinite, type changes and every other difference still fail. An error while comparing also fails. Implementation: `scripts/isolation/transport_host.py` (`lifetime_countdown_only`, `host_unchanged`); the diagnostic receipt is still printed for every difference. Tests: `test_transport_cleanup_contract.py`.
 
+
+### 2026-12-05 — Revised scope: Find, Reach and Monitor (owner decisions)
+
+The owner's answers of 2026-12-05 are recorded in [document 93](93-revised-scope-and-requirements.md); the build sequence is [document 94](94-build-plan-claude-code.md). Decisions:
+
+1. **Scope.** The product has three modules: Find (extraction, built first), Reach (governed sending) and Monitor (inbox triage and dashboards). Reach and Monitor replace the deferred EM-EXT-04/05; EM-EXT-03 (saved searches) becomes NR-F11. This supersedes the "autonomous email sending" non-goal in [document 00](00-product-charter.md), the sending block in AGENTS.md and the deferral in [document 18](18-future-outreach-and-ai.md).
+2. **Publisher pages and PDFs.** Following the DOI landing page and article PDF is in scope on approved publisher hosts only (NR-F05, NR-F06). This removes that non-goal from [document 90](90-open-access-live-transport-design.md).
+3. **Production transport.** The 2026-11-21 blocker ("Production transport is blocked on deployment egress") will be closed by a Docker Compose deployment in which application containers have only an internal network and a single allowlisting egress proxy reaches the internet (document 94 WP-1.1/WP-1.2). The in-process checks of EM-004 stay. Until WP-1.2 is reviewed the blocker remains open and nothing live is reachable.
+4. **Trunk.** `main` is fast-forwarded to the newest stacked branch (`feat/oa-030-europe-pmc-source`) once the owner approves the push (decision D1); afterwards each work package is a short branch off `main`. This replaces the stacked-PR merge order in decision 4 of 2026-11-21.
+5. **Unchanged and still binding:** no guessed or generated email addresses; evidence for every extracted address; no bypass of CAPTCHA, login, paywall or robots restrictions; no IP, identity or mailbox rotation; tenant isolation tested with two tenants; untrusted content can never trigger network access, code or sending.
+6. **Safe defaults for open decisions D1–D7** (document 93 section 10): no push to `main` before approval; no publisher host fetched outside an owner-approved list; corresponding author only; sources needing keys or a contact identity stay off; self-hosted / own Google app only; sending limited to seed addresses; no distribution licence.
+
+Known gap in document 93: it cites requirements NR-D01 and NR-D02 (one deployment for PC, self-hosted and hosted; network-level egress proxy) in section 2 but has no table defining them. Until the owner adds them, the egress proxy requirement is taken from document 94 section 1 decision 3 and WP-1.1.

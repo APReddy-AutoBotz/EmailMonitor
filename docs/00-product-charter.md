@@ -1,6 +1,6 @@
 # 00 — Product charter
 
-**Status:** design baseline, 2026-10-08. **Product:** EmailMonitor. **Owner:** repository/product owner; legal operating entity remains to be selected.
+**Status:** design baseline, 2026-10-08; scope revised 2026-12-05 by [document 93](93-revised-scope-and-requirements.md) (owner decisions), which takes precedence where the two differ. **Product:** EmailMonitor. **Owner:** repository/product owner; legal operating entity remains to be selected.
 
 ## Problem and user-approved goal
 
@@ -8,7 +8,9 @@ Academic publishing and related teams manually search publisher websites, open m
 
 The user supplies either (a) a keyword plus a publisher/source, or (b) a URL. The system discovers matching articles, follows eligible search-result pagination, visits each scoped article and permitted supporting resource, and extracts the required details. Examples include publication title, journal, DOI, date, first author, corresponding author(s), email(s), affiliation(s), article URL, email evidence URL, and evidence locator.
 
-**Primary outcome:** an auditable contact-research dataset, not an email campaign. The product must be reusable across many customer organizations. It must not be a single customer's hardcoded script.
+**Primary outcome:** an auditable contact-research dataset. The product must be reusable across many customer organizations. It must not be a single customer's hardcoded script.
+
+**Modules (2026-12-05, [document 93](93-revised-scope-and-requirements.md)).** *Find* (this extraction workflow) remains the core and is built first. *Reach* (template sending from each journal's own mailboxes) and *Monitor* (inbox ingestion, reply triage with a decision model, manager dashboards) are in scope as separate modules, each behind its own release gate below. An extracted contact is never automatically approved for sending.
 
 ## Input semantics
 
@@ -27,7 +29,7 @@ A web application with organizations and roles; approved source registry; keywor
 
 ## Explicit non-goals
 
-No universal-web success guarantee, arbitrary-site self-configuration by an LLM, login/paywall/CAPTCHA bypass, IP/account rotation to evade limits, mailbox existence promises, fabricated email guesses, sale of an unexplained global harvested-email database, shared contact pool between tenants, or autonomous email sending. Peer-review decisions and clinical/medical judgments are outside the product. A medical search term is a topic filter, not health advice or a basis to infer an author's health.
+No universal-web success guarantee, general web search engine scraping, arbitrary-site self-configuration by an LLM, login/paywall/CAPTCHA/robots bypass, IP/account/mailbox rotation to evade limits, mailbox existence promises, fabricated email guesses, sale of an unexplained global harvested-email database, shared contact pool between tenants, AI that writes or sends free-form replies on its own, or sending without Manager approval, suppression re-check and per-mailbox caps. Until 2026-12-05 all sending was a non-goal; governed sending is now the Reach module. The remaining non-goals are listed in [document 93](93-revised-scope-and-requirements.md) section 8. Peer-review decisions and clinical/medical judgments are outside the product. A medical search term is a topic filter, not health advice or a basis to infer an author's health.
 
 ## Customer and product boundaries
 
@@ -41,4 +43,6 @@ Demonstrate reduced staff minutes per evidence-backed author contact, high ident
 
 ## Release gates
 
-Offline end-to-end proof precedes live source certification. Source and privacy review precede collecting real contacts. Security, restore and tenant-boundary tests precede customer production. Commercial terms and support ownership precede paid rollout. Sending and AI are separate future-release gates, not blockers for extraction implementation.
+Offline end-to-end proof precedes live source certification. Live network access runs only through the deployment's network-level egress proxy, to approved API sources and approved publisher hosts (document 93 section 2 and NR-F06; design in [document 94](94-build-plan-claude-code.md) section 1). Source and privacy review precede collecting real contacts. Security, restore and tenant-boundary tests precede customer production. Commercial terms and support ownership precede paid rollout.
+
+Reach (sending) is a separate gate: Manager approval per campaign, suppression re-check before each message, per-mailbox caps, unsubscribe headers, and sending only to the owner's seed addresses until the owner signs off go-live (NR-R10) after the legal review in decision D6. Monitor (AI triage) is a separate gate: minimised input, abstain to a person on low confidence or provider outage, and automatic acknowledgement for a bucket only after measured precision of at least 0.97 (NR-M06, NR-M12). Neither gate blocks extraction work.
