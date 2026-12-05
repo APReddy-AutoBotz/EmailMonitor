@@ -1,3 +1,8 @@
+## Production transport through the egress proxy (WP-1.2)
+
+- `fetching/egress.py`: `EgressProxyTransport` implements the `ProtectedTransport` port through the egress proxy with end-to-end TLS, approved-host check before any socket, no redirects, bounded headers/body/deadline, chunked framing, no compression and per-operation media types; `europe_pmc_transport()` composes it from `EM_EGRESS_PROXY`. Closes the production-transport blocker of 2026-11-21.
+- `test_egress_transport.py`: proxy-routed fetch (identity and chunked), off-allowlist host, proxy refusal, redirects (off-host, on-host, private), oversized declared and chunked bodies, compression and framing, media type, wrong-host and untrusted certificates, deadline, header size, Retry-After, environment proxy ignored, strict proxy configuration, Europe PMC gateway over the transport.
+
 ## Compose deployment with egress proxy (WP-1.1)
 
 - `deploy/compose/`: profiles `local` and `server`; internal application network with no route out; Squid egress proxy (HTTPS CONNECT only, exact-name allowlist, IP literals refused, private/loopback/link-local/metadata destinations refused after resolution, no published ports, host-and-port-only logging); PostgreSQL and RabbitMQ at the CI digests; app image `deploy/compose/app.Dockerfile`; parser container without network.
