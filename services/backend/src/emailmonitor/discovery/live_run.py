@@ -15,7 +15,8 @@ Controls, all checked before any network request:
 * **Egress only through the proxy** ``EM_EGRESS_PROXY`` via the production transport
   (WP-1.2); only ``www.ebi.ac.uk`` is reachable.
 
-Pipeline: Europe PMC search (open-access articles first published in the window)
+Pipeline: Europe PMC search pages (cursorMark; open-access articles first published
+in the window) until the target number of contacts or the end of the results
 -> full-text JATS per article -> literal address observations with evidence ->
 review status per contact -> formula-safe XLSX. Nothing is stored in a database;
 the workbook is written only to ``--out`` (a host folder outside the repository).
@@ -32,16 +33,15 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from typing import Any
 from uuid import UUID
 
 from emailmonitor.discovery.openaccess_live import live_europe_pmc_orchestrator
 from emailmonitor.discovery.openaccess_orchestrator import (
-    MAX_RESULTS,
-    DiscoveryFilters,
     DiscoveryResult,
     ExtractedAcademicContact,
 )
-from emailmonitor.fetching.egress import europe_pmc_transport
+from emailmonitor.fetching.egress import RequestTiming, europe_pmc_transport
 from emailmonitor.fetching.safety import FetchDenied
 from emailmonitor.results.render import RenderDenied, safe_csv, xlsx_bytes
 from emailmonitor.sources.europepmc_live import (
@@ -53,6 +53,10 @@ from emailmonitor.sources.europepmc_live import (
 )
 
 APPROVAL_VALIDITY = timedelta(days=1)
+MAX_TARGET_CONTACTS = 1000
+# The connector approval caps articles per job at 500 (LiveApiLimits).
+MAX_ARTICLES = 500
+TransportFactory = Callable[[str, Callable[[RequestTiming], None]], ProtectedTransport]
 CONTACT_COLUMNS = [
     "Name",
     "First name",
@@ -206,7 +210,11 @@ def _safe(rows: list[list[str]]) -> tuple[list[list[str]], int]:
 
 
 def workbook(
-    result: DiscoveryResult, keyword: str, summary: dict[str, object], found_at: str
+    result: DiscoveryResult,
+    keyword: str,
+    summary: dict[str, object],
+    found_at: str,
+    timings: Sequence[RequestTiming] = (),
 ) -> tuple[bytes, int]:
     contacts, withheld = _safe(
         [contact_row(c, keyword, found_at) for c in result.contacts_extracted]
@@ -230,59 +238,153 @@ def workbook(
         ]
     )
     summary = dict(summary, rows_withheld_formula_unsafe=withheld + withheld_articles)
-    run = [["Field", "Value"]] + [[k, str(v)] for k, v in summary.items()]
+    run = [["Field", "Value"]] + [
+        [k, json.dumps(v, sort_keys=True) if isinstance(v, dict) else str(v)]
+        for k, v in summary.items()
+    ]
     return (
         xlsx_bytes(
             [
                 ("Contacts", [CONTACT_COLUMNS, *contacts]),
                 ("Articles", [ARTICLE_COLUMNS, *articles]),
                 ("Run", run),
+                ("Timings", timing_rows(timings)),
             ]
         ),
         withheld + withheld_articles,
     )
 
 
-def run(
+MILESTONES = (0.25, 0.5, 0.75, 1.0)
+PHASES = ("connect_ms", "tls_ms", "ttfb_ms", "body_ms", "total_ms")
+
+
+def _percentile(values: list[int], share: float) -> int:
+    ordered = sorted(values)
+    return ordered[min(len(ordered) - 1, int(round(share * (len(ordered) - 1))))]
+
+
+def timing_summary(timings: Sequence[RequestTiming]) -> dict[str, object]:
+    """Per-phase median, 90th percentile and total, over all requests of a run."""
+    summary: dict[str, object] = {
+        "requests": len(timings),
+        "reused_connections": sum(1 for t in timings if t.reused_connection),
+        "reconnected": sum(1 for t in timings if t.reconnected),
+        "refused": sum(1 for t in timings if t.outcome != "ok"),
+    }
+    for phase in PHASES:
+        values = [int(getattr(t, phase)) for t in timings]
+        if values:
+            summary[phase] = {
+                "median": _percentile(values, 0.5),
+                "p90": _percentile(values, 0.9),
+                "total_s": round(sum(values) / 1000, 1),
+            }
+    return summary
+
+
+def timing_rows(timings: Sequence[RequestTiming]) -> list[list[str]]:
+    header = [
+        "#",
+        "Operation",
+        "Reused connection",
+        "Reconnected",
+        "CONNECT ms",
+        "TLS ms",
+        "Time to first byte ms",
+        "Body ms",
+        "Total ms",
+        "Status",
+        "Bytes",
+        "Outcome",
+    ]
+    rows = [header]
+    for index, t in enumerate(timings, 1):
+        rows.append(
+            [
+                str(index),
+                t.operation,
+                "yes" if t.reused_connection else "no",
+                "yes" if t.reconnected else "no",
+                str(t.connect_ms),
+                str(t.tls_ms),
+                str(t.ttfb_ms),
+                str(t.body_ms),
+                str(t.total_ms),
+                str(t.status or ""),
+                str(t.response_bytes),
+                t.outcome,
+            ]
+        )
+    return rows
+
+
+@dataclass
+class LiveRunOutput:
+    summary: dict[str, object]
+    workbook: bytes
+
+
+def execute(
     *,
     tenant: UUID,
     keyword: str,
     months: int,
-    max_results: int,
-    out: Path,
+    target_contacts: int,
+    max_articles: int,
     env: Mapping[str, str],
-    transport_factory: Callable[[str], ProtectedTransport] = europe_pmc_transport,
+    transport_factory: TransportFactory = europe_pmc_transport,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
     throttle: SourceThrottle | None = None,
-) -> dict[str, object]:
+    monotonic: Callable[[], float] = time.monotonic,
+) -> LiveRunOutput:
+    """Run one live Europe PMC search for a flagged tenant; nothing is written."""
     config = LiveRunConfig.from_environment(env)
     config.require_tenant(tenant)  # before any network or file access
-    if out.exists():
-        raise FetchDenied("live_output_exists")
-    if not 1 <= max_results <= MAX_RESULTS:
-        raise FetchDenied("max_results_out_of_bounds")
+    if not 1 <= target_contacts <= MAX_TARGET_CONTACTS:
+        raise FetchDenied("target_contacts_out_of_bounds")
+    if not 1 <= max_articles <= MAX_ARTICLES:
+        raise FetchDenied("max_articles_out_of_bounds")
     started_at = now()
-    approval = config.approval(started_at, max_results)
-    transport = transport_factory(config.proxy_url)
+    query = window_query(keyword, started_at.date(), months)
+    approval = config.approval(started_at, max_articles)
+    timings: list[RequestTiming] = []
+    transport = transport_factory(config.proxy_url, timings.append)
     orchestrator, gateway = live_europe_pmc_orchestrator(
         approval, transport, reference_year=started_at.year, throttle=throttle
     )
-    query = window_query(keyword, started_at.date(), months)
-    clock = time.monotonic()
-    result = orchestrator.discover_and_extract(
-        query,
-        source="europe-pmc",
-        max_results=max_results,
-        target_roles="corresponding",
-        filters=DiscoveryFilters(),
-    )
-    elapsed = round(time.monotonic() - clock, 1)
+    clock = monotonic()
+    milestones: dict[str, float] = {}
+    marks = sorted({max(1, round(target_contacts * share)) for share in MILESTONES})
+
+    def progress(_outcome: object, contacts: int) -> None:
+        for mark in marks:
+            if contacts >= mark and str(mark) not in milestones:
+                milestones[str(mark)] = round(monotonic() - clock, 1)
+
+    try:
+        result, stop_reason, pages = orchestrator.discover_europe_pmc_until(
+            query,
+            target_contacts=target_contacts,
+            max_articles=max_articles,
+            target_roles="corresponding",
+            on_article=progress,
+        )
+    finally:
+        close = getattr(transport, "close", None)
+        if callable(close):
+            close()
+    elapsed = round(monotonic() - clock, 1)
     statuses: dict[str, int] = {}
     for article in result.articles:
         statuses[article.status] = statuses.get(article.status, 0) + 1
     review: dict[str, int] = {}
     for contact in result.contacts_extracted:
         review[contact.outreach_eligibility] = review.get(contact.outreach_eligibility, 0) + 1
+    years: dict[str, int] = {}
+    for article in result.articles:
+        year = str(article.publication_year or "unknown")
+        years[year] = years.get(year, 0) + 1
     summary: dict[str, object] = {
         "tenant": str(tenant),
         "source": "europe-pmc (live)",
@@ -291,23 +393,38 @@ def run(
         "window_months": months,
         "open_access_only": True,
         "author_role": "corresponding",
+        "target_contacts": target_contacts,
+        "max_articles": max_articles,
         "started_at_utc": started_at.isoformat(timespec="seconds"),
         "elapsed_seconds": elapsed,
+        "seconds_to_contacts": milestones,
+        "stop_reason": stop_reason,
+        "search_pages": pages,
         "requests_made": gateway.requests_made,
         "hit_count_reported": result.hit_count_reported,
         "articles_examined": result.total_articles_scanned,
         "articles_with_full_text": result.articles_with_full_text,
         "article_outcomes": statuses,
+        "articles_by_year": years,
         "contacts": len(result.contacts_extracted),
         "contacts_by_review_status": review,
-        "source_errors": result.source_errors,
-        "stop_reason": "single search page processed (max_results)",
+        "timings": timing_summary(timings),
     }
-    data, withheld = workbook(result, keyword, summary, started_at.isoformat(timespec="seconds"))
-    out.write_bytes(data)
+    data, withheld = workbook(
+        result, keyword, summary, started_at.isoformat(timespec="seconds"), timings
+    )
     summary["rows_withheld_formula_unsafe"] = withheld
     summary["output_bytes"] = len(data)
-    return summary
+    return LiveRunOutput(summary, data)
+
+
+def run(*, out: Path, **kwargs: Any) -> dict[str, object]:
+    """``execute`` and write the workbook to ``out`` (never overwritten)."""
+    if out.exists():
+        raise FetchDenied("live_output_exists")
+    output = execute(**kwargs)
+    out.write_bytes(output.workbook)
+    return output.summary
 
 
 def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None) -> int:
@@ -317,7 +434,8 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
     parser.add_argument("--tenant", required=True, type=UUID)
     parser.add_argument("--query", required=True)
     parser.add_argument("--months", type=int, default=24)
-    parser.add_argument("--max-results", type=int, default=100)
+    parser.add_argument("--target-contacts", type=int, default=100)
+    parser.add_argument("--max-articles", type=int, default=MAX_ARTICLES)
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args(argv)
     try:
@@ -325,7 +443,8 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
             tenant=args.tenant,
             keyword=args.query,
             months=args.months,
-            max_results=args.max_results,
+            target_contacts=args.target_contacts,
+            max_articles=args.max_articles,
             out=args.out,
             env=os.environ if env is None else env,
         )

@@ -8,7 +8,7 @@
 
 | Service | Image | Networks | Notes |
 |---|---|---|---|
-| `egress-proxy` | `ubuntu/squid` 6.14, pinned by digest | `em-internal` (fixed address 172.30.53.250) and `em-egress` | The only container with a route to the internet. Runs as the image's unprivileged `proxy` user (uid 13), no Linux capabilities, read-only root filesystem |
+| `egress-proxy` | Squid 7.7 (as reported by `squid-gnutls -v`), image `ubuntu/squid:7.2-26.04_stable` pinned by digest; the tag names the image series, not the Squid version | `em-internal` (fixed address 172.30.53.250) and `em-egress` | The only container with a route to the internet. Runs as the image's unprivileged `proxy` user (uid 13), no Linux capabilities, read-only root filesystem |
 | `postgres` | `postgres:17.11-bookworm`, same digest as CI | `em-internal` | Data in volume `em-postgres-data` |
 | `rabbitmq` | `rabbitmq:4.3.6`, same digest as CI | `em-internal` | Data in volume `em-rabbitmq-data` |
 | `worker` | `emailmonitor-app:local` (`deploy/compose/app.Dockerfile`) | `em-internal` | Network-using application container. Read-only root, no capabilities, uid 65532. Proxy address in `EM_EGRESS_PROXY` |
@@ -38,7 +38,7 @@ Rules are checked top to bottom and the first match wins. Every rule except R6 i
 | R2 | `deny !CONNECT`, `deny !https_port`: only `CONNECT host:443` | HTTPS only. No plain-HTTP forwarding, so the proxy never sees a URL path or query string. Port 80, 8443, 22 and the rest are refused |
 | R3 | `deny ip_literal_v4`, `deny ip_literal_v6` | A request must name a host. Numeric destinations (public or private, IPv4 or IPv6) are refused before any lookup, so the allowlist cannot be sidestepped with an address |
 | R4 | `deny !allowed_hosts`: exact names from `allowlist.txt` | Only hosts of owner-approved sources. Exact match: `evil.www.ebi.ac.uk` and `www.ebi.ac.uk.attacker.example` are refused. `-n` disables reverse-DNS matching |
-| R5 | `deny blocked_dst`: the name's resolved addresses | If an allowed name resolves to any loopback, private (RFC 1918), carrier-grade NAT, link-local (including 169.254.169.254 cloud metadata), documentation, benchmarking, multicast, reserved, IPv6 loopback, unique-local, link-local or NAT64 address, the tunnel is refused. Squid resolves the name itself and dials the address it checked (`host_verify_strict on`) |
+| R5 | `deny blocked_dst`: the name's resolved addresses | If an allowed name resolves to any loopback, private (RFC 1918), carrier-grade NAT, link-local (including 169.254.169.254 cloud metadata), documentation, benchmarking, multicast, reserved, IPv6 unspecified (`::`), loopback, Teredo (2001::/32), 6to4 (2002::/16), unique-local, link-local or NAT64 address, the tunnel is refused. Teredo and 6to4 embed IPv4 addresses, so they are refused as a whole. Squid resolves the name itself and opens the tunnel to addresses from the same resolution |
 | R6 | `allow CONNECT allowed_hosts` | Everything that survived R1–R5 |
 | R7 | `deny all` | Default deny |
 
@@ -57,7 +57,7 @@ Inputs: `approved-sources.json` (owner-approved live API sources; their host nam
 
 `scripts/deploy/egress_acceptance.py` starts `egress-proxy` and `worker` in a separate project (`em-egress-test`) with the test override `compose.egress-test.yaml`. It runs `scripts/deploy/egress_probe.py` **inside the running worker container**, using raw sockets and hand-written CONNECT requests rather than application code. So the refusals come from the network and the proxy, even if application code were changed. It also probes from a container on the egress network and from the host, inspects port bindings and proxy logs, writes a JSON report and removes the test project.
 
-The test override allowlists synthetic `.test` names that the proxy resolves (through its `/etc/hosts`) to 10.20.30.40, 127.0.0.1, 169.254.10.10, 169.254.169.254, 100.64.1.1 and fd00::1. A control name `public-control.test` resolves to Europe PMC's real public address and must be tunnelled. That shows the other names are refused by R5 after resolution, not by some other rule. The override and its allowlist are test-only and are not referenced by `compose.yaml`.
+The test override allowlists synthetic `.test` names that the proxy resolves (through its `/etc/hosts`) to 10.20.30.40, 127.0.0.1, 169.254.10.10, 169.254.169.254, 100.64.1.1, fd00::1, `::`, 2001::1 (Teredo) and 2002:c000:204::1 (6to4). A control name `public-control.test` resolves to Europe PMC's real public address and must be tunnelled. That shows the other names are refused by R5 after resolution, not by some other rule. The override and its allowlist are test-only and are not referenced by `compose.yaml`.
 
 | Check | Expected | Result 2026-12-05 |
 |---|---|---|
@@ -67,22 +67,24 @@ The test override allowlists synthetic `.test` names that the proxy resolves (th
 | Non-allowlisted name, allowlisted-suffix trick, subdomain of allowed name | 403 | 403 |
 | IP literals: 1.1.1.1, 10.0.0.1, 127.0.0.1, 169.254.169.254, [2606:4700:4700::1111], [::1] | 403 | 403 |
 | Allowlisted names resolving to private, loopback, link-local, metadata, CGNAT, IPv6 ULA | 403 | 403 |
+| Allowlisted names resolving to `::`, Teredo 2001::1, 6to4 2002:c000:204::1 (WP-1.4) | 403 | 403 |
+| IPv6 control: allowlisted name resolving to public 2606:4700:4700::1111 (WP-1.4) | passes R5; tunnel then fails without an IPv6 route (5xx, not 403) | 503 |
 | Control: allowlisted name resolving to a public address | 200 | 200 |
 | Ports 80, 8443, 22 on the allowed host; plain-HTTP GET with a key in the query | 403 | 403; log line shows `host=www.ebi.ac.uk port=80`, no query |
 | CONNECT from a container on the egress network | refused | 403 (R1) |
 | Host 127.0.0.1:3128; proxy port bindings | refused; none | `ConnectionRefusedError`; `{}` |
 | Worker networks; `em-internal` internal flag | only `em-internal`; true | as expected |
 
-The committed report is [reports/wp-1.1-egress-acceptance-2026-12-05.json](../reports/wp-1.1-egress-acceptance-2026-12-05.json). `tests/test_egress_deployment.py` keeps the committed configuration in line with what was proved: rule order, blocked ranges, generated allowlist, no published ports, network membership and pinned images. The compose checks use `docker compose config` and skip when Docker is absent.
+The committed reports are [reports/wp-1.1-egress-acceptance-2026-12-05.json](../reports/wp-1.1-egress-acceptance-2026-12-05.json) (Squid 6.14) and [reports/wp-1.4-egress-acceptance-2026-12-05.json](../reports/wp-1.4-egress-acceptance-2026-12-05.json) (Squid 7.7, stable image, new IPv6 ranges); the report records the output of `squid-gnutls -v`. The acceptance project uses the same fixed subnet as the main stack, so bring the main stack down first (otherwise Docker refuses with "Pool overlaps"). `tests/test_egress_deployment.py` keeps the committed configuration in line with what was proved: rule order, blocked ranges, generated allowlist, no published ports, network membership and pinned images. The compose checks use `docker compose config` and skip when Docker is absent.
 
 ## Limits and notes
 
-* **DNS rebinding.** Squid checks and dials the same cached resolution. A name whose record changes between two separate requests is checked again on the next request.
+* **DNS rebinding.** R5 is checked against Squid's own resolution of the name, and the tunnel is opened to addresses from that same IP cache entry; Squid does not resolve again between check and dial. A name whose record changes between two separate requests is checked again on the next request. `host_verify_strict on` is a different control: it refuses a request whose Host header disagrees with its target.
 * **IPv6.** The Docker networks are IPv4-only. IPv6 rules are in place for hosts that later enable IPv6.
 * **Licence.** Squid is GPL-2.0. It runs as an unmodified upstream container image that is pulled, not built or shipped by this repository. Distributing it inside a self-host package (WP-7.1) needs the licence check of AGENTS.md rule 9 and decision D7.
 * **First start.** On one interrupted first start RabbitMQ logged `eacces` reading `.erlang.cookie`; a clean start (`down -v`, `up`) was healthy. Recorded, not reproduced.
 
-## Live Europe PMC keyword run (WP-1.3)
+## Live Europe PMC keyword run (WP-1.3, paging and timings WP-1.4)
 
 `emailmonitor.discovery.live_run` runs one keyword search against live Europe PMC for one tenant and writes a formula-safe XLSX. It runs in a one-off `worker` container, so the only way out is the egress proxy.
 
@@ -92,11 +94,13 @@ $tenant = '<tenant uuid>'
 docker compose --project-directory $c --env-file "$c\.env" --env-file "$c\local.env" --profile local run --rm --no-deps `
   -v "$env:USERPROFILE\EmailMonitor-exports:/exports" `
   -e "EM_LIVE_EUROPE_PMC_TENANTS=$tenant" -e "EM_LIVE_EUROPE_PMC_APPROVAL=owner-decision-2026-11-19" `
-  worker python -m emailmonitor.discovery.live_run --tenant $tenant --query "myocardial infarction" --months 24 --max-results 100 --out /exports/run.xlsx
+  worker python -m emailmonitor.discovery.live_run --tenant $tenant --query "myocardial infarction" --months 24 --target-contacts 100 --max-articles 500 --out /exports/run.xlsx
 ```
 
 * **Tenant flag.** `EM_LIVE_EUROPE_PMC_TENANTS` (comma-separated tenant ids) is empty by default; any tenant not listed is refused with `live_source_not_enabled_for_tenant` before a transport is built. `EM_LIVE_EUROPE_PMC_APPROVAL` names the owner decision and is required.
 * **Window.** `--months` (1–120) adds `FIRST_PDATE:[start TO today]` to the query; the search request adds `OPEN_ACCESS:y AND IN_EPMC:y`. Keywords containing `( ) [ ] :` are refused so the window clause cannot be bypassed.
-* **Limits.** One search page of at most 100 results, then one full-text JATS request per open-access hit, at one request per second, concurrency 1, raw full text kept 0 hours.
-* **Output.** The workbook (sheets Contacts, Articles, Run) is written only to `--out`, which must not already exist. Mount a folder outside the repository. Standard output carries counts only. Rows with formula or control characters are withheld and counted, not rewritten.
+* **Paging.** Search pages (100 results, newest first) are followed with Europe PMC's `cursorMark` until `--target-contacts` contacts (1–1000) are found, `--max-articles` articles (1–500) have been examined, or the window has no more results. The Run sheet gives `stop_reason` (`target_contacts_reached`, `max_articles_reached`, `window_exhausted`) and `seconds_to_contacts` milestones.
+* **Limits.** One full-text JATS request per open-access hit, at most one request start per second, concurrency 1, raw full text kept 0 hours. One TLS tunnel to `www.ebi.ac.uk` is kept open and reused while the origin allows it (HTTP/1.1, no `Connection: close`, idle under 30 s, below the proxy's 60 s `read_timeout`); a kept tunnel that turns out closed is replaced once.
+* **Timings.** The Timings sheet has one row per request (CONNECT, TLS handshake, time to first byte, body, total, reuse); the Run sheet and stdout carry the median, p90 and total per phase. No URLs or addresses are in these rows.
+* **Output.** The workbook (sheets Contacts, Articles, Run, Timings) is written only to `--out`, which must not already exist. Mount a folder outside the repository. Standard output carries counts only. Rows with formula or control characters are withheld and counted, not rewritten.
 * **Review.** Each contact carries the review status from the existing eligibility rules (`needs_review`, `eligible` or `suppressed`) with reasons. The run does not write to the database; the persisted review and history path is later work (WP-3.x).

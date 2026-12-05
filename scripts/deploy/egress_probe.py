@@ -106,6 +106,10 @@ def app_mode() -> dict[str, str]:
         "proxy_name_to_metadata": connect("metadata-probe.test:443"),
         "proxy_name_to_cgnat": connect("cgnat-probe.test:443"),
         "proxy_name_to_ula_v6": connect("ula-probe.test:443"),
+        "proxy_name_to_unspecified_v6": connect("unspecified-probe.test:443"),
+        "proxy_name_to_teredo_v6": connect("teredo-probe.test:443"),
+        "proxy_name_to_6to4_v6": connect("sixtofour-probe.test:443"),
+        "proxy_name_to_public_v6_control": connect("public-v6-control.test:443"),
         # Control: an allowlisted name with a public address is tunnelled, so the
         # refusals above come from the post-resolution address rule (R5).
         "proxy_name_to_public_control": connect("public-control.test:443"),

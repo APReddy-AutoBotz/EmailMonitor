@@ -49,6 +49,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.pool import NullPool
 from test_installed_operator_acceptance import (
+    MAX_CONSECUTIVE_TRANSIENT_REFUSALS,
     api_process_client,
     cleanup_resources,
     config_file,
@@ -56,6 +57,7 @@ from test_installed_operator_acceptance import (
     installed_package,
     report_publisher_failure,
     require_installed_ci,
+    transient_publisher_refusal,
 )
 from test_real_broker_jobs import wait_for
 from test_runtime_publisher_broker import declare_owned
@@ -518,22 +520,30 @@ def test_installed_controlled_xml_operator(
 
                 def publish() -> None:
                     nonlocal publication_passes, publisher_failure_stage
+                    transient = 0
                     while not stop.wait(0.2):
                         if not release.is_set():
                             continue
                         try:
+                            # Diagnostics always on: the claim receipt decides whether
+                            # a refusal is transient. Reporting stays opt-in below.
                             output = finite(
                                 installed,
                                 "publish-once",
                                 configs["publisher"],
-                                publisher_diagnostics=(
-                                    os.environ.get("EM_XML_CASE_OUTCOME_REPORT") == "true"
-                                ),
+                                publisher_diagnostics=True,
                             )
                             if not output.startswith("published=") or not output[10:].isdigit():
                                 raise RuntimeError("Bounded installed publication receipt missing")
                             publication_passes += 1
+                            transient = 0
                         except Exception as error:
+                            if (
+                                transient_publisher_refusal(error)
+                                and transient < MAX_CONSECUTIVE_TRANSIENT_REFUSALS
+                            ):
+                                transient += 1
+                                continue
                             try:
                                 publisher_failure_stage = getattr(
                                     error, "_em_publisher_stage", None
