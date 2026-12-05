@@ -337,3 +337,147 @@ def test_prefetch_never_exceeds_the_article_ceiling() -> None:
 def test_orchestrator_concurrency_is_bounded() -> None:
     with pytest.raises(FetchDenied, match="concurrency_out_of_bounds"):
         discover(4, 1)
+
+
+# ------------------------------------------------------------------ back-off
+# Live run 2026-12-05 (concurrency 3): a 429/503 on an article fetch started a
+# back-off, the next search page was refused with ``europe_pmc_backoff_active`` and
+# the uncaught refusal discarded every result of the run. A short back-off is now
+# waited out (Retry-After honoured, nothing requested meanwhile); a longer one, or
+# a source stop, ends the run with the results so far.
+
+
+class ScriptedTransport(ReplayTransport):
+    """Replays fixtures; the n-th request of a kind gets a scripted reply."""
+
+    def __init__(
+        self,
+        hit_list: list[dict[str, object]],
+        *,
+        search_replies: dict[int, TransportReply] | None = None,
+        xml_replies: dict[int, TransportReply] | None = None,
+    ) -> None:
+        super().__init__(search=search_body(hit_list))
+        self.search_replies = search_replies or {}
+        self.xml_replies = xml_replies or {}
+        self.counts = {Operation.SEARCH: 0, Operation.XML: 0}
+
+    def get(self, url: SafeURL, operation: Operation, max_bytes: int) -> TransportReply:
+        self.counts[operation] += 1
+        scripted = (self.search_replies if operation is Operation.SEARCH else self.xml_replies).get(
+            self.counts[operation]
+        )
+        if scripted is not None:
+            self.requests.append((url, operation, max_bytes))
+            return scripted
+        return super().get(url, operation, max_bytes)
+
+
+def limited(status: int, retry_after: float | None) -> TransportReply:
+    return TransportReply(status, "text/plain", b"", 5, retry_after)
+
+
+def backoff_gateway(
+    transport: ReplayTransport, wait: float
+) -> tuple[EuropePmcLiveGateway, ThreadClock]:
+    clock = ThreadClock()
+    return (
+        EuropePmcLiveGateway(
+            approval(limits=limits(3)),
+            transport,
+            throttle=SourceThrottle(1.0, max_concurrent=3, clock=clock, sleep=clock.sleep),
+            now=lambda: NOW,
+            clock=clock,
+            sleep=clock.sleep,
+            backoff_wait_seconds=wait,
+        ),
+        clock,
+    )
+
+
+ARTICLE = EuropePmcRequest(pmcid=PmcIdentifier(value="PMC10293847"))
+
+
+def test_short_backoff_is_waited_out_then_requests_resume() -> None:
+    transport = ScriptedTransport(hits(1), xml_replies={1: limited(503, 30.0)})
+    gw, clock = backoff_gateway(transport, wait=120.0)
+    with pytest.raises(FetchDenied, match="europe_pmc_rate_limited"):
+        gw.fetch(ARTICLE)
+    limited_at = clock.t
+    gw.fetch(ARTICLE)  # waits 30 s, then the fixture is served
+    assert clock.t - limited_at >= 30.0
+    assert gw.backoff_waits == 1 and 29.0 <= gw.backoff_waited_seconds <= 30.0
+    assert transport.counts[Operation.XML] == 2
+
+
+def test_backoff_longer_than_the_wait_limit_refuses_without_a_request() -> None:
+    transport = ScriptedTransport(hits(1), xml_replies={1: limited(429, 600.0)})
+    gw, _ = backoff_gateway(transport, wait=120.0)
+    with pytest.raises(FetchDenied, match="europe_pmc_rate_limited"):
+        gw.fetch(ARTICLE)
+    with pytest.raises(FetchDenied, match="europe_pmc_backoff_active"):
+        gw.fetch(ARTICLE)
+    assert transport.counts[Operation.XML] == 1 and gw.backoff_waits == 0
+
+
+@pytest.mark.parametrize("wait", [-1.0, 300.5])
+def test_backoff_wait_is_bounded(wait: float) -> None:
+    with pytest.raises(FetchDenied, match="backoff_wait_out_of_bounds"):
+        backoff_gateway(ReplayTransport(), wait=wait)
+
+
+def run_with(
+    transport: ScriptedTransport, *, wait: float, concurrency: int = 1
+) -> tuple[DiscoveryResult, str, int]:
+    clock = ThreadClock()
+    orchestrator, _ = live_europe_pmc_orchestrator(
+        approval(valid_until=NOW + timedelta(days=30), limits=limits(3)),
+        transport,
+        reference_year=2026,
+        throttle=SourceThrottle(1.0, max_concurrent=concurrency, clock=clock, sleep=clock.sleep),
+        backoff_wait_seconds=wait,
+    )
+    return orchestrator.discover_europe_pmc_until(
+        "x", target_contacts=1000, max_articles=100, concurrency=concurrency
+    )
+
+
+@pytest.mark.parametrize("concurrency", [1, 3])
+def test_long_backoff_on_an_article_ends_the_run_with_results_so_far(concurrency: int) -> None:
+    transport = ScriptedTransport(hits(8), xml_replies={3: limited(503, 900.0)})
+    result, stop, pages = run_with(transport, wait=120.0, concurrency=concurrency)
+    assert stop == "source_backoff" and pages == 1
+    statuses = [a.status for a in result.articles]
+    # Two articles done, the limited one recorded as failed; nothing after it.
+    assert len(statuses) == 3 and statuses[2] == "failed"
+    assert result.articles[2].reason == "europe_pmc_rate_limited"
+    assert not any(a.reason == "europe_pmc_backoff_active" for a in result.articles)
+
+
+def test_short_backoff_on_an_article_does_not_stop_the_run() -> None:
+    transport = ScriptedTransport(hits(4), xml_replies={2: limited(429, 20.0)})
+    result, stop, _ = run_with(transport, wait=120.0)
+    assert stop == "window_exhausted" and len(result.articles) == 4
+    assert [a.reason for a in result.articles].count("europe_pmc_rate_limited") == 1
+
+
+def test_refused_search_page_keeps_the_run_and_stops_cleanly() -> None:
+    transport = ScriptedTransport(hits(4), search_replies={1: limited(503, 900.0)})
+    result, stop, pages = run_with(transport, wait=120.0)
+    assert (stop, pages, len(result.articles)) == ("source_backoff", 0, 0)
+    assert transport.counts[Operation.SEARCH] == 1  # the retry was refused, not sent
+
+
+def test_rate_limited_search_page_is_retried_once_after_the_backoff() -> None:
+    transport = ScriptedTransport(hits(4), search_replies={1: limited(429, 10.0)})
+    result, stop, pages = run_with(transport, wait=120.0)
+    assert (stop, pages, len(result.articles)) == ("window_exhausted", 1, 4)
+    assert transport.counts[Operation.SEARCH] == 2
+
+
+def test_other_search_failures_also_keep_the_results() -> None:
+    transport = ScriptedTransport(
+        hits(4), search_replies={1: TransportReply(500, "text/plain", b"", 5)}
+    )
+    result, stop, pages = run_with(transport, wait=120.0)
+    assert (stop, pages, len(result.articles)) == ("search_failed", 0, 0)

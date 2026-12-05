@@ -58,6 +58,13 @@ from emailmonitor.sources.europepmc_search import (
 from emailmonitor.sources.policy import Operation
 
 MAX_BACKOFF_SECONDS = 3600.0
+# Longest back-off a run may wait out instead of stopping (WP-1.5a). Waiting honours
+# the provider's Retry-After; nothing is requested before the back-off ends.
+MAX_BACKOFF_WAIT_SECONDS = 300.0
+# Source-level refusals: the run cannot continue with this source.
+SOURCE_STOP_REASONS = frozenset(
+    {"europe_pmc_backoff_active", "europe_pmc_source_stopped", "europe_pmc_access_refused"}
+)
 # Owner-delegated decision 2026-11-21 (document 19): Europe PMC publishes no
 # per-second figure; third-party guides cite about 10 requests/s (unverified).
 # One request at a time, at most one per second, is a tenth of that figure.
@@ -179,6 +186,10 @@ class SourceThrottle:
         return self._max
 
     @property
+    def sleep(self) -> Callable[[float], None]:
+        return self._sleep
+
+    @property
     def limit(self) -> int:
         return self._limit
 
@@ -265,6 +276,8 @@ class EuropePmcLiveGateway:
         throttle: SourceThrottle | None = None,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
         clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], None] = time.sleep,
+        backoff_wait_seconds: float = 0.0,
     ) -> None:
         if type(approval) is not LiveSourceApproval:
             raise FetchDenied("live_source_approval_invalid")
@@ -282,8 +295,14 @@ class EuropePmcLiveGateway:
             raise FetchDenied("throttle_interval_below_policy_floor")
         if self._throttle.max_concurrent > approval.limits.max_concurrent_requests:
             raise FetchDenied("throttle_concurrency_denied")
+        if not 0.0 <= backoff_wait_seconds <= MAX_BACKOFF_WAIT_SECONDS:
+            raise FetchDenied("backoff_wait_out_of_bounds")
         self._now = now
         self._clock = clock
+        self._sleep = sleep
+        self._backoff_wait = float(backoff_wait_seconds)
+        self.backoff_waits = 0
+        self.backoff_waited_seconds = 0.0
         self._state = threading.Lock()
         self._stopped = False
         self._backoff_until: float | None = None
@@ -314,8 +333,7 @@ class EuropePmcLiveGateway:
     def _get(self, url: str, operation: Operation, max_bytes: int) -> TransportReply:
         if self._stopped:
             raise FetchDenied("europe_pmc_source_stopped")
-        if self._backoff_until is not None and self._clock() < self._backoff_until:
-            raise FetchDenied("europe_pmc_backoff_active")
+        self._wait_for_backoff()
         self._approval.require_valid(self._now())
         safe = classify_url(url, HOSTS)
         with self._throttle.slot():
@@ -346,6 +364,24 @@ class EuropePmcLiveGateway:
         if reply.status_code == 200 and self._ttfb.observe(ttfb):
             self._fall_back("ttfb_median_rise")
         return reply
+
+    def _wait_for_backoff(self) -> None:
+        """Wait out an active back-off if it ends within the configured wait (0 by
+        default: refuse at once). A longer back-off refuses, and the run stops."""
+        while True:
+            with self._state:
+                until = self._backoff_until
+            left = 0.0 if until is None else until - self._clock()
+            if left <= 0:
+                return
+            if left > self._backoff_wait:
+                raise FetchDenied("europe_pmc_backoff_active")
+            with self._state:
+                self.backoff_waits += 1
+                self.backoff_waited_seconds += left
+            self._sleep(left)
+            if self._stopped:
+                raise FetchDenied("europe_pmc_source_stopped")
 
     def _backoff_seconds(self, retry_after: float | None) -> float:
         floor = self._throttle.interval

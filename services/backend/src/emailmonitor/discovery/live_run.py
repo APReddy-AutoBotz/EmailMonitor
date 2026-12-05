@@ -60,6 +60,9 @@ MAX_TARGET_CONTACTS = 1000
 MAX_ARTICLES = 500
 # Owner decision 2026-12-05 (document 19): concurrency 3 with automatic fall-back.
 DEFAULT_CONCURRENCY = EUROPE_PMC_MAX_CONCURRENCY
+# A 429/503 back-off up to this long is waited out (Retry-After honoured, nothing
+# requested meanwhile); a longer one ends the run with the results so far.
+BACKOFF_WAIT_SECONDS = 120.0
 
 
 class TransportFactory(Protocol):
@@ -371,7 +374,11 @@ def execute(
     timings: list[RequestTiming] = []
     transport = transport_factory(config.proxy_url, timings.append, max_connections=concurrency)
     orchestrator, gateway = live_europe_pmc_orchestrator(
-        approval, transport, reference_year=started_at.year, throttle=throttle
+        approval,
+        transport,
+        reference_year=started_at.year,
+        throttle=throttle,
+        backoff_wait_seconds=BACKOFF_WAIT_SECONDS,
     )
     clock = monotonic()
     milestones: dict[str, float] = {}
@@ -423,6 +430,11 @@ def execute(
         "search_pages": pages,
         "requests_made": gateway.requests_made,
         "concurrency": gateway.concurrency,
+        "backoff": {
+            "waits": gateway.backoff_waits,
+            "waited_seconds": round(gateway.backoff_waited_seconds, 1),
+            "wait_limit_seconds": BACKOFF_WAIT_SECONDS,
+        },
         "hit_count_reported": result.hit_count_reported,
         "articles_examined": result.total_articles_scanned,
         "articles_with_full_text": result.articles_with_full_text,

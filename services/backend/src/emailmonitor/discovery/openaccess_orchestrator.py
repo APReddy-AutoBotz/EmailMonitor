@@ -67,6 +67,7 @@ from emailmonitor.sources.crossref import (
     CrossrefQueryPlanner,
     CrossrefWork,
 )
+from emailmonitor.sources.europepmc_live import SOURCE_STOP_REASONS
 from emailmonitor.sources.europepmc_search import (
     EuropePmcHit,
     EuropePmcSearchFixtureGateway,
@@ -313,6 +314,15 @@ def route_query(query: str) -> tuple[SourceName, str]:
 def _domain_suppressed(domain: str, suppressed_domains: frozenset[str]) -> bool:
     labels = domain.split(".")
     return any(".".join(labels[i:]) in suppressed_domains for i in range(len(labels)))
+
+
+def _source_stop(reason: str, *, search: bool) -> str:
+    """Closed stop reason for a source-level refusal (counts-only run reports)."""
+    if reason == "europe_pmc_backoff_active":
+        return "source_backoff"
+    if reason in ("europe_pmc_source_stopped", "europe_pmc_access_refused"):
+        return "source_stopped"
+    return "search_failed" if search else "source_stopped"
 
 
 @dataclass(frozen=True)
@@ -634,9 +644,17 @@ class OpenAccessOrchestrator:
             while not pending:
                 if cursor is None or window:
                     return None
-                page = self._search.search(
-                    EuropePmcSearchRequest(query=query, page_size=page_size, cursor_mark=cursor)
+                request = EuropePmcSearchRequest(
+                    query=query, page_size=page_size, cursor_mark=cursor
                 )
+                try:
+                    page = self._search.search(request)
+                except FetchDenied as exc:
+                    if str(exc) != "europe_pmc_rate_limited":
+                        raise
+                    # One more attempt for the same page. The gateway either waits
+                    # out the back-off first or refuses (the run then stops).
+                    page = self._search.search(request)
                 pages += 1
                 hit_count = page.hit_count if hit_count is None else hit_count
                 for hit in page.hits:
@@ -656,20 +674,33 @@ class OpenAccessOrchestrator:
         window: deque[Future[_Prepared]] = deque()
         try:
             while True:
-                if pool is not None:
-                    while len(window) < min(concurrency, max_articles - len(outcomes)):
+                try:
+                    if pool is not None:
+                        while len(window) < min(concurrency, max_articles - len(outcomes)):
+                            work = next_work()
+                            if work is None:
+                                break
+                            window.append(pool.submit(prepare, work))
+                        if not window:
+                            break
+                        prepared = window.popleft().result()
+                    else:
                         work = next_work()
                         if work is None:
                             break
-                        window.append(pool.submit(prepare, work))
-                    if not window:
-                        break
-                    prepared = window.popleft().result()
-                else:
-                    work = next_work()
-                    if work is None:
-                        break
-                    prepared = prepare(work)
+                        prepared = prepare(work)
+                except FetchDenied as exc:
+                    # A search page refused (back-off, stop, failure): the run ends
+                    # with what it has instead of losing every result so far.
+                    stop = _source_stop(str(exc), search=True)
+                    break
+                if (
+                    prepared.outcome.status == "failed"
+                    and (prepared.outcome.reason or "") in SOURCE_STOP_REASONS
+                ):
+                    # Not an article result: the source refused before fetching it.
+                    stop = _source_stop(prepared.outcome.reason or "", search=False)
+                    break
                 self._commit_work(prepared, seen, outcomes, contacts)
                 if on_article is not None:
                     on_article(outcomes[-1], len(contacts))
