@@ -200,7 +200,7 @@ NR-D01–D03 (deployment and operation) are now defined in [document 93](93-revi
 
 ### 2026-12-05 — Compose deployment and egress proxy (WP-1.1)
 
-* **Proxy.** Squid 6.14 (`ubuntu/squid` image, pinned by digest) as an HTTPS-only CONNECT proxy with an exact-name allowlist and a post-resolution address denylist; rules and evidence in [document 95](95-compose-deployment-runbook.md). Squid is GPL-2.0; it runs as an unmodified upstream image and is not built or shipped by this repository. Shipping it in a self-host package is a WP-7.1 licence item (D7).
+* **Proxy.** Squid 6.14 (`ubuntu/squid` image, pinned by digest; since WP-1.4 Squid 7.7 from the stable image `ubuntu/squid:7.2-26.04_stable`) as an HTTPS-only CONNECT proxy with an exact-name allowlist and a post-resolution address denylist; rules and evidence in [document 95](95-compose-deployment-runbook.md). Squid is GPL-2.0; it runs as an unmodified upstream image and is not built or shipped by this repository. Shipping it in a self-host package is a WP-7.1 licence item (D7).
 * **Least privilege.** The proxy runs as the image's `proxy` user (uid 13) with no capabilities and a read-only root filesystem; application containers run as uid 65532, read-only, no capabilities, no new privileges.
 * **Allowlist provenance.** Hosts come from connector code for owner-approved sources plus an owner-maintained publisher host file (empty until D2). A source id without connector hosts is refused by the generator.
 * **API and web not composed.** The service runtime accepts only the test loopback profile; production configuration fails closed (document 66). WP-1.1 keeps that guard and leaves the production runtime configuration as a separate change, so the Compose stack today provides the network boundary, data services and application containers for command runs.
@@ -222,3 +222,9 @@ The 2026-11-21 entry "Production transport is blocked on deployment egress" is c
 * **Window by first publication date.** `FIRST_PDATE:[today − N months TO today]` in the Europe PMC query. Keywords with `( ) [ ] :` are refused so the clause cannot be escaped.
 * **Single page.** One search page (≤100 results) per run. Paging through the whole window is later work (WP-2.2 merges and orders results across sources).
 * **No persistence.** Results go to the workbook only. Wiring live runs into the durable job, review and history path is later work (WP-3.x).
+
+### 2026-12-05 — Egress proxy: stable image, more IPv6 ranges (WP-1.4 item 6)
+
+* **Image.** The `_edge` image is replaced by Ubuntu's stable channel, `ubuntu/squid:7.2-26.04_stable`, pinned by digest. It reports Squid 7.7 (`squid-gnutls -v`); the tag's "7.2-26.04" is the image series. The binary is `/usr/sbin/squid-gnutls`; the unchanged `squid.conf` parses without errors and the full acceptance passes ([report](../reports/wp-1.4-egress-acceptance-2026-12-05.json)).
+* **R5 additions.** `::/128`, `2001::/32` (Teredo) and `2002::/16` (6to4) are refused after resolution, with acceptance probes; a public IPv6 control shows the refusal comes from R5. Teredo and 6to4 embed IPv4 addresses; refusing the whole prefixes is simpler and safer than decoding them.
+* **Comment fix.** `host_verify_strict` checks that the Host header matches the request target; it is not the DNS control. The DNS rebinding behaviour (check and dial from the same resolution) is described in document 95.
