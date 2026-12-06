@@ -526,7 +526,13 @@ def test_observer_setup_and_detach_are_finite_without_changing_login_budget() ->
     root = Path(__file__).resolve().parents[3]
     guest = (root / "scripts/isolation/installed_operator_browser.py").read_text()
     login = guest.split("async def login()", 1)[1].split('checkpoint("assets_session")', 1)[0]
-    assert login.count("asyncio.timeout(10)") == 1
+    # WP-CI part 2: one 10 s budget for the login steps, shared before and after
+    # the callback document's own bound (see test_installed_callback_wait.py).
+    assert login.count("budget = loop.time() + 10") == 1
+    assert login.count("asyncio.timeout_at(budget)") == 1
+    assert login.count("asyncio.timeout_at(budget + (loop.time() - session_started))") == 1
+    assert login.count("asyncio.timeout(CALLBACK_SESSION_TIMEOUT_S)") == 1
+    assert login.count("asyncio.timeout(") == 1
     assert login.count("await page.goto(") == 2
     assert login.count("await observer.next_target()") == 2
     assert "while " not in login and "for " not in login

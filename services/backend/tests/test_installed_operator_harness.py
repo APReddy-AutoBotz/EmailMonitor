@@ -727,7 +727,9 @@ def test_installed_browser_image_keeps_original_security_profile_and_no_assets_c
     assert "if not redirects.active or not incoming.is_navigation_request():" in guest
     assert guest.count('name="Retry connection", exact=True') == 2
     login = guest[guest.index("async def login()") : guest.index('checkpoint("assets_session")')]
-    assert login.count("asyncio.timeout(10)") == 1
+    # WP-CI part 2: one shared 10 s budget plus the callback document's own bound.
+    assert login.count("budget = loop.time() + 10") == 1
+    assert login.count("asyncio.timeout(CALLBACK_SESSION_TIMEOUT_S)") == 1
     assert login.index('name="Retry connection"') < login.index("redirects.begin()")
     assert 'status=response["status"], headers=response["headers"], body=bytes(output)' in guest
     assert guest.index("observer.arm(") < guest.index("await route.fulfill(")
