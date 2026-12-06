@@ -13,9 +13,10 @@ _EUROPE_PMC_SEARCH_KEYS = ("query", "format", "resultType", "pageSize", "cursorM
 def europe_pmc_search_query(query: str) -> bool:
     """Exact grammar of the typed Europe PMC search planner (OA-027).
 
-    Parameter names, order and fixed values are closed; ``pageSize`` is 1-100; the
-    cursor is the provider's opaque token alphabet; and the string must be the
-    canonical encoding of its own parse, so no alternate spelling passes.
+    Parameter names, order and fixed values are closed; ``resultType`` is ``lite``
+    or (WP-1.5a experiment) ``core`` with ``pageSize`` at most 25; ``pageSize`` is
+    1-100; the cursor is the provider's opaque token alphabet; and the string must
+    be the canonical encoding of its own parse, so no alternate spelling passes.
     """
     if not query or len(query) > 1900:
         return False
@@ -29,8 +30,9 @@ def europe_pmc_search_query(query: str) -> bool:
     text = values["query"]
     return (
         values["format"] == "json"
-        and values["resultType"] == "lite"
+        and values["resultType"] in ("lite", "core")
         and re.fullmatch(r"[1-9][0-9]?|100", values["pageSize"]) is not None
+        and (values["resultType"] == "lite" or int(values["pageSize"]) <= 25)
         and re.fullmatch(r"[A-Za-z0-9*+/=_-]{1,512}", values["cursorMark"]) is not None
         and 1 <= len(text) <= 1100
         and text == text.strip()

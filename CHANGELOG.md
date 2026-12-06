@@ -3,6 +3,13 @@
 - `fetching/publisher_policy.py`: per-tenant host approval, robots.txt cache, per-host throttle (2 s or `Crawl-delay`), stop on 401/403, repeated 429 or challenge page; fixtures only.
 - Document 97: starter list of 15 open-access publisher hosts with robots.txt and terms notes, for owner decision D2. No host enabled.
 
+## Europe PMC concurrency 3 and affiliation-text experiment (WP-1.5a)
+
+- Gate 1c: `live_run --concurrency` defaults to 1 again (3 only when configured); the affiliation experiment stays a report tool, not a ladder step.
+- `sources/europepmc_live.py`: `SourceThrottle` allows up to 3 requests in flight with starts at least 1 s apart and falls back to 1 on any 429/503 or a TTFB median rise above 50 % over the first 20 requests; a source back-off is waited out (at most 120 s per run) or ends the run cleanly (`source_backoff`, `source_stopped`).
+- `discovery/openaccess_orchestrator.py`: ordered prefetch; a rate-limited search page is retried once; `live_run --concurrency` and a `backoff` summary.
+- `discovery/affiliation_experiment.py`: report-only comparison of affiliation-text addresses (`resultType=core`) with JATS contacts; the extraction ladder is unchanged. Counts-only reports in `reports/wp-1.5a-*.json`.
+
 ## Production service profile design (WP-1.4 item 3)
 
 - Document 96: design for an explicit production profile (`api`, `worker`, `publisher`, `migrate`) beside the unchanged test runtime, approved at gate 1b with decisions D8 (own Google OAuth client through a generic OIDC adapter) and P1–P3. Design only; no code.
