@@ -1,6 +1,6 @@
 ## Live Europe PMC planning in the durable path (WP-1.5d-2, partial)
 
-- Durable-path constructors accept fixture test mode or an owner-approved live source in production; a closed live policy shape; keyword jobs for `europe-pmc-live` plan the exact Europe PMC search URL and are admitted only for an enabled tenant with its own approved live policy. Live JATS retention: `retain_live_jats` binds a parse to the exact `fullTextXML` URL and the fetch-time digest, `commit_jats` accepts it only under `europe-pmc-live`, and the isolated JATS parser accepts the live configuration. The live page executor, export columns and the durable live run are not in this change.
+- Durable-path constructors accept fixture test mode or an owner-approved live source in production; a closed live policy shape; keyword jobs for `europe-pmc-live` plan the exact Europe PMC search URL and are admitted only for an enabled tenant with its own approved live policy. Live JATS retention: `retain_live_jats` binds a parse to the exact `fullTextXML` URL and the fetch-time digest, `commit_jats` accepts it only under `europe-pmc-live`, and the isolated JATS parser accepts the live configuration. Live executor: `LiveEuropePmcJourney` runs live search pages and full-text articles in the durable job path through the injected live gateway, and results and exports accept `europe-pmc-live`. The production worker composition and a durable live run are not in this change.
 
 ## D2 publisher hosts in the egress allowlist (WP-2.4 follow-up)
 

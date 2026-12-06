@@ -9,8 +9,10 @@ registering a factory does not enable live sources or grant a source permission.
 from collections.abc import Callable
 from typing import Protocol
 
+from emailmonitor.extraction.jats_service import JatsParser
 from emailmonitor.extraction.pdf_service import PdfParser
 from emailmonitor.extraction.provider_xml import XmlParser
+from emailmonitor.progress.live import LiveEuropePmcJourney, LiveGateway, is_live_url
 from emailmonitor.progress.provider import ProviderDispatch, ProviderJourney
 from emailmonitor.progress.service import Progress, Work
 from emailmonitor.progress.tooltip import TOOLTIP_URL, TooltipDispatch, TooltipJourney
@@ -35,8 +37,15 @@ class ExecutionDispatcher:
         tooltip: TooltipDispatch | None = None,
         parser: XmlParser | None = None,
         pdf_parser: PdfParser | None = None,
+        live: LiveGateway | None = None,
+        live_parser: JatsParser | None = None,
     ) -> None:
         self.progress = progress
+        # WP-1.5d: a live gateway is Python composition only (production worker with
+        # an approved live source); the journey itself refuses without that config.
+        self.live = (
+            LiveEuropePmcJourney(progress, live, parser=live_parser) if live is not None else None
+        )
         self.pdf_parser = pdf_parser
         self.tooltip = TooltipJourney(progress, tooltip) if tooltip is not None else None
         if parser is not None and provider is None:
@@ -54,6 +63,8 @@ class ExecutionDispatcher:
     def process(self, work: Work, *, after_observation: Callable[[], None] | None = None) -> str:
         # Only a server-claimed Work can reach here from broker.process. Never
         # infer a transport from a caller's URL, import path, headers or credentials.
+        if self.live is not None and is_live_url(work.url):
+            return self.live.process(work, after_observation=after_observation)
         if self.provider is not None and work.url in URLS:
             return self.provider.process(work, after_observation=after_observation)
         if self.tooltip is not None and work.kind == "article" and work.url == TOOLTIP_URL:

@@ -120,9 +120,10 @@
       "enum": [
         "synthetic-publisher",
         "europe-pmc",
+        "europe-pmc-live",
         null
       ],
-      "description": "Exact registered catalog source; one source per export. Omitted or null selects the historical default synthetic-publisher, so legacy requests are unchanged. Europe PMC rows require europe-pmc."
+      "description": "Exact registered catalog source; one source per export. Omitted or null selects the historical default synthetic-publisher, so legacy requests are unchanged. Europe PMC rows require europe-pmc; live Europe PMC rows require europe-pmc-live."
     }
   },
   "required": [

@@ -13,6 +13,7 @@ from sqlalchemy import Connection, text
 
 from emailmonitor.administration.admission import Admission
 from emailmonitor.config import Settings
+from emailmonitor.discovery.planning import LIVE_SOURCE
 from emailmonitor.discovery.service import Discovery
 from emailmonitor.discovery.state import DiscoveryState
 from emailmonitor.extraction.fixture import BROWSER_ACQUISITION_DIGEST, DIGESTS, article_bytes
@@ -54,6 +55,8 @@ class Extraction:
         ):
             raise AuthorizationDenied()
         version = int(str(row["policy_version"]))
+        if row["source_id"] == LIVE_SOURCE:
+            return self._live_scope(c, org, job, url, row, parent, version, browser=browser)
         policy = Discovery._authorize(c, org, job, version, url, False, str(row["source_id"]))
         safe = classify_url(url, frozenset({"synthetic.publisher.example"}))
         if not policy_decision(
@@ -106,6 +109,47 @@ class Extraction:
         ):
             raise AuthorizationDenied()
         row["max_link_depth"] = min(options.max_link_depth, 2)
+        return row
+
+    def _live_scope(
+        self,
+        c: Connection,
+        org: UUID,
+        job: UUID,
+        url: str,
+        row: dict[str, object],
+        parent: dict[str, object],
+        version: int,
+        *,
+        browser: bool,
+    ) -> dict[str, object]:
+        """Live Europe PMC article scope (WP-1.5d option A).
+
+        Only an exact full-text URL, never a browser or PDF route, under the live gate:
+        process configuration, the tenant's current approved live policy and SQL
+        admission (``live_source_admitted``). Extraction and excerpts follow the live
+        policy's own allowed operations and retention.
+        """
+        from emailmonitor.extraction.jats_retained import live_full_text_pmcid
+
+        if browser or live_full_text_pmcid(url) is None:
+            raise AuthorizationDenied()
+        policy = Discovery._authorize_live(c, org, job, version, url, False, self.settings)
+        proposal = PolicyProposal.model_validate(policy["policy"])
+        request = JobRequest.model_validate(parent["request"])
+        if (
+            request.purpose != proposal.purpose
+            or Operation.EXTRACT not in proposal.allowed_operations
+        ):
+            raise AuthorizationDenied()
+        if proposal.retention.contact_days <= 0:
+            raise HTTPException(409, "Source does not permit observation retention")
+        row["leased_execution"] = parent["state"] == "running"
+        row["permit_excerpts"] = (
+            proposal.retention.excerpt_days > 0 and Operation.EXCERPT in proposal.allowed_operations
+        )
+        row["reuse_requested"] = request.reuse is not None
+        row["max_link_depth"] = min(request.options.max_link_depth, 2)
         return row
 
     def prepare(

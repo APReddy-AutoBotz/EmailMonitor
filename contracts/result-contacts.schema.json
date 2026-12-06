@@ -154,7 +154,8 @@
           "default": "synthetic-publisher",
           "enum": [
             "synthetic-publisher",
-            "europe-pmc"
+            "europe-pmc",
+            "europe-pmc-live"
           ],
           "title": "Source Id",
           "type": "string"

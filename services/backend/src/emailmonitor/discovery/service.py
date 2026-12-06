@@ -357,7 +357,16 @@ CAST(:checkpoint AS jsonb),:pages,:articles)"""),
                 raise AuthorizationDenied()
             version = int(str(row["policy_version"]))
             source = str(row["source_id"])
-            authorized = self._authorize(c, org, job, version, page.url, True, source)
+            live = source == LIVE_SOURCE
+
+            def authorize(url: str, search: bool) -> dict[str, object]:
+                # WP-1.5d: a live job is authorized only by the live gate (process
+                # configuration, current approved live policy, SQL admission).
+                if live:
+                    return self._authorize_live(c, org, job, version, url, search, self.settings)
+                return self._authorize(c, org, job, version, url, search, source)
+
+            authorized = authorize(page.url, True)
             state = DiscoveryState.model_validate(row["checkpoint"])
             if not execution_matches(c, org, job, "discover", page.url):
                 raise AuthorizationDenied()
@@ -370,14 +379,20 @@ CAST(:checkpoint AS jsonb),:pages,:articles)"""),
             if row["revision"] != expected_revision:
                 raise HTTPException(409, "Discovery revision conflict")
             for article in page.articles:
-                if (
+                if live:
+                    from emailmonitor.extraction.jats_retained import live_full_text_pmcid
+
+                    # Live articles are exact Europe PMC full-text URLs, nothing else.
+                    if live_full_text_pmcid(article) is None:
+                        raise AuthorizationDenied()
+                elif (
                     classify_url(article, HOSTS).path not in ARTICLE_PATHS
                     and article not in provider.ARTICLE_URLS
                 ):
                     raise AuthorizationDenied()
-                self._authorize(c, org, job, version, article, False, source)
+                authorize(article, False)
             if page.next_url is not None:
-                self._authorize(c, org, job, version, page.next_url, True, source)
+                authorize(page.next_url, True)
             updated = advance(
                 state, page, int(str(row["max_pages"])), int(str(row["max_articles"]))
             )
@@ -509,6 +524,28 @@ WHERE organization_id=:org AND job_id=:job"""),
             if row is None:
                 raise AuthorizationDenied()
             return dict(row)
+
+    def prepare_live_search(self, org: UUID, job: UUID, url: str) -> None:
+        """Live search authority for one leased page, committed before the request.
+
+        WP-1.5d: the page must be this job's current execution work, under the
+        server-chosen live source and the live gate (process configuration, current
+        approved live policy, ``live_source_admitted`` for the exact URL).
+        """
+        with self._tenant(org, Capability.ACQUIRE_SOURCE) as (c, _):
+            parent = Ledger._lock(c, org, job)
+            row = self._row(c, org, job)
+            if (
+                row["source_id"] != LIVE_SOURCE
+                or not execution_allowed(c, org, job)
+                or not execution_matches(c, org, job, "discover", url)
+                or parent["generation"] != row["generation"]
+                or parent["deletion_generation"] != row["deletion_generation"]
+            ):
+                raise AuthorizationDenied()
+            self._authorize_live(
+                c, org, job, int(str(row["policy_version"])), url, True, self.settings
+            )
 
     def read_for_work(self, org: UUID, job: UUID) -> tuple[dict[str, object], JobRequest]:
         """Read the immutable request with the existing current-authorized checkpoint."""

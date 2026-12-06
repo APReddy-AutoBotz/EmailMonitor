@@ -399,6 +399,17 @@ class EuropePmcLiveGateway:
             raise FetchDenied("invalid_media_type_not_json")
         return parse_search_response(reply.body)
 
+    def search_at(self, url: str) -> tuple[EuropePmcSearchPage, str]:
+        """A planned search URL (durable live path, WP-1.5d): the parsed page and the
+        SHA-256 of the exact response bytes. The URL must pass the exact search
+        grammar (``classify_url``); response links are never requested."""
+        reply = self._get(url, Operation.SEARCH, MAX_PAYLOAD_BYTES)
+        if reply.status_code != 200:
+            raise FetchDenied(f"europe_pmc_http_{reply.status_code}")
+        if "json" not in reply.media_type.lower():
+            raise FetchDenied("invalid_media_type_not_json")
+        return parse_search_response(reply.body), hashlib.sha256(reply.body).hexdigest()
+
     def search_core(self, request: EuropePmcSearchRequest) -> tuple[CoreRecord, ...]:
         """``resultType=core`` search (WP-1.5a experiment): author lists with
         affiliation text. Same throttle, back-off and stop rules as every request."""
