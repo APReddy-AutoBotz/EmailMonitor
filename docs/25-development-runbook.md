@@ -37,10 +37,15 @@ The default aggregate and explicit `backend` phase still run the full, unfiltere
 suite. Normal/fresh local checks use that unchanged path. Hosted CI additionally
 has only two closed test phases: `ci-outcome-sql` runs the explicit 30-node
 `RESERVED_SQL` manifest: the unchanged 104-outcome SQL traversal, 23 retained-filter
-tenant cases and six retained-filter service cases. `ci-backend` runs the exact
-complement. No test body, SQL authority, deadline or job count changes.
-Both collect the complete `services/backend/tests tests` roots under the same
-explicit configuration and root directory. New tests enter the backend complement;
+tenant cases and six retained-filter service cases. The exact complement (all
+other tests) runs as two parallel jobs since WP-CI (owner decision 2026-12-06):
+`ci-backend-a` takes test files whose path sorts before
+`services/backend/tests/test_pr` and `ci-backend-b` the rest, including top-level
+`tests/` (about 484 s and 471 s on a normal runner, against 962 s as one job). No
+test body, SQL authority or deadline changes.
+All jobs collect the complete `services/backend/tests tests` roots under the same
+explicit configuration and root directory. New tests enter the backend complement
+(the half their file path sorts into);
 a missing/renamed reserved case, duplicate or unclassified node refuses the gate.
 
 The partition runner verifies duplicate-free, disjoint collection multisets whose
@@ -52,8 +57,9 @@ loaded explicitly. There is no arbitrary command or test-selector interface.
 
 Each hosted job publishes a bounded receipt containing its clean source tree,
 configuration/lock digest, full and partition manifests, executed and deselected
-manifests, and zero skips. The always-evaluated `scaffold` join requires `backend`,
-`outcome_sql` and `static` to succeed, validates both receipts, and compares their
+manifests (plus the combined backend manifest and its pinned complement), and zero
+skips. The always-evaluated `scaffold` join requires `backend_a`, `backend_b`,
+`outcome_sql`, `capacity_sql` and `static` to succeed, validates every receipt, and compares their
 common source/configuration/collection identities with its own checkout. Missing,
 malformed, swapped or differing receipts fail. A receipt cannot override a failed,
 cancelled or skipped job, including inventory or owned-cleanup failure. Static
@@ -65,7 +71,8 @@ wrapper. Each keeps its 1200-second wrapper/consumer limits, up to ten seconds f
 owned process-group stop/reap, and separate 180-second verified cleanup budget
 under the existing 25-minute ceiling. No deadline or security guard is widened.
 The full `application` mode remains unchanged; hosted CI selects only the fixed
-`application-backend` and `application-outcome-sql` modes. Actual hosted receipts
+`application-backend-a`, `application-backend-b`, `application-outcome-sql` and
+`application-capacity-sql` modes. Actual hosted receipts
 must establish headroom; collection or local infrastructure skips cannot do so.
 
 Separate terminals:

@@ -18,6 +18,10 @@
 - `config.Settings`: `live_sources` and `live_approval_reference` (production only, never from the environment).
 - `runtime/entrypoint.py`: selects the configuration model by its `environment`; the production API stays refused until WP-1.5c.
 
+## CI: backend tests split into two parallel jobs (WP-CI)
+
+- The general backend partition runs as `backend_a` and `backend_b`, split at a fixed point in the sorted test file paths (`services/backend/tests/test_pr`; about 484 s and 471 s on a normal runner, against 962 s as one job). Each half keeps the unchanged 1,200 s wrapper budget, the same services, roles and requirements. Receipts (schema 2) carry the combined backend manifest and its pinned complement, so the join still proves the partitions are exactly the full collection; the join requires all five jobs. The 1,200 s limit is not raised.
+
 ## Europe PMC concurrency 3 and affiliation-text experiment (WP-1.5a)
 
 - Gate 1c: `live_run --concurrency` defaults to 1 again (3 only when configured); the affiliation experiment stays a report tool, not a ladder step.

@@ -1441,7 +1441,15 @@ INTEGRATION_SQL = (
     "services/backend/tests/test_lifecycle_tenant.py::test_real_selected_job_staging_receipt_is_idempotent_without_physical_purge",
 )
 CAPACITY_SQL = (*MEASURED_SQL, *CAPACITY_EXTRA, *CONTEXT_SQL, *INTEGRATION_SQL)
-PROFILES = ("backend", "outcome_sql", "capacity_sql")
+PROFILES = ("backend_a", "backend_b", "outcome_sql", "capacity_sql")
+BACKEND_PROFILES = ("backend_a", "backend_b")
+# The general backend tests run as two parallel jobs (WP-CI, owner decision 2026-12-06),
+# split at a fixed point in the sorted test file paths: a file sorting before the
+# boundary runs in backend_a, every other file (including top-level tests/) in
+# backend_b. Measured on a green run (8320 tests, 962 s): about 484 s and 471 s.
+# A new file lands deterministically on one side; the join still proves that the
+# four partitions together are exactly the full collection.
+BACKEND_SPLIT = "services/backend/tests/test_pr"
 ARGUMENTS = (
     "-c",
     "services/backend/pyproject.toml",
@@ -1459,7 +1467,15 @@ OVERRIDES = (
     "PYTEST_DISABLE_PLUGIN_AUTOLOAD",
     "PYTHONPATH",
 )
-COMMON = ("source_tree", "config", "full", *PROFILES, *("excluded_" + p for p in PROFILES))
+COMMON = (
+    "source_tree",
+    "config",
+    "full",
+    "backend",
+    "excluded_backend",
+    *PROFILES,
+    *("excluded_" + p for p in PROFILES),
+)
 
 
 class PartitionRefused(RuntimeError):
@@ -1492,8 +1508,10 @@ def partitions(nodes: Sequence[str]) -> dict[str, list[str]]:
         raise PartitionRefused("application_collection_refused")
     capacity = set(CAPACITY_SQL)
     reserved = set(RESERVED_SQL)
+    backend = [node for node in nodes if node not in reserved and node not in capacity]
     result = {
-        "backend": [node for node in nodes if node not in reserved and node not in capacity],
+        "backend_a": [node for node in backend if node.split("::", 1)[0] < BACKEND_SPLIT],
+        "backend_b": [node for node in backend if node.split("::", 1)[0] >= BACKEND_SPLIT],
         "outcome_sql": [node for node in nodes if node in reserved and node not in capacity],
         "capacity_sql": [node for node in nodes if node in capacity],
     }
@@ -1608,11 +1626,22 @@ class PartitionProof:
         if code != 0 or self.invalid or not self.collection_complete or self.reports != expected:
             raise PartitionRefused("application_execution_incomplete")
         return {
-            "schema": 1,
+            "schema": 2,
             "profile": self.profile,
             "source_tree": tree,
             "config": config,
             "full": manifest(self.full),
+            "backend": manifest(
+                [node for profile in BACKEND_PROFILES for node in self.assigned[profile]]
+            ),
+            "excluded_backend": manifest(
+                [
+                    node
+                    for profile in PROFILES
+                    if profile not in BACKEND_PROFILES
+                    for node in self.assigned[profile]
+                ]
+            ),
             **{profile: manifest(self.assigned[profile]) for profile in PROFILES},
             **{
                 "excluded_" + profile: manifest(
@@ -1646,7 +1675,7 @@ def run(profile: str, environment: Mapping[str, str]) -> dict[str, Any]:
 
     path = environment.get(KEY)
     diagnostics: list[Any] = [Progress(Path(path))] if path else []
-    if profile in {"backend", "capacity_sql"}:
+    if profile in {*BACKEND_PROFILES, "capacity_sql"}:
         try:
             from backend_detail import KEY as DETAIL_KEY
             from backend_detail import Detail, owned_path
@@ -1679,7 +1708,7 @@ def decode_receipt(raw: str, profile: str) -> dict[str, Any]:
         not isinstance(value, dict)
         or set(value) != {"schema", "profile", *COMMON, "executed", "deselected", "skipped"}
         or type(value["schema"]) is not int
-        or value["schema"] != 1
+        or value["schema"] != 2
         or value["profile"] != profile
         or type(value["skipped"]) is not int
         or value["skipped"] != 0
@@ -1690,7 +1719,15 @@ def decode_receipt(raw: str, profile: str) -> dict[str, Any]:
             rf"[a-f0-9]{{{length}}}", value[key]
         ):
             raise PartitionRefused("application_receipt_refused")
-    for key in ("full", *PROFILES, *("excluded_" + p for p in PROFILES), "executed", "deselected"):
+    for key in (
+        "full",
+        "backend",
+        "excluded_backend",
+        *PROFILES,
+        *("excluded_" + p for p in PROFILES),
+        "executed",
+        "deselected",
+    ):
         entry = value[key]
         if (
             not isinstance(entry, dict)
@@ -1707,6 +1744,8 @@ def decode_receipt(raw: str, profile: str) -> dict[str, Any]:
         or value["capacity_sql"] != manifest(CAPACITY_SQL)
         or value["excluded_backend"]
         != manifest((*RESERVED_SQL, *CAPACITY_EXTRA, *CONTEXT_SQL, *INTEGRATION_SQL))
+        or value["backend"]["count"] != value["backend_a"]["count"] + value["backend_b"]["count"]
+        or value["excluded_backend"]["count"] != value["full"]["count"] - value["backend"]["count"]
         or value["full"]["count"] != sum(value[p]["count"] for p in PROFILES)
         or any(
             value["excluded_" + p]["count"] != value["full"]["count"] - value[p]["count"]
@@ -1722,7 +1761,13 @@ def decode_receipt(raw: str, profile: str) -> dict[str, Any]:
 def join(environment: Mapping[str, str]) -> None:
     if any(
         environment.get(key) != "success"
-        for key in ("BACKEND_RESULT", "OUTCOME_SQL_RESULT", "CAPACITY_SQL_RESULT", "STATIC_RESULT")
+        for key in (
+            "BACKEND_A_RESULT",
+            "BACKEND_B_RESULT",
+            "OUTCOME_SQL_RESULT",
+            "CAPACITY_SQL_RESULT",
+            "STATIC_RESULT",
+        )
     ):
         raise PartitionRefused("application_dependency_failed")
     receipts = [
