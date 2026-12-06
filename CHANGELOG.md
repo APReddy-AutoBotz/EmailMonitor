@@ -1,3 +1,7 @@
+## Manual fallback for blocked articles (WP-2.6)
+
+- `discovery/manual_fallback.py`: list blocked articles with their known links; documents dropped by the operator complete them through the existing document intake and join the same job's export; fixtures only.
+
 ## Link mode classification and expansion (WP-2.5)
 
 - `discovery/link_mode.py`: classify a pasted URL (article, issue page, search page, PDF; unapproved host → request approval) and expand listing pages to same-host article links within a cap; fixtures only.
