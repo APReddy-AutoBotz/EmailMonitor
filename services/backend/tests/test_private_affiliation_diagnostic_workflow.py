@@ -323,9 +323,20 @@ def test_new_composer_preserves_original_one_shot_guest_parser_and_gates(
         backend = b"\n  backend:\n"
         command = b"run_xml_integration.py application-backend\n"
         assert content.count(suffix) == 1
+        content = content.split(suffix, 1)[0]
+        # WP-CI: the backend job runs as two identical halves (backend_a, backend_b)
+        # that differ only in their partition. Prove that, drop the second half and
+        # restore the original single job name and command before hashing.
+        half_a, half_b = b"\n  backend_a:\n", b"\n  backend_b:\n"
+        command_a = b"run_xml_integration.py application-backend-a\n"
+        command_b = b"run_xml_integration.py application-backend-b\n"
+        assert content.count(half_a) == content.count(half_b) == 1
+        assert content.count(command_a) == content.count(command_b) == 1
+        content, second = content.split(half_b, 1)
+        assert second == content.split(half_a, 1)[1].replace(command_a, command_b)
+        content = content.replace(half_a, backend).replace(command_a, command)
         assert content.count(backend) == 1
         assert content.count(command) == 1
-        content = content.split(suffix, 1)[0]
         # Normalize only the explicitly scoped, value-free backend metadata.
         # Keep the original frozen digest and all execution bytes unchanged.
         diagnostic_environment = b'          EM_BACKEND_OUTCOME_REPORT: "true"\n'
