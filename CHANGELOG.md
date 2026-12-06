@@ -3,6 +3,12 @@
 - `discovery/email_ladder.py`: per-article ladder JATS → PubMed affiliation → landing page → PDF (isolated parser), stopping at the first corresponding-author address with verbatim evidence; requests counted per step; fixtures only.
 - PubMed "Electronic address" contacts are not corresponding by default (reason `affiliation_email_unconfirmed`; WP-1.5a measured about a quarter on the wrong person); the ladder continues to the landing page and PDF and promotes the address only when that evidence shows it as corresponding (owner review, 2026-12-06).
 
+## Compose production profile (WP-1.5e)
+
+- `deploy/compose/compose.production.yaml`: `migrate`, `api`, `ingress`, `worker-service`, `publisher`, one-off `provision` and `bootstrap`; Docker secrets from a folder outside the repository; application containers on `em-internal` only, with the `ingress` TCP relay as the one published port (`127.0.0.1:8443`).
+- `runtime/provision.py` (logins, service principals, 0600 configuration files), `runtime/publisher_loop.py` (`publish-loop`), `runtime/tcp_relay.py`; `scripts/deploy/local_ca.py` (decision P1).
+- `app.Dockerfile`: web build stage (digest-pinned Node) copied to `static-web`.
+
 ## Production identity: OIDC adapter and owner bootstrap (WP-1.5c)
 
 - `identity/issuer.py`: generic OIDC adapter for the owner's own client (D8): pinned discovery, rotating JWKS keys (rate-limited refresh), confidential code + PKCE exchange.
