@@ -47,10 +47,11 @@ HOSTED = {
             "uv run --project services/backend python "
             "scripts/packaging/application_test_partition.py " + profile
         ),
-        *([EXPECTED[7]] if profile == "backend" else []),
+        *([EXPECTED[7]] if profile == "backend_a" else []),
     ]
     for phase, profile in (
-        ("ci-backend", "backend"),
+        ("ci-backend-a", "backend_a"),
+        ("ci-backend-b", "backend_b"),
         ("ci-outcome-sql", "outcome_sql"),
         ("ci-capacity-sql", "capacity_sql"),
     )
@@ -216,7 +217,19 @@ def workflow_jobs() -> dict[str, str]:
 def test_workflow_requires_complete_backend_and_static_frontend_jobs() -> None:
     workflow = (ROOT / ".github/workflows/application.yml").read_text()
     jobs = workflow_jobs()
-    assert set(jobs) == {"backend", "outcome_sql", "capacity_sql", "static", "scaffold"}
+    assert set(jobs) == {
+        "backend_a",
+        "backend_b",
+        "outcome_sql",
+        "capacity_sql",
+        "static",
+        "scaffold",
+    }
+    # The two backend halves are the same job apart from the partition they run.
+    half_a, half_b = "application-backend-a\n", "application-backend-b\n"
+    assert jobs["backend_b"] == jobs["backend_a"].replace(half_a, half_b)
+    assert jobs["backend_a"].count(half_a) == 1
+    jobs["backend"] = jobs["backend_a"].replace(half_a, "application-backend\n")
     assert "continue-on-error" not in workflow
     assert "timeout-minutes: 25" in jobs["backend"]
     for required in (
@@ -274,7 +287,7 @@ def test_workflow_requires_complete_backend_and_static_frontend_jobs() -> None:
     ).replace("Backend detail:", "Capacity detail:")
     assert "partition_receipt: ${{ steps.tests.outputs.partition_receipt }}" in jobs["backend"]
     assert "id: tests" in jobs["backend"]
-    for job in ("backend", "outcome_sql", "capacity_sql", "static"):
+    for job in ("backend_a", "backend_b", "outcome_sql", "capacity_sql", "static"):
         assert "node-version: 24.19.0" in jobs[job]
         assert "pip install uv==0.12.23" in jobs[job]
         assert "npm install --global pnpm@11.25.0" in jobs[job]
@@ -289,19 +302,22 @@ def test_scaffold_join_accepts_only_three_explicit_successes(
 ) -> None:
     join = workflow_jobs()["scaffold"]
     assert "if: ${{ always() }}" in join
-    assert "needs: [backend, outcome_sql, capacity_sql, static]" in join
+    assert "needs: [backend_a, backend_b, outcome_sql, capacity_sql, static]" in join
     assert "timeout-minutes: 1" in join
-    assert "BACKEND_RESULT: ${{ needs.backend.result }}" in join
+    assert "BACKEND_A_RESULT: ${{ needs.backend_a.result }}" in join
+    assert "BACKEND_B_RESULT: ${{ needs.backend_b.result }}" in join
     assert "OUTCOME_SQL_RESULT: ${{ needs.outcome_sql.result }}" in join
     assert "CAPACITY_SQL_RESULT: ${{ needs.capacity_sql.result }}" in join
     assert "STATIC_RESULT: ${{ needs.static.result }}" in join
-    assert "BACKEND_RECEIPT: ${{ needs.backend.outputs.partition_receipt }}" in join
+    assert "BACKEND_A_RECEIPT: ${{ needs.backend_a.outputs.partition_receipt }}" in join
+    assert "BACKEND_B_RECEIPT: ${{ needs.backend_b.outputs.partition_receipt }}" in join
     assert "OUTCOME_SQL_RECEIPT: ${{ needs.outcome_sql.outputs.partition_receipt }}" in join
     assert "CAPACITY_SQL_RECEIPT: ${{ needs.capacity_sql.outputs.partition_receipt }}" in join
     assert "run: python3 scripts/packaging/application_test_partition.py join" in join
     assert "persist-credentials: false" in join
     environment = {
-        "BACKEND_RESULT": backend,
+        "BACKEND_A_RESULT": backend,
+        "BACKEND_B_RESULT": "success",
         "OUTCOME_SQL_RESULT": outcome,
         "CAPACITY_SQL_RESULT": "success",
         "STATIC_RESULT": static,
@@ -323,9 +339,24 @@ def test_scaffold_join_rejects_non_success_third_partition(capacity: str) -> Non
     with pytest.raises(partition.PartitionRefused, match="application_dependency_failed"):
         partition.join(
             {
-                "BACKEND_RESULT": "success",
+                "BACKEND_A_RESULT": "success",
+                "BACKEND_B_RESULT": "success",
                 "OUTCOME_SQL_RESULT": "success",
                 "CAPACITY_SQL_RESULT": capacity,
+                "STATIC_RESULT": "success",
+            }
+        )
+
+
+@pytest.mark.parametrize("second", ["failure", "cancelled", "skipped", ""])
+def test_scaffold_join_rejects_non_success_second_backend_half(second: str) -> None:
+    with pytest.raises(partition.PartitionRefused, match="application_dependency_failed"):
+        partition.join(
+            {
+                "BACKEND_A_RESULT": "success",
+                "BACKEND_B_RESULT": second,
+                "OUTCOME_SQL_RESULT": "success",
+                "CAPACITY_SQL_RESULT": "success",
                 "STATIC_RESULT": "success",
             }
         )
