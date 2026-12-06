@@ -95,7 +95,8 @@ def alias_for(owned: FakeOwned) -> integration.OwnedAlias:
     "mode",
     [
         "application",
-        "application-backend",
+        "application-backend-a",
+        "application-backend-b",
         "application-outcome-sql",
         "application-capacity-sql",
         "transport",
@@ -130,7 +131,13 @@ def test_context_refuses_before_runtime_import(
 
 @pytest.mark.parametrize(
     "mode",
-    ["application", "application-backend", "application-outcome-sql", "application-capacity-sql"],
+    [
+        "application",
+        "application-backend-a",
+        "application-backend-b",
+        "application-outcome-sql",
+        "application-capacity-sql",
+    ],
 )
 def test_standalone_refusal_needs_neither_site_packages_nor_pythonpath(mode: str) -> None:
     environment = {k: v for k, v in os.environ.items() if k != "PYTHONPATH" and k not in ENV}
@@ -257,7 +264,13 @@ def test_invalid_container_enumeration_refuses(listed: bytes) -> None:
 
 @pytest.mark.parametrize(
     "mode",
-    ["application", "application-backend", "application-outcome-sql", "application-capacity-sql"],
+    [
+        "application",
+        "application-backend-a",
+        "application-backend-b",
+        "application-outcome-sql",
+        "application-capacity-sql",
+    ],
 )
 def test_cleanup_failure_cannot_turn_a_failed_consumer_into_success(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], mode: str
@@ -316,7 +329,8 @@ class FakeConsumer:
     "mode,count",
     [
         ("application", 1),
-        ("application-backend", 1),
+        ("application-backend-a", 1),
+        ("application-backend-b", 1),
         ("application-outcome-sql", 1),
         ("application-capacity-sql", 1),
         ("transport", 2),
@@ -353,9 +367,15 @@ def test_fixed_consumers_stream_and_verify_each_gate(
         assert [arguments[-1] for arguments, _ in commands] == ["transport", "operator"]
     else:
         assert [arguments for arguments, _ in commands] == [integration.MODES[mode]]
-    if mode in {"application-backend", "application-outcome-sql", "application-capacity-sql"}:
+    if mode in {
+        "application-backend-a",
+        "application-backend-b",
+        "application-outcome-sql",
+        "application-capacity-sql",
+    }:
         phase = {
-            "application-backend": "ci-backend",
+            "application-backend-a": "ci-backend-a",
+            "application-backend-b": "ci-backend-b",
             "application-outcome-sql": "ci-outcome-sql",
             "application-capacity-sql": "ci-capacity-sql",
         }[mode]
@@ -368,7 +388,8 @@ def test_fixed_consumers_stream_and_verify_each_gate(
     "mode,budget",
     [
         ("application", 1200),
-        ("application-backend", 1200),
+        ("application-backend-a", 1200),
+        ("application-backend-b", 1200),
         ("application-outcome-sql", 1200),
         ("application-capacity-sql", 1200),
         ("transport", 900),
@@ -465,7 +486,13 @@ def test_image_cleanup_refuses_unknown_names_owner_and_incomplete_removal(mutati
 
 @pytest.mark.parametrize(
     "mode",
-    ["application", "application-backend", "application-outcome-sql", "application-capacity-sql"],
+    [
+        "application",
+        "application-backend-a",
+        "application-backend-b",
+        "application-outcome-sql",
+        "application-capacity-sql",
+    ],
 )
 def test_success_requires_consumer_and_cleanup_before_success_receipt(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], mode: str
@@ -639,7 +666,8 @@ def test_private_sample_gate_is_separate_and_synthetic_only() -> None:
 def test_closed_aggregate_budgets_preserve_cleanup_reserve() -> None:
     assert integration.CONSUMER_SECONDS == {
         "application": 1200,
-        "application-backend": 1200,
+        "application-backend-a": 1200,
+        "application-backend-b": 1200,
         "application-outcome-sql": 1200,
         "application-capacity-sql": 1200,
         "transport": 900,
@@ -647,7 +675,8 @@ def test_closed_aggregate_budgets_preserve_cleanup_reserve() -> None:
     }
     assert integration.WRAPPER_SECONDS == {
         "application": 1200,
-        "application-backend": 1200,
+        "application-backend-a": 1200,
+        "application-backend-b": 1200,
         "application-outcome-sql": 1200,
         "application-capacity-sql": 1200,
         "transport": 1200,
@@ -679,7 +708,13 @@ def test_focused_service_gate_preserves_aggregate_and_browser_evidence() -> None
 
 
 @pytest.mark.parametrize(
-    "mode", ["application-backend", "application-outcome-sql", "application-capacity-sql"]
+    "mode",
+    [
+        "application-backend-a",
+        "application-backend-b",
+        "application-outcome-sql",
+        "application-capacity-sql",
+    ],
 )
 def test_successful_partition_still_fails_when_owned_cleanup_is_incomplete(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], mode: str
@@ -720,7 +755,7 @@ def test_wrapper_timing_brackets_real_wrapper_calls_before_owned_cleanup(
     output = tmp_path / "output"
     with pytest.raises(integration.IntegrationRefused) as raised:
         outcome.reported(
-            lambda environment: integration.execute("application-backend", environment),
+            lambda environment: integration.execute("application-backend-a", environment),
             {**ENV, "EM_BACKEND_OUTCOME_REPORT": "true", "GITHUB_OUTPUT": str(output)},
         )
     assert raised.value is original and owned.closed
