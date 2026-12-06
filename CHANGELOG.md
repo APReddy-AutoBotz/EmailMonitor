@@ -3,6 +3,10 @@
 - `discovery/email_ladder.py`: per-article ladder JATS → PubMed affiliation → landing page → PDF (isolated parser), stopping at the first corresponding-author address with verbatim evidence; requests counted per step; fixtures only.
 - PubMed "Electronic address" contacts are not corresponding by default (reason `affiliation_email_unconfirmed`; WP-1.5a measured about a quarter on the wrong person); the ladder continues to the landing page and PDF and promotes the address only when that evidence shows it as corresponding (owner review, 2026-12-06).
 
+## Link mode classification and expansion (WP-2.5)
+
+- `discovery/link_mode.py`: classify a pasted URL (article, issue page, search page, PDF; unapproved host → request approval) and expand listing pages to same-host article links within a cap; fixtures only.
+
 ## Discovery merge and order (WP-2.2)
 
 - `discovery/merge.py`: merge works across sources by DOI, PMCID, then normalised title plus year, never across conflicting identifiers; newest first inside the year range. Used by the all-sources discovery.
