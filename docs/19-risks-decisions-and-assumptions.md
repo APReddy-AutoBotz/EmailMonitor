@@ -259,3 +259,7 @@ The 2026-11-21 entry "Production transport is blocked on deployment egress" is c
 * **`resultType=core` affiliation shortcut: rejected as a ladder step.** It covered 20 of 180 articles, and 3 of the 12 addresses shared with JATS were tied to a different person. The experiment module stays as a report tool only.
 * **WP-1.5d: Option A approved** (document 96 section 7): widen the fixture fences to "fixture, or live with a `tenant_live_sources` row for the organisation, host `www.ebi.ac.uk` and `Settings.live_sources`", with one negative test per widened fence. Built on branches; merged only after owner review.
 * **NCBI E-utilities live (experiment only):** approved subject to a contact email, which was not supplied; the experiment is not run until it is.
+
+### 2026-12-05 — Open: identity hosts on the egress proxy (WP-1.5c, needs owner approval)
+
+The production API (D8) must reach `accounts.google.com`, `oauth2.googleapis.com` and `www.googleapis.com` through the egress proxy for discovery, token exchange and signing keys. Document 96 section 3.6 says the `api` service has no egress; with D8 it needs egress to these three names only. **Not enabled:** the allowlist still holds only `www.ebi.ac.uk`. Asked at gate 1c.

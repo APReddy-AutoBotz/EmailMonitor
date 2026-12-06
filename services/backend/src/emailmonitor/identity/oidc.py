@@ -2,6 +2,7 @@
 
 import base64
 import hashlib
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Protocol
 from urllib.parse import urlencode, urlsplit
@@ -23,7 +24,9 @@ class OIDCProvider:
     client_id: str
     authorization_endpoint: str
     redirect_uri: str
-    verification_keys: dict[str, str]
+    # PEM public keys by key id: pinned for the test issuer, refreshed from the
+    # issuer's JWKS for the production adapter (identity/issuer.JwksKeys).
+    verification_keys: Mapping[str, str]
     exchange_adapter: TokenExchange
     test_only: bool = True
 

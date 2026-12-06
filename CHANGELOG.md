@@ -3,6 +3,14 @@
 - `discovery/email_ladder.py`: per-article ladder JATS → PubMed affiliation → landing page → PDF (isolated parser), stopping at the first corresponding-author address with verbatim evidence; requests counted per step; fixtures only.
 - PubMed "Electronic address" contacts are not corresponding by default (reason `affiliation_email_unconfirmed`; WP-1.5a measured about a quarter on the wrong person); the ladder continues to the landing page and PDF and promotes the address only when that evidence shows it as corresponding (owner review, 2026-12-06).
 
+## Production identity: OIDC adapter and owner bootstrap (WP-1.5c)
+
+- `identity/issuer.py`: generic OIDC adapter for the owner's own client (D8): pinned discovery, rotating JWKS keys (rate-limited refresh), confidential code + PKCE exchange.
+- `identity/egress_http.py`: identity requests through the egress proxy (approved hosts only, no redirects).
+- `runtime/production_api.py`: closed `ProductionAPI`, production composition and listener; `Foundation.router` accepts the production profile only with the reviewed adapter.
+- `runtime/identity_bootstrap.py`: one-time owner registration (identity, organisation, owner membership, audit event).
+- Identity hosts are not on the egress allowlist yet (owner decision, gate 1c).
+
 ## Production service configuration (WP-1.5b)
 
 - `runtime/production_config.py`: closed `ProductionServiceConfig` for worker, publisher and reconciler (Compose service names `postgres`/`rabbitmq` only, explicit `internal_network_plaintext`, queue `em-<organization hex>`, closed `live_sources` with an owner approval reference). The test runtime models are unchanged.
