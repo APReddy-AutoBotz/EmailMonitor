@@ -48,6 +48,8 @@ The API has no local accounts; sign-in is OIDC authorization code with PKCE and 
 
 ### 3.4 Live Europe PMC in the durable job path
 
+> WP-1.5d found this section understates the change; see section 7 before implementing.
+
 Least new surface:
 
 1. **Migration** (forward-only): allow `execution_mode IN ('fixture','live')`; add a `europe-pmc-live` catalog row with `allowed_hosts = {www.ebi.ac.uk}`, `execution_mode='live'`, disabled by default. Per-tenant enablement is a row in a new `tenant_live_sources(organization_id, source_id, approval_reference, enabled_at)` table under RLS. This replaces the `EM_LIVE_EUROPE_PMC_TENANTS` environment flag of WP-1.3.
@@ -95,3 +97,29 @@ postgres, rabbitmq, egress-proxy: unchanged
 ## 6. Size
 
 Roughly four reviewable pull requests: (a) production config models and entrypoint selection; (b) OIDC adapter and identity bootstrap; (c) live source migration, planning and executor; (d) Compose services and installed acceptance. Each keeps the test runtime unchanged.
+
+## 7. WP-1.5d: what section 3.4 really changes (found while implementing, 2026-12-05)
+
+**Status: not implemented. Owner decision needed before any code.** Section 3.4 calls itself the "least new surface". Reading the code shows the durable path is fixture-only in far more places than the `execution_mode` CHECK that P2 approved. These are deliberate, closed fences: each pins the synthetic fixture host, a registered fixture URL or a registered document digest. Relaxing them unattended would weaken controls the owner has not reviewed.
+
+**Fences a live Europe PMC job would cross** (migration numbers are `services/backend/migrations/versions/`):
+
+| Layer | Fence |
+|---|---|
+| Catalog | `source_catalog CHECK (execution_mode='fixture')`; `guard_source_policy` trigger and the `PolicyProposal` Literals pin the fixture host, region and robots values |
+| Admission | literal fixture URL CHECKs (0027); `fixture_admission_claim` hard-codes the fixture URLs; planning accepts only the 4 registered URLs and keyword input only for `synthetic-publisher` |
+| Observation | `registered_open_access_document` digest requirement; `guard_article_observation` trigger (0028); `commit_jats` support checks and the `JatsExpectation` digest |
+| Fences in SQL | `results_fence`, `discovery_source_fence`, `policy_decision` and the 0010/0011/0014 functions require fixture mode and the synthetic host |
+| Python | `require_fixture` in the Progress, Discovery, Results, Associations/mapping/review constructors and in `parse_isolated` |
+
+**Option A: widen the existing fences (section 3.4 as written, made explicit).** Each fence above becomes "fixture, or live with a `tenant_live_sources` row for this organisation, host `www.ebi.ac.uk` and `Settings.live_sources` containing the source". The digest checks become "registered digest (fixture), or a digest recorded at fetch time by the live executor (live)".
+* For: one review, history and export path.
+* Against: it changes about 15 SQL functions and triggers and 6 Python constructors that today prove the path is closed.
+* Size: 2 PRs: (1) migration, gates and two-tenant fence tests; (2) planning, executor and export columns.
+
+**Option B: a separate live path.** New `live_runs`, `live_article_outcomes` and `live_contacts` tables (RLS, `tenant_live_sources`), and a durable worker task that runs `discover_europe_pmc_until` (the same code as the WP-1.3/1.4 CLI). The live path also gets its own read, review and export endpoints, while the fixture fences stay untouched.
+* For: no existing control changes.
+* Against: review, history and export are duplicated for live results, and the operator UI needs a second results view.
+* Size: 3 PRs.
+
+**Recommendation: A.** One evidence and review path matters more for NR requirements than avoiding fence edits. Each widened fence gets a negative test (a live row without the tenant row is refused; tenant A's approval does not admit tenant B; a non-allowlisted host is refused). Until the owner decides, live runs stay on the WP-1.3 CLI (P3), and the production `/api/v1/runtime-profile` reports `live_sources_available: false`.
