@@ -4,6 +4,14 @@
 - Document 97: starter list of 15 open-access publisher hosts with robots.txt and terms notes, for owner decision D2. No host enabled.
 - D2 (owner, 2026-12-06) recorded in documents 19 and 97; a redirect to `idp.nature.com` or any identity/login page now stops the host (`identity_redirect`).
 
+## Production identity: OIDC adapter and owner bootstrap (WP-1.5c)
+
+- `identity/issuer.py`: generic OIDC adapter for the owner's own client (D8): pinned discovery, rotating JWKS keys (rate-limited refresh), confidential code + PKCE exchange.
+- `identity/egress_http.py`: identity requests through the egress proxy (approved hosts only, no redirects).
+- `runtime/production_api.py`: closed `ProductionAPI`, production composition and listener; `Foundation.router` accepts the production profile only with the reviewed adapter.
+- `runtime/identity_bootstrap.py`: one-time owner registration (identity, organisation, owner membership, audit event).
+- Identity hosts are not on the egress allowlist yet (owner decision, gate 1c).
+
 ## Production service configuration (WP-1.5b)
 
 - `runtime/production_config.py`: closed `ProductionServiceConfig` for worker, publisher and reconciler (Compose service names `postgres`/`rabbitmq` only, explicit `internal_network_plaintext`, queue `em-<organization hex>`, closed `live_sources` with an owner approval reference). The test runtime models are unchanged.
