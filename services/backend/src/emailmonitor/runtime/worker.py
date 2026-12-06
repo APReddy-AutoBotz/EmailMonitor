@@ -24,6 +24,7 @@ from emailmonitor.results.broker import process as export
 from emailmonitor.results.service import Results
 from emailmonitor.runtime.authority import ServiceWork
 from emailmonitor.runtime.database import ServiceDatabase
+from emailmonitor.runtime.production_config import ProductionServiceConfig
 from emailmonitor.runtime.service_config import ServiceRuntimeConfig as ServiceRuntimeConfig
 from emailmonitor.runtime.signal_wake import SignalWakeState, register_signal_wake
 
@@ -31,7 +32,10 @@ if TYPE_CHECKING:
     from emailmonitor.runtime.controlled_channel import ControlledChannel
 
 
-def broker_application(config: ServiceRuntimeConfig) -> Any:
+type ServiceConfig = ServiceRuntimeConfig | ProductionServiceConfig
+
+
+def broker_application(config: ServiceConfig) -> Any:
     application = Celery("emailmonitor_service", broker=config.broker_url, backend=None)
     application.steps["consumer"].add(FixtureCallbackWake)
     application.conf.update(
@@ -77,7 +81,7 @@ class ServiceWorker:
     channel: "ControlledChannel | None" = None
 
     def __init__(
-        self, config: ServiceRuntimeConfig, *, controlled_channel: "ControlledChannel | None" = None
+        self, config: ServiceConfig, *, controlled_channel: "ControlledChannel | None" = None
     ) -> None:
         if config.process.kind != "worker":
             raise ValueError("Worker principal required")
@@ -104,14 +108,20 @@ class ServiceWorker:
                         self.channel.close()
             raise
 
-    def _initialize(self, config: ServiceRuntimeConfig) -> None:
+    def _initialize(self, config: ServiceConfig) -> None:
         if self.database.organization != config.organization:
             raise ValueError("Registered service tenant must match queue tenant")
         self.application = broker_application(config)
         self.closed = False
         self.cursor: tuple[str, UUID] | None = None
         self.reconcile_errors = 0
-        self.settings = Settings(environment="test", fixture_mode=True)
+        # Production settings carry no fixture mode, so every fixture-only execution
+        # gate keeps refusing until a live path is reviewed (WP-1.5d).
+        self.settings = (
+            config.settings()
+            if isinstance(config, ProductionServiceConfig)
+            else Settings(environment="test", fixture_mode=True)
+        )
         self.application.task(name="emailmonitor.service.execute", shared=False, typing=False)(
             self.execute
         )
