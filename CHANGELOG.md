@@ -2,6 +2,12 @@
 
 - `discovery/link_mode.py`: classify a pasted URL (article, issue page, search page, PDF; unapproved host → request approval) and expand listing pages to same-host article links within a cap; fixtures only.
 
+## Live Europe PMC admission fences (WP-1.5d-1)
+
+- Migration `0029_live_europe_pmc`: live catalog row `europe-pmc-live` (www.ebi.ac.uk only), owner-written `tenant_live_sources`, and admission helpers; every fixture fence widened to also admit live work for an enabled tenant with an approved live policy and an exact Europe PMC REST URL. Enabled for no tenant.
+- Source catalog API lists a live source only to a tenant enabled for it.
+- `live_source_enabled`, `live_source_admitted` and `live_open_access_document` answer only about the caller's own tenant (new `live_caller_tenant`: a runtime session for that organization, or a selected worker/publisher service context for it); asked about another organization they return false or no document (owner review, 2026-12-06).
+
 ## Compose production profile (WP-1.5e)
 
 - `deploy/compose/compose.production.yaml`: `migrate`, `api`, `ingress`, `worker-service`, `publisher`, one-off `provision` and `bootstrap`; Docker secrets from a folder outside the repository; application containers on `em-internal` only, with the `ingress` TCP relay as the one published port (`127.0.0.1:8443`).
