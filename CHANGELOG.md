@@ -4,6 +4,14 @@
 - Source catalog API lists a live source only to a tenant enabled for it.
 - `live_source_enabled`, `live_source_admitted` and `live_open_access_document` answer only about the caller's own tenant (new `live_caller_tenant`: a runtime session for that organization, or a selected worker/publisher service context for it); asked about another organization they return false or no document (owner review, 2026-12-06).
 
+## Production identity: OIDC adapter and owner bootstrap (WP-1.5c)
+
+- `identity/issuer.py`: generic OIDC adapter for the owner's own client (D8): pinned discovery, rotating JWKS keys (rate-limited refresh), confidential code + PKCE exchange.
+- `identity/egress_http.py`: identity requests through the egress proxy (approved hosts only, no redirects).
+- `runtime/production_api.py`: closed `ProductionAPI`, production composition and listener; `Foundation.router` accepts the production profile only with the reviewed adapter.
+- `runtime/identity_bootstrap.py`: one-time owner registration (identity, organisation, owner membership, audit event).
+- Identity hosts are not on the egress allowlist yet (owner decision, gate 1c).
+
 ## Production service configuration (WP-1.5b)
 
 - `runtime/production_config.py`: closed `ProductionServiceConfig` for worker, publisher and reconciler (Compose service names `postgres`/`rabbitmq` only, explicit `internal_network_plaintext`, queue `em-<organization hex>`, closed `live_sources` with an owner approval reference). The test runtime models are unchanged.
