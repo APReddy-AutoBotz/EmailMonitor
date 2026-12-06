@@ -380,6 +380,7 @@ def execute(
         reference_year=started_at.year,
         throttle=throttle,
         backoff_wait_seconds=BACKOFF_WAIT_SECONDS,
+        now=now,  # the approval is checked against the same clock that dated it
     )
     clock = monotonic()
     milestones: dict[str, float] = {}

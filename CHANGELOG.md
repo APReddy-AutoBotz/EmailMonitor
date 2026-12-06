@@ -3,6 +3,7 @@
 - `fetching/publisher_policy.py`: per-tenant host approval, robots.txt cache, per-host throttle (2 s or `Crawl-delay`), stop on 401/403, repeated 429 or challenge page; fixtures only.
 - Document 97: starter list of 15 open-access publisher hosts with robots.txt and terms notes, for owner decision D2. No host enabled.
 - D2 (owner, 2026-12-06) recorded in documents 19 and 97; a redirect to `idp.nature.com` or any identity/login page now stops the host (`identity_redirect`).
+- Fix: `discovery/live_run.execute` now passes its injected clock to the Europe PMC gateway. The gateway had checked the one-day approval against the wall clock, so `test_live_run.py` (fixed at 2026-12-05 09:00 UTC) started failing on `main` at 2026-12-06 09:00 UTC with `live_source_approval_invalid`.
 
 ## Email resolution ladder (WP-2.3)
 
