@@ -304,7 +304,8 @@ def execute(
     approval = config.approval(started_at, len(baseline.pmcids), concurrency)
     timings: list[RequestTiming] = []
     transport = transport_factory(config.proxy_url, timings.append, max_connections=concurrency)
-    gateway = EuropePmcLiveGateway(approval, transport, throttle=throttle)
+    # The approval is checked against the same clock that dated it.
+    gateway = EuropePmcLiveGateway(approval, transport, throttle=throttle, now=now)
     records: dict[str, CoreRecord] = {}
     failures: dict[str, int] = {}
     clock = monotonic()

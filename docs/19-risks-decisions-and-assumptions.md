@@ -263,3 +263,13 @@ The 2026-11-21 entry "Production transport is blocked on deployment egress" is c
 ### 2026-12-05 — Open: identity hosts on the egress proxy (WP-1.5c, needs owner approval)
 
 The production API (D8) must reach `accounts.google.com`, `oauth2.googleapis.com` and `www.googleapis.com` through the egress proxy for discovery, token exchange and signing keys. Document 96 section 3.6 says the `api` service has no egress; with D8 it needs egress to these three names only. **Not enabled:** the allowlist still holds only `www.ebi.ac.uk`. Asked at gate 1c.
+
+### 2026-12-06 — D2 publisher hosts (owner)
+
+* **Approved:** `bg.copernicus.org`, `www.beilstein-journals.org`, `www.scielo.br`, `journals.plos.org` (its `Crawl-delay: 30` is honoured).
+* **Conditional:** `www.mdpi.com` and `peerj.com` are enabled only if robots.txt fetches cleanly through the egress proxy with the EmailMonitor User-Agent and one test article page loads; otherwise they stay off and the result is logged.
+* **Official API instead of pages:** Springer Nature OA API (the owner supplies the key) and the eLife API.
+* **Not approved:** Cureus, Frontiers, IEEE, RSC, ACS. **BMJ** waits for legal review.
+* **Hosts that block only named AI agents:** the `*` rules apply with the honest User-Agent; an official API is preferred where one exists.
+* **Stop rule:** a redirect to `idp.nature.com` or any identity or login page stops the host with no retry (`publisher_policy.is_identity_redirect`, reason `identity_redirect`).
+* **Live verification** on approved hosts: at most 30 requests per host, counts-only report. `deploy/compose/egress-proxy/approved-publisher-hosts.txt` is updated on the WP-2.4 branch only, after the earlier merges.
