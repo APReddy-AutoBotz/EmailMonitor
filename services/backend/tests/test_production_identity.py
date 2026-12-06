@@ -569,15 +569,20 @@ class _Connection:
         if "consume_login_flow" in sql:
             return _Rows({"nonce": "n-1", "verifier": "verifier-1"})
         if "establish_session" in sql:
+            if self.owner.failure is not None:
+                raise self.owner.failure
             if not self.owner.registered:
-                raise InternalError("SELECT 1", {}, Exception("IDENTITY_UNAVAILABLE"))
+                # The pg8000 shape of establish_session's RAISE EXCEPTION.
+                detail = {"S": "ERROR", "C": "P0001", "M": "IDENTITY_UNAVAILABLE"}
+                raise InternalError("SELECT 1", {}, Exception(detail))
             return _Rows(None)
         return _Rows(None)
 
 
 class _AuthenticationFake:
-    def __init__(self, registered: bool) -> None:
+    def __init__(self, registered: bool, failure: Exception | None = None) -> None:
         self.registered = registered
+        self.failure = failure
         self.statements: list[str] = []
 
     @contextmanager
@@ -585,7 +590,9 @@ class _AuthenticationFake:
         yield _Connection(self)
 
 
-def callback(registered: bool, token_claims: dict[str, object]) -> tuple[int, dict[str, Any]]:
+def callback(
+    registered: bool, token_claims: dict[str, object], failure: Exception | None = None
+) -> tuple[int, dict[str, Any]]:
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
@@ -593,7 +600,7 @@ def callback(registered: bool, token_claims: dict[str, object]) -> tuple[int, di
     fake = issuer_http(jwk(key, "k1"))
     oidc = provider(fake)
     with_token(fake, id_token(key, "k1", "n-1", **token_claims))
-    authentication = _AuthenticationFake(registered)
+    authentication = _AuthenticationFake(registered, failure)
     gate = Foundation(
         database=object(),  # type: ignore[arg-type]
         provider=oidc,
@@ -615,6 +622,24 @@ def test_unregistered_account_sees_only_its_own_subject_and_gets_no_session() ->
         "issuer": ISSUER,
         "subject": "109876543210",
     }
+
+
+@pytest.mark.parametrize("failure", ["connection", "other_raise", "string_message"])
+def test_other_database_errors_are_server_errors_that_name_nobody(failure: str) -> None:
+    from sqlalchemy.exc import InternalError, OperationalError
+
+    error: Exception = {
+        "connection": OperationalError("SELECT 1", {}, Exception("connection refused")),
+        "other_raise": InternalError(
+            "SELECT 1", {}, Exception({"S": "ERROR", "C": "P0001", "M": "SESSION_LIMIT"})
+        ),
+        # The message text alone is not enough: it must be the structured P0001 error.
+        "string_message": InternalError("SELECT 1", {}, Exception("IDENTITY_UNAVAILABLE")),
+    }[failure]
+    status, body = callback(registered=False, token_claims={}, failure=error)
+    assert status == 503
+    assert body == {"detail": "Sign-in is temporarily unavailable"}
+    assert ISSUER not in json.dumps(body) and "109876543210" not in json.dumps(body)
 
 
 def test_registered_account_gets_a_session() -> None:
