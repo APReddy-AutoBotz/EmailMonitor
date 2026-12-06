@@ -1,3 +1,7 @@
+## Installed-operator login wait (WP-CI part 2b)
+
+- The installed browser journey waits for the sign-in callback response, then gives the callback document its own 30 s bound to load the app; the other login steps keep the 10 s budget. Owner decision 2026-12-06.
+
 ## D2 publisher hosts in the egress allowlist (WP-2.4 follow-up)
 
 - `deploy/compose/egress-proxy/approved-publisher-hosts.txt` lists the four hosts approved in D2 (owner, 2026-12-06): `bg.copernicus.org`, `journals.plos.org`, `www.beilstein-journals.org`, `www.scielo.br`; `allowlist.txt` regenerated (five hosts with `www.ebi.ac.uk`).

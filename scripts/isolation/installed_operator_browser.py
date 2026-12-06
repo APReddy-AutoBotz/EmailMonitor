@@ -42,6 +42,13 @@ else:
     from operator_ui_helpers import Channel, activate, focus, select_index, type_text
 
 
+# WP-CI part 2 (owner decision 2026-12-06). The callback response is fulfilled in
+# about 0.5 s, but DOMContentLoaded also waited for the app bundle to load through
+# the controlled relay, which took up to 22.6 s on loaded runners inside the 10 s
+# login budget. The login now waits for the callback response (commit) inside that
+# budget, then gives the callback document its own bound to show the sign-in
+# control; the remaining login steps keep what is left of the 10 s budget.
+CALLBACK_SESSION_TIMEOUT_S = 30
 CHUNK = 20_480  # Must equal installed_operator_relay.CHUNK.
 HEADERS = {
     "content-type",
@@ -465,7 +472,9 @@ async def main() -> None:
                 callback_delivery.reset()
                 callback_target = None
                 login_timing.begin()
-                async with asyncio.timeout(10):
+                loop = asyncio.get_running_loop()
+                budget = loop.time() + 10
+                async with asyncio.timeout_at(budget):
                     login_phase = "initial_session"
                     login_timing.phase()
                     await expect(
@@ -499,12 +508,15 @@ async def main() -> None:
                     login_phase = "callback_document"
                     login_timing.phase()
                     callback_target = callback
-                    await page.goto(callback, wait_until="domcontentloaded")
+                    await page.goto(callback, wait_until="commit")
+                session_started = loop.time()
+                async with asyncio.timeout(CALLBACK_SESSION_TIMEOUT_S):
                     login_phase = "callback_session"
                     login_timing.phase()
                     await expect(
                         page.get_by_role("button", name="Retry connection", exact=True)
-                    ).to_be_enabled()
+                    ).to_be_enabled(timeout=CALLBACK_SESSION_TIMEOUT_S * 1000)
+                async with asyncio.timeout_at(budget + (loop.time() - session_started)):
                     login_phase = "callback_complete"
                     login_timing.phase()
                     await activate(
