@@ -28,6 +28,11 @@ COPY --from=web /web/apps/web/dist ./static-web
 ENV PATH="/opt/emailmonitor/services/backend/.venv/bin:$PATH" \
     PYTHONPATH="/opt/emailmonitor/services/backend/src" \
     PYTHONDONTWRITEBYTECODE=1
+# Spool shared by worker-service and parser through the em-parse-spool volume
+# (WP-1.5d-3). A fresh named volume copies this owner and mode from the image.
+RUN mkdir -p /run/em-parse-spool/requests /run/em-parse-spool/responses \
+    && chown -R 65532:65532 /run/em-parse-spool \
+    && chmod -R 0700 /run/em-parse-spool
 USER 65532:65532
 # Idle until a command is run in it (docker compose exec / run). The production
 # profile (compose.production.yaml) sets each service's entrypoint and command.

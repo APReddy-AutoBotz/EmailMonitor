@@ -93,8 +93,23 @@ def test_default_broker_vhost_is_accepted() -> None:
 
 def test_live_source_with_approval_reaches_settings() -> None:
     config = parse(
-        document(live_sources=["europe-pmc"], live_approval_reference="owner-decision-2026-11-19")
+        document(
+            live_sources=["europe-pmc"],
+            live_approval_reference="owner-decision-2026-11-19",
+            egress_proxy="http://egress-proxy:3128",
+            parser_spool="/run/em-parse-spool",
+        )
     )
+    assert config.egress_proxy == "http://egress-proxy:3128"
+    assert config.parser_spool == "/run/em-parse-spool"
+    publisher = parse(
+        document(
+            "publisher",
+            live_sources=["europe-pmc"],
+            live_approval_reference="owner-decision-2026-11-19",
+        )
+    )
+    assert publisher.egress_proxy is None and publisher.parser_spool is None
     settings = config.settings()
     assert settings.live_sources == frozenset({"europe-pmc"})
     assert settings.live_approval_reference == "owner-decision-2026-11-19"
@@ -148,6 +163,41 @@ def test_live_source_with_approval_reaches_settings() -> None:
         {"live_sources": ["europe-pmc"]},
         {"live_approval_reference": "owner-decision-2026-11-19"},
         {"live_sources": ["europe-pmc"], "live_approval_reference": "has spaces"},
+        # live work needs exactly the Compose proxy and the parser spool (WP-1.5d-3)
+        {"parser_spool": "/run/em-parse-spool"},
+        {
+            "live_sources": ["europe-pmc"],
+            "live_approval_reference": "owner-decision-2026-11-19",
+        },
+        {
+            "live_sources": ["europe-pmc"],
+            "live_approval_reference": "owner-decision-2026-11-19",
+            "egress_proxy": "http://egress-proxy:3128",
+        },
+        {
+            "live_sources": ["europe-pmc"],
+            "live_approval_reference": "owner-decision-2026-11-19",
+            "parser_spool": "/run/em-parse-spool",
+        },
+        {
+            "process": {"kind": "publisher", "principal": str(PRINCIPAL)},
+            "live_sources": ["europe-pmc"],
+            "live_approval_reference": "owner-decision-2026-11-19",
+            "egress_proxy": "http://egress-proxy:3128",
+            "parser_spool": "/run/em-parse-spool",
+        },
+        {
+            "live_sources": ["europe-pmc"],
+            "live_approval_reference": "owner-decision-2026-11-19",
+            "egress_proxy": "http://attacker.example:3128",
+            "parser_spool": "/run/em-parse-spool",
+        },
+        {
+            "live_sources": ["europe-pmc"],
+            "live_approval_reference": "owner-decision-2026-11-19",
+            "egress_proxy": "http://egress-proxy:3128",
+            "parser_spool": "/tmp/spool",
+        },
         {"lease_seconds": 121},
         {"process": {"kind": "worker", "principal": str(UUID(int=0))}},
     ],

@@ -264,8 +264,9 @@ def test_two_tenants_get_separate_principals_and_configs(admin_url: str, tmp_pat
                     organization,
                     database=database,
                     broker_url="pyamqp://em_broker:synthetic@rabbitmq:5672//",
-                    live_sources=[],
-                    approval=None,
+                    # The second tenant is a live one (WP-1.5d-3).
+                    live_sources=["europe-pmc"] if index else [],
+                    approval="owner-decision-2026-11-19" if index else None,
                     identity=None,
                     public_origin="https://localhost:8443",
                 )
@@ -277,6 +278,14 @@ def test_two_tenants_get_separate_principals_and_configs(admin_url: str, tmp_pat
                 for kind in ("worker", "publisher")
             }
             assert {c.organization for c in configs.values()} == {organization}
+            worker, publisher = configs["worker"], configs["publisher"]
+            if index:
+                assert worker.live_sources == publisher.live_sources == {"europe-pmc"}
+                assert worker.egress_proxy == "http://egress-proxy:3128"
+                assert worker.parser_spool == "/run/em-parse-spool"
+            else:
+                assert worker.live_sources == frozenset() and worker.egress_proxy is None
+            assert publisher.egress_proxy is None and publisher.parser_spool is None
             assert not (out / "api.json").exists()
         # Running it again for the same tenant is refused; nothing is rotated.
         with pytest.raises(provision.Refused, match="login_exists_worker"):
