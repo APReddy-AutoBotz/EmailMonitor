@@ -1,3 +1,8 @@
+## Email resolution ladder (WP-2.3)
+
+- `discovery/email_ladder.py`: per-article ladder JATS → PubMed affiliation → landing page → PDF (isolated parser), stopping at the first corresponding-author address with verbatim evidence; requests counted per step; fixtures only.
+- PubMed "Electronic address" contacts are not corresponding by default (reason `affiliation_email_unconfirmed`; WP-1.5a measured about a quarter on the wrong person); the ladder continues to the landing page and PDF and promotes the address only when that evidence shows it as corresponding (owner review, 2026-12-06).
+
 ## Manual fallback for blocked articles (WP-2.6)
 
 - `discovery/manual_fallback.py`: list blocked articles with their known links; documents dropped by the operator complete them through the existing document intake and join the same job's export; fixtures only.
