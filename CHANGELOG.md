@@ -2,6 +2,10 @@
 
 - Durable-path constructors accept fixture test mode or an owner-approved live source in production; a closed live policy shape; keyword jobs for `europe-pmc-live` plan the exact Europe PMC search URL and are admitted only for an enabled tenant with its own approved live policy. The live executor and the durable live run are not in this change.
 
+## Manual fallback for blocked articles (WP-2.6)
+
+- `discovery/manual_fallback.py`: list blocked articles with their known links; documents dropped by the operator complete them through the existing document intake and join the same job's export; fixtures only.
+
 ## Link mode classification and expansion (WP-2.5)
 
 - `discovery/link_mode.py`: classify a pasted URL (article, issue page, search page, PDF; unapproved host → request approval) and expand listing pages to same-host article links within a cap; fixtures only.
