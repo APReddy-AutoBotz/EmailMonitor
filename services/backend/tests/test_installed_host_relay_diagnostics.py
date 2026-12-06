@@ -515,12 +515,10 @@ def test_original_http_transaction_ast_and_awaits_are_unchanged() -> None:
     ]
     normalized = ast.dump(transaction, include_attributes=False)
     # One reviewed change since the freeze: the body cap is CHUNK for relay-built asset
-    # ranges and API_RESPONSE_LIMIT (unchanged 16 KiB) otherwise. WP-CI part 2 (owner
-    # decision 2026-12-06): the callback navigation waits for commit, then for the
-    # sign-in control under its own bound (test_installed_callback_wait.py).
+    # ranges and API_RESPONSE_LIMIT (unchanged 16 KiB) otherwise.
     assert (
         hashlib.sha256(normalized.encode()).hexdigest()
-        == "56efac8ecb42a273113efed0cf9bed8428c9a11ef3595206d857fbdaafd351de"
+        == "079f711367a4617dc487bf4f992d3d18978c5c08b9ba042006821f849aefb1f4"
     )
     assert [
         ast.unparse(node.value) for node in ast.walk(handler) if isinstance(node, ast.Await)

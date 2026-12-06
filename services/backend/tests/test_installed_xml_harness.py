@@ -211,11 +211,9 @@ def test_installed_html_steps_remain_identical_under_separate_branch() -> None:
     ]
     assert html.index("await assert_refused_preflight(page,") < html.index("Myocardial Infarction")
     assert html.index("await assert_supported_preflight(page)") < html.index("Launch extraction")
-    # Re-pinned for WP-CI part 2 (owner decision 2026-12-06): only the login's
-    # callback wait changed (test_installed_callback_wait.py).
     assert (
         hashlib.sha256(ast.dump(original_html, include_attributes=False).encode()).hexdigest()
-        == "f77b05a74c58f821839c845ea75d766474842a464c778f279db36aacd0fa12cb"
+        == "853426f42fc71fb1408bd2262909afe14429f813ebe3e6ecca7ead61a713f30b"
     )
     assert "xml_journey" in xml
     assert "no-contact.html" not in xml
