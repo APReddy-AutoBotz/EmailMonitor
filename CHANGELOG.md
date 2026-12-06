@@ -3,6 +3,10 @@
 - `discovery/email_ladder.py`: per-article ladder JATS → PubMed affiliation → landing page → PDF (isolated parser), stopping at the first corresponding-author address with verbatim evidence; requests counted per step; fixtures only.
 - PubMed "Electronic address" contacts are not corresponding by default (reason `affiliation_email_unconfirmed`; WP-1.5a measured about a quarter on the wrong person); the ladder continues to the landing page and PDF and promotes the address only when that evidence shows it as corresponding (owner review, 2026-12-06).
 
+## Discovery merge and order (WP-2.2)
+
+- `discovery/merge.py`: merge works across sources by DOI, PMCID, then normalised title plus year, never across conflicting identifiers; newest first inside the year range. Used by the all-sources discovery.
+
 ## Live Europe PMC admission fences (WP-1.5d-1)
 
 - Migration `0029_live_europe_pmc`: live catalog row `europe-pmc-live` (www.ebi.ac.uk only), owner-written `tenant_live_sources`, and admission helpers; every fixture fence widened to also admit live work for an enabled tenant with an approved live policy and an exact Europe PMC REST URL. Enabled for no tenant.
