@@ -83,8 +83,16 @@ WHERE organization_id=:org AND source_id=:source FOR UPDATE
         ):
             return [
                 dict(row)
+                # A live source is listed only to a tenant enabled for it (WP-1.5d).
                 for row in c.execute(
-                    text("SELECT * FROM emailmonitor.source_catalog ORDER BY source_id")
+                    text("""
+SELECT c.* FROM emailmonitor.source_catalog c
+WHERE c.execution_mode='fixture' OR EXISTS(
+ SELECT 1 FROM emailmonitor.tenant_live_sources t
+ WHERE t.organization_id=:org AND t.source_id=c.source_id AND t.revoked_at IS NULL)
+ORDER BY c.source_id
+"""),
+                    {"org": organization_id},
                 ).mappings()
             ]
 
