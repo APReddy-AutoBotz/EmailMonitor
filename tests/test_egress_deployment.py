@@ -72,7 +72,14 @@ def test_allowlist_is_generated_from_approved_sources() -> None:
     assert (COMPOSE / "egress-proxy" / "allowlist.txt").read_text(
         encoding="utf-8"
     ) == generator.generate()
-    assert _hosts(COMPOSE / "egress-proxy" / "allowlist.txt") == ["www.ebi.ac.uk"]
+    # Europe PMC (approved source) plus the four D2 publisher hosts (owner, 2026-12-06).
+    assert _hosts(COMPOSE / "egress-proxy" / "allowlist.txt") == [
+        "bg.copernicus.org",
+        "journals.plos.org",
+        "www.beilstein-journals.org",
+        "www.ebi.ac.uk",
+        "www.scielo.br",
+    ]
 
 
 @pytest.mark.parametrize(
