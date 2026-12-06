@@ -49,7 +49,8 @@ def load_config(path: Path) -> "ServiceRuntimeConfig | ProductionServiceConfig":
 def main() -> int:
     parser = argparse.ArgumentParser(description="EmailMonitor bounded service runtime")
     parser.add_argument(
-        "command", choices=("api", "worker", "publish-once", "reconcile-once", "check")
+        "command",
+        choices=("api", "worker", "publish-once", "publish-loop", "reconcile-once", "check"),
     )
     parser.add_argument("--config", type=Path, required=True)
     options = parser.parse_args()
@@ -80,7 +81,14 @@ def main() -> int:
                 raise ValueError("Bounded API configuration required")
         else:
             config = load_config(options.config)
-            if options.command == "publish-once":
+            if options.command == "publish-loop":
+                if config.environment != "production":
+                    # The test runtime keeps its harness-driven publish-once passes.
+                    raise ValueError("Publisher loop is for the production profile")
+                from emailmonitor.runtime.publisher_loop import main_loop
+
+                status = main_loop(config)
+            elif options.command == "publish-once":
                 from emailmonitor.runtime.service_publisher import publish_service_once
 
                 if os.environ.get("EM_SYNTHETIC_PUBLISHER_STAGE") == "1":

@@ -6,5 +6,8 @@
 !services/backend/alembic.ini
 !fixtures
 !contracts
+!apps/web
+**/node_modules
+apps/web/dist
 **/__pycache__
 **/*.pyc

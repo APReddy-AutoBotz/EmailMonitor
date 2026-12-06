@@ -1,0 +1,122 @@
+# EmailMonitor production profile (WP-1.5e, document 96 section 3.5).
+#
+# Used together with compose.yaml, which keeps egress-proxy, postgres and rabbitmq:
+#   docker compose -f compose.yaml -f compose.production.yaml --profile production ...
+# Every service file comes from EM_SECRETS_DIR, a folder OUTSIDE the repository
+# that the runbook (docs/95, "Production profile") fills: database and broker URLs,
+# worker.json / publisher.json / api.json, and the TLS certificate and key from
+# scripts/deploy/local_ca.py. No secret is placed in an environment variable.
+#
+# Network boundary (unchanged): application containers attach only to em-internal.
+# Docker cannot publish a port from a container that is only on an internal
+# network, so `ingress` (a fixed-target TCP relay, emailmonitor.runtime.tcp_relay)
+# is the one container on em-ingress with a published port, bound to 127.0.0.1.
+# TLS passes through it unopened to api:8443; it holds no secret.
+
+networks:
+  em-ingress:
+    driver: bridge
+
+secrets:
+  admin_database_url:
+    file: ${EM_SECRETS_DIR:?set EM_SECRETS_DIR to the secrets folder outside the repository}/admin_database_url
+  broker_url:
+    file: ${EM_SECRETS_DIR:?}/broker_url
+  worker_config:
+    file: ${EM_SECRETS_DIR:?}/worker.json
+  publisher_config:
+    file: ${EM_SECRETS_DIR:?}/publisher.json
+  api_config:
+    file: ${EM_SECRETS_DIR:?}/api.json
+  api_certificate:
+    file: ${EM_SECRETS_DIR:?}/tls/api.crt
+  api_private_key:
+    file: ${EM_SECRETS_DIR:?}/tls/api.key
+
+x-production: &production
+  build:
+    context: ../..
+    dockerfile: deploy/compose/app.Dockerfile
+  image: emailmonitor-app:local
+  read_only: true
+  tmpfs:
+    - /tmp:size=64m
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  entrypoint: ["python", "-m", "emailmonitor.runtime.entrypoint"]
+  networks: [em-internal]
+
+services:
+  # One-off: schema migrations with the PostgreSQL administrator login. Exits.
+  migrate:
+    <<: *production
+    profiles: [production]
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - EM_MIGRATION_DATABASE_URL="$$(cat /run/secrets/admin_database_url)" exec alembic -c services/backend/alembic.ini upgrade head
+    secrets: [admin_database_url]
+    depends_on:
+      postgres: {condition: service_healthy}
+    restart: "no"
+
+  # One-off: logins, service principals and configuration files (runbook).
+  provision:
+    <<: *production
+    profiles: [production-provision]
+    entrypoint: ["python", "-m", "emailmonitor.runtime.provision"]
+    secrets: [admin_database_url, broker_url]
+    volumes:
+      - ${EM_SECRETS_DIR:?}:/secrets
+    restart: "no"
+
+  # One-off: register the owner's identity and organisation (document 96 section 3.2).
+  bootstrap:
+    <<: *production
+    profiles: [production-provision]
+    entrypoint: ["python", "-m", "emailmonitor.runtime.identity_bootstrap"]
+    secrets: [admin_database_url]
+    restart: "no"
+
+  api:
+    <<: *production
+    profiles: [production]
+    command: ["api", "--config", "/run/secrets/api_config"]
+    secrets: [api_config, api_certificate, api_private_key]
+    depends_on:
+      postgres: {condition: service_healthy}
+      egress-proxy: {condition: service_started}
+    restart: ${EM_RESTART_POLICY:-no}
+
+  ingress:
+    <<: *production
+    profiles: [production]
+    entrypoint: ["python", "-m", "emailmonitor.runtime.tcp_relay"]
+    networks: [em-internal, em-ingress]
+    ports:
+      - "127.0.0.1:8443:8443"
+    depends_on:
+      api: {condition: service_started}
+    restart: ${EM_RESTART_POLICY:-no}
+
+  worker-service:
+    <<: *production
+    profiles: [production]
+    command: ["worker", "--config", "/run/secrets/worker_config"]
+    secrets: [worker_config]
+    environment:
+      EM_EGRESS_PROXY: http://egress-proxy:3128
+    depends_on:
+      postgres: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+      egress-proxy: {condition: service_started}
+    restart: ${EM_RESTART_POLICY:-no}
+
+  publisher:
+    <<: *production
+    profiles: [production]
+    command: ["publish-loop", "--config", "/run/secrets/publisher_config"]
+    secrets: [publisher_config]
+    depends_on:
+      postgres: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+    restart: ${EM_RESTART_POLICY:-no}
