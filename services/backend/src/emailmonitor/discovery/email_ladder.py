@@ -4,7 +4,12 @@ Steps, cheapest and most structured first; the ladder stops at the first step th
 yields a corresponding-author address with evidence:
 
 1. ``jats``: Europe PMC / PMC full-text JATS (``parse_jats_xml``);
-2. ``pubmed_affiliation``: PubMed affiliation strings ("Electronic address: ...");
+2. ``pubmed_affiliation``: PubMed affiliation strings ("Electronic address: ...").
+   These are **not** corresponding by default (WP-1.5a measured about a quarter on the
+   wrong person): each is kept with reason ``affiliation_email_unconfirmed`` and the
+   ladder continues. It is promoted to corresponding only when a later step (landing
+   page or PDF) shows the same address as corresponding; JATS runs first, so a JATS
+   corresponding address has already stopped the ladder;
 3. ``landing_page``: the publisher landing page (``parse_citation_page``:
    ``citation_author_email``, correspondence ``mailto:`` blocks);
 4. ``pdf``: the article PDF, parsed only by the isolated parser worker
@@ -23,7 +28,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Final, Literal
 
 from emailmonitor.extraction.citation_meta import PageObservation
@@ -35,7 +40,8 @@ STEPS: Final[tuple[Step, ...]] = ("jats", "pubmed_affiliation", "landing_page", 
 ADDRESS: Final = re.compile(
     r"^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,63}$"
 )
-# PubMed appends the corresponding author's address to the affiliation this way.
+# PubMed may append an author's address to an affiliation this way. It does not say
+# which author is corresponding, and the affiliation may belong to someone else.
 ELECTRONIC: Final = re.compile(
     r"electronic address:\s*([A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,253}[A-Za-z])", re.I
 )
@@ -44,6 +50,7 @@ JATS_CORRESPONDING: Final = frozenset(
 )
 PAGE_CORRESPONDING: Final = frozenset({"correspondence_block_surname"})
 PDF_CORRESPONDING: Final = frozenset({"pdf_correspondence_surname"})
+UNCONFIRMED: Final = "affiliation_email_unconfirmed"
 
 
 @dataclass(frozen=True)
@@ -54,6 +61,7 @@ class LadderContact:
     evidence_excerpt: str
     corresponding: bool
     author_position: int | None = None
+    reason: str | None = None  # e.g. "affiliation_email_unconfirmed", "confirmed_by_pdf"
 
     def evidenced(self) -> bool:
         return bool(ADDRESS.fullmatch(self.address)) and (
@@ -131,7 +139,13 @@ def resolve(article: LadderArticle, steps: LadderSteps) -> LadderResult:
         result.dropped_unevidenced += dropped
         corresponding = [c for c in kept if c.corresponding]
         if corresponding:
-            result.contacts = tuple(corresponding)
+            confirmed = {c.address.lower() for c in corresponding}
+            promoted = [
+                replace(c, corresponding=True, reason=f"confirmed_by_{step}")
+                for c in fallback
+                if c.step == "pubmed_affiliation" and c.address.lower() in confirmed
+            ]
+            result.contacts = tuple(corresponding + promoted)
             result.resolved_by = step
             return result
         fallback.extend(kept)
@@ -208,8 +222,9 @@ def from_pubmed_affiliations(
                     "pubmed_affiliation",
                     url,
                     text[start : match.end() + 20],
-                    True,
+                    False,
                     position,
+                    UNCONFIRMED,
                 )
             )
     return tuple(contacts)

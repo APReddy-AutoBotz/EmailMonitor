@@ -129,22 +129,58 @@ def test_no_pdf_url_means_no_pdf_request_and_refusals_are_recorded() -> None:
     assert "pdf" not in counter.calls  # never guessed from the landing URL
 
 
-def test_pubmed_electronic_address_step() -> None:
+def pubmed(address: str) -> tuple[LadderContact, ...]:
     affiliations = [
         (1, "Department of Synthetic Studies, Example University, Exampletown."),
-        (2, "Example Institute, Exampletown. Electronic address: b.author@inst.example."),
+        (2, f"Example Institute, Exampletown. Electronic address: {address}."),
     ]
-    contacts = from_pubmed_affiliations("12345678", affiliations)
-    assert [(c.address, c.author_position, c.corresponding) for c in contacts] == [
-        ("b.author@inst.example", 2, True)
-    ]
+    return from_pubmed_affiliations("12345678", affiliations)
+
+
+def pubmed_ladder(address: str, pdf: Callable[[str], StepResult]) -> tuple[Counter, LadderSteps]:
     counter = Counter()
-    steps = LadderSteps(
+    contacts = pubmed(address)
+    return counter, LadderSteps(
         pubmed_affiliation=counter.wrap("pubmed_affiliation", lambda _: StepResult(contacts, 1)),
-        landing_page=counter.wrap("landing_page", page_step(PAGE.read_bytes())),
+        landing_page=counter.wrap("landing_page", page_step(EMPTY_PAGE)),
+        pdf=counter.wrap("pdf", pdf),
     )
+
+
+def test_pubmed_electronic_address_is_unconfirmed_and_the_ladder_continues() -> None:
+    contacts = pubmed("b.author@inst.example")
+    assert [(c.address, c.author_position, c.corresponding, c.reason) for c in contacts] == [
+        ("b.author@inst.example", 2, False, "affiliation_email_unconfirmed")
+    ]
+    counter, steps = pubmed_ladder("b.author@inst.example", lambda _: StepResult((), 1))
     result = resolve(LadderArticle(pmid="12345678", landing_url=LANDING), steps)
-    assert result.resolved_by == "pubmed_affiliation" and "landing_page" not in counter.calls
+    # Not resolved by PubMed: the landing page and the page-supplied PDF were both tried.
+    assert result.resolved_by is None
+    assert counter.calls["landing_page"] == [LANDING]
+    assert counter.calls["pdf"] == ["https://journal.publisher.example/a.pdf"]
+    assert result.requests == {"pubmed_affiliation": 1, "landing_page": 1, "pdf": 1}
+    # Kept for review, still unconfirmed.
+    assert [(c.address, c.corresponding, c.reason) for c in result.contacts] == [
+        ("b.author@inst.example", False, "affiliation_email_unconfirmed")
+    ]
+
+
+def test_pubmed_address_is_promoted_only_when_later_evidence_confirms_it() -> None:
+    counter, steps = pubmed_ladder("ada.synthetic@lab.example", pdf_step([PDF_LINE]))
+    result = resolve(LadderArticle(pmid="12345678", landing_url=LANDING), steps)
+    assert result.resolved_by == "pdf"
+    assert [(c.address, c.step, c.corresponding, c.reason) for c in result.contacts] == [
+        ("ada.synthetic@lab.example", "pdf", True, None),
+        ("ada.synthetic@lab.example", "pubmed_affiliation", True, "confirmed_by_pdf"),
+    ]
+    assert all(c.evidenced() for c in result.contacts)
+
+
+def test_pubmed_address_is_not_promoted_by_a_different_corresponding_address() -> None:
+    counter, steps = pubmed_ladder("b.author@inst.example", pdf_step([PDF_LINE]))
+    result = resolve(LadderArticle(pmid="12345678", landing_url=LANDING), steps)
+    assert result.resolved_by == "pdf"
+    assert [(c.address, c.step) for c in result.contacts] == [("ada.synthetic@lab.example", "pdf")]
 
 
 def test_non_corresponding_addresses_are_kept_for_review_after_all_steps() -> None:
