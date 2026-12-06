@@ -2,6 +2,7 @@
 
 - `fetching/publisher_policy.py`: per-tenant host approval, robots.txt cache, per-host throttle (2 s or `Crawl-delay`), stop on 401/403, repeated 429 or challenge page; fixtures only.
 - Document 97: starter list of 15 open-access publisher hosts with robots.txt and terms notes, for owner decision D2. No host enabled.
+- D2 (owner, 2026-12-06) recorded in documents 19 and 97; a redirect to `idp.nature.com` or any identity/login page now stops the host (`identity_redirect`).
 
 ## Europe PMC concurrency 3 and affiliation-text experiment (WP-1.5a)
 

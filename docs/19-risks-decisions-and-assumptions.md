@@ -259,3 +259,13 @@ The 2026-11-21 entry "Production transport is blocked on deployment egress" is c
 * **`resultType=core` affiliation shortcut: rejected as a ladder step.** It covered 20 of 180 articles, and 3 of the 12 addresses shared with JATS were tied to a different person. The experiment module stays as a report tool only.
 * **WP-1.5d: Option A approved** (document 96 section 7): widen the fixture fences to "fixture, or live with a `tenant_live_sources` row for the organisation, host `www.ebi.ac.uk` and `Settings.live_sources`", with one negative test per widened fence. Built on branches; merged only after owner review.
 * **NCBI E-utilities live (experiment only):** approved subject to a contact email, which was not supplied; the experiment is not run until it is.
+
+### 2026-12-06 — D2 publisher hosts (owner)
+
+* **Approved:** `bg.copernicus.org`, `www.beilstein-journals.org`, `www.scielo.br`, `journals.plos.org` (its `Crawl-delay: 30` is honoured).
+* **Conditional:** `www.mdpi.com` and `peerj.com` are enabled only if robots.txt fetches cleanly through the egress proxy with the EmailMonitor User-Agent and one test article page loads; otherwise they stay off and the result is logged.
+* **Official API instead of pages:** Springer Nature OA API (the owner supplies the key) and the eLife API.
+* **Not approved:** Cureus, Frontiers, IEEE, RSC, ACS. **BMJ** waits for legal review.
+* **Hosts that block only named AI agents:** the `*` rules apply with the honest User-Agent; an official API is preferred where one exists.
+* **Stop rule:** a redirect to `idp.nature.com` or any identity or login page stops the host with no retry (`publisher_policy.is_identity_redirect`, reason `identity_redirect`).
+* **Live verification** on approved hosts: at most 30 requests per host, counts-only report. `deploy/compose/egress-proxy/approved-publisher-hosts.txt` is updated on the WP-2.4 branch only, after the earlier merges.

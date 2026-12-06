@@ -163,6 +163,34 @@ def test_401_and_403_stop_the_host(status: int) -> None:
     assert url("/b") not in fixtures.calls
 
 
+@pytest.mark.parametrize(
+    "location",
+    [
+        "https://idp.nature.com/authorize?response_type=cookie&client_id=grover",
+        "https://login.publisher.example/",
+        "https://synthetic.publisher.example/action/sso?redirectUri=%2Fa",
+        "/user/login?destination=/a",
+    ],
+)
+def test_redirect_to_an_identity_page_stops_the_host(location: str) -> None:
+    pages = {
+        url("/a"): [FetchResult(303, b"", {"Location": location})],
+        url("/b"): [FetchResult(200, PAGE)],
+    }
+    policy, fixtures, clock, tenant, _ = setup(pages, robots=FetchResult(404))
+    policy.fetch(tenant, url("/a"), sleep=clock.sleep)
+    assert policy.stopped(tenant, HOST) == "identity_redirect"
+    assert policy.admit(tenant, url("/b")).refusal is Refusal.HOST_STOPPED
+    assert url("/b") not in fixtures.calls
+
+
+def test_ordinary_redirect_does_not_stop_the_host() -> None:
+    pages = {url("/a"): [FetchResult(301, b"", {"Location": url("/articles/a")})]}
+    policy, _, clock, tenant, _ = setup(pages, robots=FetchResult(404))
+    policy.fetch(tenant, url("/a"), sleep=clock.sleep)
+    assert policy.stopped(tenant, HOST) is None
+
+
 def test_one_429_backs_off_and_a_second_429_stops_the_host() -> None:
     pages = {
         url("/a"): [FetchResult(429, b"", {"Retry-After": "30"})],

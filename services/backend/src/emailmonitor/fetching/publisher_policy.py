@@ -11,8 +11,9 @@ A publisher URL is admitted only when every check holds:
    or admin of the same tenant; revocation is final for that approval);
 3. the host is in the egress proxy allow list (the proxy refuses anything else, and
    the policy refuses it first, so an unapproved host is never fetched);
-4. the host has not been stopped for this run (401/403, a second 429, or a challenge
-   page stops the host with no retry);
+4. the host has not been stopped for this run (401/403, a second 429, a challenge
+   page, or a redirect to an identity/login page such as idp.nature.com stops the host
+   with no retry; owner decision D2, 2026-12-06);
 5. robots.txt allows the path for the product token (fetched once per host and cached
    for at most 24 hours; a missing robots.txt allows, an unreachable or forbidden one
    disallows everything, see RFC 9309 section 2.3.1);
@@ -64,6 +65,16 @@ CHALLENGE_MARKERS: Final = (
     "perimeterx",
     "px-captcha",
     "ddos protection by",
+)
+
+# A redirect to sign-in is a stop rule (D2): never followed, never retried.
+IDENTITY_HOST_LABELS: Final = frozenset(
+    {"idp", "login", "signin", "sso", "auth", "accounts", "account", "shibboleth", "wayf"}
+)
+IDENTITY_PATH: Final = re.compile(
+    r"/(login|log-in|signin|sign-in|sso|saml2?|oauth2?|openid|authorize|idp|shibboleth|"
+    r"wayf|cas/login|auth)(/|$|\?)",
+    re.I,
 )
 
 type Fetch = Callable[[str], "FetchResult"]
@@ -296,6 +307,8 @@ class PublisherHostPolicy:
         state = self._state(organization, host)
         if result.status in (401, 403):
             state.stopped = f"http_{result.status}"
+        elif is_identity_redirect(result):
+            state.stopped = "identity_redirect"
         elif is_challenge(result):
             state.stopped = "challenge_page"
         elif result.status == 429:
@@ -326,3 +339,15 @@ def is_challenge(result: FetchResult) -> bool:
         return True
     sample = result.body[:65_536].decode("utf-8", errors="replace").lower()
     return any(marker in sample for marker in CHALLENGE_MARKERS)
+
+
+def is_identity_redirect(result: FetchResult) -> bool:
+    """A 3xx whose Location is a sign-in / identity page (for example idp.nature.com)."""
+    if not 300 <= result.status < 400:
+        return False
+    location = {k.lower(): v for k, v in result.headers.items()}.get("location", "")
+    parts = urlsplit(location.strip())
+    host = (parts.hostname or "").lower()
+    if host and host.split(".")[0] in IDENTITY_HOST_LABELS:
+        return True
+    return bool(IDENTITY_PATH.search(parts.path or ""))

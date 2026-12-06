@@ -1,8 +1,22 @@
 # 97. Starter list of open-access publisher hosts (decision D2, WP-2.4)
 
-Status: proposal for owner decision D2 ([document 94](94-build-plan-claude-code.md), WP-2.4). Desk research only. **Nothing here is approved or enabled.** Fetched 2026-12-05 with a generic web-fetch tool. That tool identifies itself as an AI agent, so some 403s may reflect blocks on AI agents and may not apply to the EmailMonitor fetcher. Every host needs its robots.txt checked again through the egress proxy, with the production User-Agent, before approval.
+Status: **decided by the owner on 2026-12-06 (D2, [document 19](19-risks-decisions-and-assumptions.md))**; see "Decision D2" below. The research notes that follow are the 2026-12-05 desk research the decision was based on. Fetched 2026-12-05 with a generic web-fetch tool. That tool identifies itself as an AI agent, so some 403s may reflect blocks on AI agents and may not apply to the EmailMonitor fetcher. Every approved host still has its robots.txt checked through the egress proxy, with the production User-Agent, before it is used.
 
 Limits of method: the fetch tool returns rendered text rather than raw HTML, so I could not confirm `<meta name="citation_author_email">` or `citation_pdf_url` on any host. Each example check covers one article page. No personal data was recorded.
+
+## Decision D2 (owner, 2026-12-06)
+
+| Decision | Hosts |
+|---|---|
+| Approved | `bg.copernicus.org`, `www.beilstein-journals.org`, `www.scielo.br`, `journals.plos.org` (Crawl-delay 30 honoured) |
+| Conditional: enabled only if robots.txt fetches cleanly through the proxy with our User-Agent and one test article page loads; otherwise left off and logged | `www.mdpi.com`, `peerj.com` |
+| Official API instead of pages | Springer Nature OA API (owner supplies the key) for BMC / nature.com content; eLife API (`api.elifesciences.org`) |
+| Not approved | `www.cureus.com`, `www.frontiersin.org`, `ieeexplore.ieee.org`, `pubs.rsc.org`, `pubs.acs.org` |
+| Waiting (legal review) | `bmjopen.bmj.com` |
+
+- Hosts that block only named AI agents: the `*` rules apply with the honest EmailMonitor User-Agent; an official API is preferred where one exists.
+- A redirect to `idp.nature.com`, or to any identity or login page, is a stop rule: the host is stopped with no retry (`identity_redirect`).
+- Live verification on approved hosts: at most 30 requests per host, counts-only report.
 
 ## Summary
 
@@ -30,8 +44,8 @@ Field coverage: medicine (1, 2, 3, 4, 8, 11), engineering (6, 8, 13, 15, plus Fr
 
 - `fetching/publisher_policy.py` admits a URL only for a host approved for that tenant (owner or admin), listed in the egress proxy allow list, not stopped, and allowed by robots.txt for the product token `EmailMonitor`. The interval is 2 s or the host's `Crawl-delay`, whichever is longer (PLOS 30 s, eLife 10 s, BMJ 7 s, PeerJ 2 s).
 - robots.txt answering 401/403/5xx means disallow all, so MDPI, IEEE and RSC as fetched today would be refused until robots.txt fetches cleanly.
-- 401/403, a second 429 and challenge pages (eLife "Client Challenge", Cloudflare, reCAPTCHA/hCaptcha) stop the host with no retry. The idp.nature.com redirect is not a stop rule yet; the owner should say whether it should be.
-- Several hosts block named AI agents (ClaudeBot, GPTBot, CCBot) but not `*`. EmailMonitor is not an AI training crawler and its token is not in those groups, so the `*` rules apply mechanically. **Owner question:** should a host that blocks AI agents be treated as unwilling and left out regardless? This list marks those hosts "with conditions" for that reason.
+- 401/403, a second 429 and challenge pages (eLife "Client Challenge", Cloudflare, reCAPTCHA/hCaptcha) stop the host with no retry. A redirect to idp.nature.com or any identity/login page stops the host (D2).
+- Several hosts block named AI agents (ClaudeBot, GPTBot, CCBot) but not `*`. EmailMonitor is not an AI training crawler and its token is not in those groups, so the `*` rules apply mechanically. D2: the `*` rules apply with the honest User-Agent; an official API is preferred where one exists.
 - None of these hosts is in `deploy/compose/egress-proxy/allowlist.txt`; adding one needs the owner's approval in the conversation.
 
 ---
