@@ -1,3 +1,8 @@
+## D2 publisher hosts in the egress allowlist (WP-2.4 follow-up)
+
+- `deploy/compose/egress-proxy/approved-publisher-hosts.txt` lists the four hosts approved in D2 (owner, 2026-12-06): `bg.copernicus.org`, `journals.plos.org`, `www.beilstein-journals.org`, `www.scielo.br`; `allowlist.txt` regenerated (five hosts with `www.ebi.ac.uk`).
+- The pinned allowlist tests now hold exactly those five hosts; `www.mdpi.com` and `peerj.com` (conditional) and the refused hosts stay absent. A tenant still needs its own per-tenant approval before any publisher page is fetched. No live request was made.
+
 ## Publisher host policy (WP-2.4)
 
 - `fetching/publisher_policy.py`: per-tenant host approval, robots.txt cache, per-host throttle (2 s or `Crawl-delay`), stop on 401/403, repeated 429 or challenge page; fixtures only.

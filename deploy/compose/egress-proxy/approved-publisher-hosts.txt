@@ -1,2 +1,8 @@
 # Owner-approved publisher hosts (NR-F06). One exact host name per line.
-# Empty until the owner approves the starter list proposed in WP-2.4 (decision D2).
+# Decision D2 (owner, 2026-12-06), recorded in documents 19 and 97.
+# Conditional hosts (www.mdpi.com, peerj.com) are added only after their
+# robots.txt and one test article load cleanly through the egress proxy.
+bg.copernicus.org
+journals.plos.org
+www.beilstein-journals.org
+www.scielo.br
