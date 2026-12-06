@@ -1,3 +1,7 @@
+## Fix: injected clock reaches the Europe PMC gateway
+
+- `live_run.execute`, `affiliation_experiment.execute` and `live_europe_pmc_orchestrator` now pass their `now` clock to `EuropePmcLiveGateway`, so the approval check uses the same clock that set the approval's validity. Before this, tests with a fixed date (2026-12-05) started failing on 2026-12-06 with `live_source_approval_invalid` (10 tests in `test_live_run.py` and `test_affiliation_experiment.py`). Production behaviour is unchanged: the default clock is still the real UTC time.
+
 ## Email resolution ladder (WP-2.3)
 
 - `discovery/email_ladder.py`: per-article ladder JATS → PubMed affiliation → landing page → PDF (isolated parser), stopping at the first corresponding-author address with verbatim evidence; requests counted per step; fixtures only.
