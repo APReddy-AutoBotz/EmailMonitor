@@ -11,7 +11,10 @@ from sqlalchemy import text
 
 from emailmonitor.administration.binding import FixtureLease, bound
 from emailmonitor.administration.service import Administration
+from emailmonitor.config import Settings
+from emailmonitor.fetching.fixture import require_fixture_or_live
 from emailmonitor.organizations.roles import Capability
+from emailmonitor.runtime.access import WorkAuthority, WorkDatabase
 
 
 class FixtureAdvice(BaseModel):
@@ -30,6 +33,13 @@ class FixtureAdvice(BaseModel):
 
 
 class Admission(Administration):
+    def __init__(self, database: WorkDatabase, token: WorkAuthority, settings: Settings) -> None:
+        # WP-1.5d: durable live work is admitted through the same bounded claim. SQL
+        # (fixture_admission_claim, migration 0029) admits a live URL only for a
+        # tenant whose live source is enabled; configuration endpoints stay fixture-only.
+        require_fixture_or_live(settings)
+        self.database, self.token = database, token
+
     @contextmanager
     def fixture(self, organization: UUID, job: UUID, url: str) -> Iterator[None]:
         nonce = uuid4()

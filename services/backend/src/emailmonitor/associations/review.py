@@ -2,12 +2,12 @@
 
 from emailmonitor.associations.models import Bundle, Review
 from emailmonitor.config import Settings
-from emailmonitor.fetching.fixture import require_fixture
+from emailmonitor.fetching.fixture import require_fixture_or_live
 from emailmonitor.organizations.database import RevisionConflict
 
 
 def apply_review(settings: Settings, bundle: Bundle, request: Review) -> Bundle:
-    require_fixture(settings)
+    require_fixture_or_live(settings)
     bundle = Bundle.model_validate_json(bundle.model_dump_json())
     request = Review.model_validate_json(request.model_dump_json())
     current = next((a for a in bundle.associations if a.id == request.association_id), None)

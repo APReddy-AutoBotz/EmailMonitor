@@ -272,3 +272,33 @@ class EuropePmcSearchFixtureGateway:
     def resolve_doi(self, doi: str) -> EuropePmcHit | None:
         page = self.search(doi_lookup_request(doi))
         return page.hits[0] if page.hits else None
+
+
+def next_page_url(url: str, cursor_mark: str) -> str:
+    """The same planned search with the provider's next ``cursorMark`` (WP-1.5d).
+
+    Only the cursor changes; the query, format, result type and page size are kept
+    exactly, and the result must pass the exact search grammar again.
+    """
+    from urllib.parse import parse_qsl, urlsplit
+
+    from emailmonitor.fetching.safety import europe_pmc_search_query
+
+    parts = urlsplit(url)
+    if (
+        f"{parts.scheme}://{parts.netloc}{parts.path}" != EUROPE_PMC_SEARCH_URL
+        or parts.fragment
+        or not europe_pmc_search_query(parts.query)
+    ):
+        raise FetchDenied("europe_pmc_search_url_denied")
+    pairs = [
+        (key, cursor_mark if key == "cursorMark" else value)
+        for key, value in parse_qsl(parts.query, keep_blank_values=True)
+    ]
+    query = urlencode(pairs)
+    if (
+        not europe_pmc_search_query(query)
+        or dict(pairs)["cursorMark"] == dict(parse_qsl(parts.query))["cursorMark"]
+    ):
+        raise FetchDenied("europe_pmc_cursor_denied")
+    return f"{EUROPE_PMC_SEARCH_URL}?{query}"

@@ -8,6 +8,7 @@ Europe PMC URL is recorded as provenance and never requested.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import Callable
 from uuid import UUID
@@ -17,8 +18,14 @@ from sqlalchemy import text
 
 from emailmonitor.administration.admission import Admission
 from emailmonitor.config import Settings
+from emailmonitor.discovery.planning import LIVE_SOURCE
 from emailmonitor.extraction.jats import JatsObservation
-from emailmonitor.extraction.jats_retained import RetainedJats, retain_jats
+from emailmonitor.extraction.jats_retained import (
+    RetainedJats,
+    live_full_text_pmcid,
+    retain_jats,
+    retain_live_jats,
+)
 from emailmonitor.extraction.xml_retained import XmlBinding
 from emailmonitor.extraction.xml_service import XmlExtraction
 from emailmonitor.fetching.fixture import (
@@ -33,6 +40,7 @@ from emailmonitor.organizations.roles import Capability
 from emailmonitor.parsing.jats_protocol import JatsExpectation
 from emailmonitor.progress.binding import CURRENT
 from emailmonitor.sources import open_access_documents as registry
+from emailmonitor.sources.openaccess import PmcIdentifier
 from emailmonitor.sources.policy import Operation
 
 JatsParser = Callable[[Settings, bytes, JatsExpectation], JatsObservation]
@@ -85,6 +93,39 @@ class OaExtraction(XmlExtraction):
             retained = retain_jats(observed, document, binding, excerpts)
             return self.commit_jats(org, job, retained)
 
+    def isolated_live(
+        self,
+        org: UUID,
+        job: UUID,
+        url: str,
+        revision: int,
+        fetch: Callable[[str], bytes],
+        *,
+        parser: JatsParser | None = None,
+    ) -> dict[str, object]:
+        """Live Europe PMC full text (WP-1.5d): fetch, isolated parse, retain, commit.
+
+        ``fetch`` is the trusted live gateway composition (egress proxy, throttle,
+        back-off and stop rules); it is called once, after every permission and
+        admission check. The digest is taken here over the exact bytes received and
+        is the only provenance the retained record and the database guard accept.
+        """
+        pmcid = live_full_text_pmcid(url)
+        if pmcid is None or "europe-pmc" not in self.settings.live_sources:
+            raise AuthorizationDenied()
+        binding, excerpts = self.binding(org, job, revision, url)
+        with Admission(self.database, self.token, self.settings).fixture(org, job, url):
+            data = fetch(url)
+            if type(data) is not bytes:
+                raise AuthorizationDenied()
+            digest = hashlib.sha256(data).hexdigest()
+            expected = JatsExpectation(
+                requested_identifier=PmcIdentifier(value=pmcid), content_digest=digest
+            )
+            observed = (parser or isolated_parser)(self.settings, data, expected)
+            retained = retain_live_jats(observed, url, digest, binding, excerpts)
+            return self.commit_jats(org, job, retained)
+
     def commit_jats(self, org: UUID, job: UUID, value: RetainedJats) -> dict[str, object]:
         from emailmonitor.administration.binding import fence
 
@@ -97,19 +138,31 @@ class OaExtraction(XmlExtraction):
             context = self._scope(connection, org, job, value.url, browser=False)
             # New Open Access work is only ever recorded under its own source; a job
             # planned under another source (for example before 0028) is refused.
-            if context["source_id"] != registry.SOURCE:
+            source = context["source_id"]
+            live = live_full_text_pmcid(value.url) is not None
+            if live:
+                # WP-1.5d: a live record only under the live source, in a process
+                # configured for it. SQL re-checks the tenant row, the current approved
+                # live policy, the exact URL and the fetch-time digest
+                # (live_open_access_document in guard_article_observation).
+                if source != LIVE_SOURCE or "europe-pmc" not in self.settings.live_sources:
+                    raise AuthorizationDenied()
+            elif source != registry.SOURCE:
                 raise AuthorizationDenied()
             from emailmonitor.sources.access import current_policy
 
-            policy = current_policy(connection, org, str(context["source_id"]))
+            policy = current_policy(connection, org, str(source))
             support = policy["support"]
             entries = support.get("open_access_documents") if isinstance(support, dict) else None
-            if not isinstance(entries, list) or not any(
-                isinstance(entry, dict)
-                and entry.get("source_url") == value.url
-                and entry.get("content_digest") == value.content_digest
-                and entry.get("canonical_url") == value.canonical_url
-                for entry in entries
+            if not live and (
+                not isinstance(entries, list)
+                or not any(
+                    isinstance(entry, dict)
+                    and entry.get("source_url") == value.url
+                    and entry.get("content_digest") == value.content_digest
+                    and entry.get("canonical_url") == value.canonical_url
+                    for entry in entries
+                )
             ):
                 raise AuthorizationDenied()
             lease = CURRENT.get()
@@ -154,7 +207,7 @@ CAST(:document AS jsonb))"""),
                     "org": org,
                     "job": job,
                     "url": value.url,
-                    "source": registry.SOURCE,
+                    "source": source,
                     "generation": expected.generation,
                     "deletion": expected.deletion_generation,
                     "policy": expected.policy_version,

@@ -72,6 +72,26 @@ def require_fixture(settings: Settings) -> None:
         raise IsolationUnavailable("fixture_transport_requires_explicit_test_mode")
 
 
+def require_fixture_or_live(settings: Settings) -> None:
+    """Durable-path constructors (WP-1.5d option A, document 96 section 7).
+
+    Explicit test fixture mode as before, or production with an owner-approved live
+    source and its approval reference in the service configuration. This is only the
+    process-level half: every SQL fence still admits live work only for a tenant with
+    a ``tenant_live_sources`` row, a current approved live policy and an exact Europe
+    PMC URL (migration 0029). Fixture byte transports keep ``require_fixture``.
+    """
+    if settings.environment == "test" and settings.fixture_mode:
+        return
+    if (
+        settings.environment == "production"
+        and "europe-pmc" in settings.live_sources
+        and settings.live_approval_reference is not None
+    ):
+        return
+    raise IsolationUnavailable("durable_path_requires_fixture_mode_or_approved_live_source")
+
+
 class FixtureGateway:
     def __init__(
         self,

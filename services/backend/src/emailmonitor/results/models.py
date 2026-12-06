@@ -32,7 +32,9 @@ ArticleOutcomePresence = Literal[
 
 # One catalog source per results or export request (OA-030). Absent means the
 # historical default, synthetic-publisher; Europe PMC rows need it named.
-ResultSource = Literal["synthetic-publisher", "europe-pmc"]
+# europe-pmc-live: live Europe PMC rows (WP-1.5d); SQL result_source/result_filters_valid
+# accept it since migration 0029 and results_fence requires the tenant's live source.
+ResultSource = Literal["synthetic-publisher", "europe-pmc", "europe-pmc-live"]
 
 
 class ArticleSelection(BaseModel):
