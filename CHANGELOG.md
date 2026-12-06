@@ -1,3 +1,7 @@
+## Installed-operator login wait (WP-CI part 2b)
+
+- The installed browser journey waits for the sign-in callback response, then gives the callback document its own 30 s bound to load the app; the other login steps keep the 10 s budget. Owner decision 2026-12-06.
+
 ## Publisher host policy (WP-2.4)
 
 - `fetching/publisher_policy.py`: per-tenant host approval, robots.txt cache, per-host throttle (2 s or `Crawl-delay`), stop on 401/403, repeated 429 or challenge page; fixtures only.
