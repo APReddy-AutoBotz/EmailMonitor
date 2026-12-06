@@ -2,6 +2,10 @@
 
 - `discovery/manual_fallback.py`: list blocked articles with their known links; documents dropped by the operator complete them through the existing document intake and join the same job's export; fixtures only.
 
+## Link mode classification and expansion (WP-2.5)
+
+- `discovery/link_mode.py`: classify a pasted URL (article, issue page, search page, PDF; unapproved host → request approval) and expand listing pages to same-host article links within a cap; fixtures only.
+
 ## Discovery merge and order (WP-2.2)
 
 - `discovery/merge.py`: merge works across sources by DOI, PMCID, then normalised title plus year, never across conflicting identifiers; newest first inside the year range. Used by the all-sources discovery.
