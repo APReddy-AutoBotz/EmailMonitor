@@ -124,14 +124,22 @@ def test_keyword_plan_has_no_implicit_dispatch_and_no_live_policy(scenario: Scen
     with progress.database.tenant(progress.token, org, Capability.READ_ORGANIZATION) as (c, _):
         sources = c.execute(
             text(
-                "SELECT source_id,allowed_hosts FROM emailmonitor.source_catalog ORDER BY source_id"
+                "SELECT source_id,execution_mode,allowed_hosts FROM emailmonitor.source_catalog "
+                "ORDER BY source_id"
             )
         ).all()
-        # OA-030 adds the fixture-only europe-pmc row; neither source has a live host.
+        # OA-030 adds the fixture-only europe-pmc row; no fixture source has a live host.
+        # WP-1.5d (0029) adds the one live row, Europe PMC on www.ebi.ac.uk only, which
+        # admits nothing without a tenant_live_sources row; this tenant has none.
         assert sources == [
-            ("europe-pmc", ["synthetic.publisher.example"]),
-            (catalog.SOURCE, ["synthetic.publisher.example"]),
+            ("europe-pmc", "fixture", ["synthetic.publisher.example"]),
+            ("europe-pmc-live", "live", ["www.ebi.ac.uk"]),
+            (catalog.SOURCE, "fixture", ["synthetic.publisher.example"]),
         ]
+        assert (
+            c.execute(text("SELECT count(*) FROM emailmonitor.tenant_live_sources")).scalar_one()
+            == 0
+        )
 
 
 @pytest.mark.parametrize(
