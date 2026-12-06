@@ -113,6 +113,14 @@ class FakeProxy:
     responses: list[bytes] = field(default_factory=list)
     connects: list[str] = field(default_factory=list)
     requests: list[bytes] = field(default_factory=list)
+    # Serve each client on its own thread and hold each reply for ``delay`` seconds.
+    concurrent: bool = False
+    delay: float = 0.0
+    in_flight: int = 0
+    peak_in_flight: int = 0
+    tunnels_open: int = 0
+    peak_tunnels: int = 0
+    counter: threading.Lock = field(default_factory=threading.Lock)
 
     def __post_init__(self) -> None:
         self.server = socket.create_server(("127.0.0.1", 0))
@@ -126,12 +134,24 @@ class FakeProxy:
                 client, _ = self.server.accept()
             except OSError:
                 return
-            with client:
-                client.settimeout(5)
-                try:
-                    self._handle(client)
-                except (OSError, ssl.SSLError):
-                    pass
+            if self.concurrent:
+                threading.Thread(target=self._serve_one, args=(client,), daemon=True).start()
+            else:
+                self._serve_one(client)
+
+    def _serve_one(self, client: socket.socket) -> None:
+        with client:
+            client.settimeout(5)
+            with self.counter:
+                self.tunnels_open += 1
+                self.peak_tunnels = max(self.peak_tunnels, self.tunnels_open)
+            try:
+                self._handle(client)
+            except (OSError, ssl.SSLError):
+                pass
+            finally:
+                with self.counter:
+                    self.tunnels_open -= 1
 
     def _handle(self, client: socket.socket) -> None:
         head = b""
@@ -162,6 +182,13 @@ class FakeProxy:
                 if self.stall:
                     threading.Event().wait(3)
                     return
+                if self.delay:
+                    with self.counter:
+                        self.in_flight += 1
+                        self.peak_in_flight = max(self.peak_in_flight, self.in_flight)
+                    threading.Event().wait(self.delay)
+                    with self.counter:
+                        self.in_flight -= 1
                 tls.sendall(self.responses.pop(0) if self.responses else self.response)
                 if not self.keep_alive:
                     return
@@ -555,3 +582,53 @@ def test_no_reuse_when_disabled(pki: Pki, proxy: FakeProxy) -> None:
 def test_idle_limit_cannot_exceed_the_proxy_idle_window() -> None:
     with pytest.raises(FetchDenied, match="egress_idle_limit_denied"):
         EgressProxyTransport(EgressProxy("127.0.0.1", 3128), HOSTS, max_idle_seconds=61)
+
+
+# ------------------------------------------------- connections per host (WP-1.5a)
+
+
+def test_connection_limit_per_host_is_bounded() -> None:
+    proxy = EgressProxy("127.0.0.1", 3128)
+    for bad in (0, 4, True):
+        with pytest.raises(FetchDenied, match="egress_connection_limit_denied"):
+            EgressProxyTransport(proxy, HOSTS, max_connections_per_host=bad)
+    assert EgressProxyTransport(proxy, HOSTS, max_connections_per_host=3)
+
+
+def test_parallel_requests_stay_within_the_per_host_limit_and_reuse_tunnels(
+    pki: Pki, proxy: FakeProxy
+) -> None:
+    proxy.concurrent = True
+    proxy.keep_alive = True
+    proxy.delay = 0.3
+    proxy.response = http(
+        "200 OK", {"Content-Type": "application/json", "Content-Length": "2"}, b"{}"
+    )
+    timings: list[RequestTiming] = []
+    client = transport(pki, proxy, max_connections_per_host=2, on_timing=timings.append)
+    url = classify_url(SEARCH_URL, HOSTS)
+    replies: list[int] = []
+
+    def one() -> None:
+        replies.append(client.get(url, Operation.SEARCH, 1000).status_code)
+
+    threads = [threading.Thread(target=one) for _ in range(6)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(10)
+    client.close()
+    assert replies == [200] * 6
+    assert proxy.peak_in_flight == 2 and proxy.peak_tunnels <= 2
+    assert len(proxy.connects) == 2  # the other four requests reused those tunnels
+    assert sum(1 for timing in timings if timing.reused_connection) == 4
+    assert all(timing.ttfb_ms >= 250 for timing in timings)
+
+
+def test_reply_carries_time_to_first_byte(pki: Pki, proxy: FakeProxy) -> None:
+    proxy.delay = 0.2
+    proxy.response = http(
+        "200 OK", {"Content-Type": "application/json", "Content-Length": "2"}, b"{}"
+    )
+    reply = transport(pki, proxy).get(classify_url(SEARCH_URL, HOSTS), Operation.SEARCH, 1000)
+    assert reply.ttfb_ms is not None and 150 <= reply.ttfb_ms <= reply.elapsed_ms
