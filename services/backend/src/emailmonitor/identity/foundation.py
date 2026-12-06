@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Connection, text
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 
 from emailmonitor.administration.api import administration_router
 from emailmonitor.associations.api import association_router
@@ -41,6 +41,18 @@ from emailmonitor.sources.api import source_router
 COOKIE = "__Host-emailmonitor_session"
 FLOW_COOKIE = "__Host-emailmonitor_login"
 CSRF_COOKIE = "__Host-emailmonitor_csrf"
+
+
+def identity_unavailable(error: SQLAlchemyError) -> bool:
+    """True only for establish_session's IDENTITY_UNAVAILABLE (no matching identity)."""
+    if not isinstance(error, DBAPIError):
+        return False
+    args = getattr(error.orig, "args", ())
+    detail = args[0] if args else None
+    return isinstance(detail, dict) and (detail.get("C"), detail.get("M")) == (
+        "P0001",
+        "IDENTITY_UNAVAILABLE",
+    )
 
 
 class MembershipUpdate(BaseModel):
@@ -193,10 +205,18 @@ VALUES(:org,:id,:actor,:action,:resource)
             except AuthenticationDenied as error:
                 raise HTTPException(401, "Authentication failed") from error
             except SQLAlchemyError as error:
+                if production_profile and not identity_unavailable(error):
+                    # Any other database failure: a server error that names nobody.
+                    return JSONResponse(
+                        {"detail": "Sign-in is temporarily unavailable"},
+                        status_code=503,
+                        headers={"Cache-Control": "no-store"},
+                    )
                 if production_profile:
                     # The issuer verified this person, but no registered identity
-                    # matches. They see only their own issuer and subject, which an
-                    # administrator needs to register them (identity_bootstrap).
+                    # matches (establish_session raised IDENTITY_UNAVAILABLE). They see
+                    # only their own issuer and subject, which an administrator needs to
+                    # register them (identity_bootstrap).
                     # No session is created and nothing else is disclosed.
                     return JSONResponse(
                         {
