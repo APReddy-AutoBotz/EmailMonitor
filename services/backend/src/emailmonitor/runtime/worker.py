@@ -30,6 +30,7 @@ from emailmonitor.runtime.signal_wake import SignalWakeState, register_signal_wa
 
 if TYPE_CHECKING:
     from emailmonitor.runtime.controlled_channel import ControlledChannel
+    from emailmonitor.runtime.live_worker import LiveWorkerComposition
 
 
 type ServiceConfig = ServiceRuntimeConfig | ProductionServiceConfig
@@ -122,6 +123,13 @@ class ServiceWorker:
             if isinstance(config, ProductionServiceConfig)
             else Settings(environment="test", fixture_mode=True)
         )
+        # Live Europe PMC (WP-1.5d-3): composed only from a production configuration
+        # that names the source, its approval, the egress proxy and the parser spool.
+        self.live: LiveWorkerComposition | None = None
+        if isinstance(config, ProductionServiceConfig) and config.live_sources:
+            from emailmonitor.runtime import live_worker
+
+            self.live = live_worker.LiveWorkerComposition(config)
         self.application.task(name="emailmonitor.service.execute", shared=False, typing=False)(
             self.execute
         )
@@ -237,6 +245,10 @@ class ServiceWorker:
         )
 
     def executor(self, progress: Progress) -> ExecutionDispatcher:
+        if self.live is not None:
+            return ExecutionDispatcher(
+                progress, live=self.live.gateway(), live_parser=self.live.parser
+            )
         if self.channel is None:
             return ExecutionDispatcher(progress)
         return ExecutionDispatcher(

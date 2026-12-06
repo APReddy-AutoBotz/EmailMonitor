@@ -175,7 +175,11 @@ def provision_tenant(
                 {"id": principals[kind], "org": organization, "kind": kind, "name": login},
             )
     live: dict[str, object] = (
-        {"live_sources": live_sources, "live_approval_reference": approval} if live_sources else {}
+        # A frozenset: the strict models refuse a list in Python mode, so a live
+        # provision run failed here before WP-1.5d-3 tested it.
+        {"live_sources": frozenset(live_sources), "live_approval_reference": approval}
+        if live_sources
+        else {}
     )
     for kind in ("worker", "publisher"):
         config = ProductionServiceConfig.model_validate(
@@ -190,6 +194,15 @@ def provision_tenant(
                 "process": {"kind": kind, "principal": principals[kind]},
                 "lease_seconds": 30 if kind == "worker" else 5,
                 **live,
+                # The live worker's fixed proxy and parser spool (WP-1.5d-3).
+                **(
+                    {
+                        "egress_proxy": "http://egress-proxy:3128",
+                        "parser_spool": "/run/em-parse-spool",
+                    }
+                    if live and kind == "worker"
+                    else {}
+                ),
             }
         )
         write_secret(out / f"{kind}.json", config.model_dump_json())
