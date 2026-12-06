@@ -3,6 +3,10 @@
 - `discovery/email_ladder.py`: per-article ladder JATS → PubMed affiliation → landing page → PDF (isolated parser), stopping at the first corresponding-author address with verbatim evidence; requests counted per step; fixtures only.
 - PubMed "Electronic address" contacts are not corresponding by default (reason `affiliation_email_unconfirmed`; WP-1.5a measured about a quarter on the wrong person); the ladder continues to the landing page and PDF and promotes the address only when that evidence shows it as corresponding (owner review, 2026-12-06).
 
+## CI: backend tests split into two parallel jobs (WP-CI)
+
+- The general backend partition runs as `backend_a` and `backend_b`, split at a fixed point in the sorted test file paths (`services/backend/tests/test_pr`; about 484 s and 471 s on a normal runner, against 962 s as one job). Each half keeps the unchanged 1,200 s wrapper budget, the same services, roles and requirements. Receipts (schema 2) carry the combined backend manifest and its pinned complement, so the join still proves the partitions are exactly the full collection; the join requires all five jobs. The 1,200 s limit is not raised.
+
 ## Europe PMC concurrency 3 and affiliation-text experiment (WP-1.5a)
 
 - Gate 1c: `live_run --concurrency` defaults to 1 again (3 only when configured); the affiliation experiment stays a report tool, not a ladder step.
