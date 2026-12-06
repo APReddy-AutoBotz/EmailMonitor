@@ -10,6 +10,7 @@ can produce a record; the database guard re-checks every one of these fields.
 from __future__ import annotations
 
 import json
+import re
 from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
@@ -21,6 +22,22 @@ from emailmonitor.sources.open_access_documents import BY_URL, OpenAccessDocumen
 from emailmonitor.sources.openaccess import LicenseCategory, PmcIdentifier, license_category
 
 JatsReason = Literal["authors_truncated"]
+# WP-1.5d: the exact live Europe PMC full-text URL, the same shape that
+# ``live_open_access_document`` (migration 0029) accepts. A live record has no
+# registered document: its URL is this one, provenance is the fetch-time digest.
+LIVE_FULL_TEXT_URL = re.compile(
+    r"https://www\.ebi\.ac\.uk/europepmc/webservices/rest/(PMC[0-9]{3,10})/fullTextXML"
+)
+
+
+def live_full_text_pmcid(url: object) -> str | None:
+    """PMCID of an exact live full-text URL, else None. Registered fixture URLs never match."""
+    if not isinstance(url, str) or url in BY_URL:
+        return None
+    match = LIVE_FULL_TEXT_URL.fullmatch(url)
+    return match.group(1) if match else None
+
+
 # Keywords are untrusted article text; the database guard enforces the same bound.
 MAX_KEYWORD = 300
 
@@ -55,7 +72,18 @@ class RetainedJats(Fact):
     @model_validator(mode="after")
     def retained_integrity(self) -> RetainedJats:
         document = BY_URL.get(self.url)
-        if (
+        live = live_full_text_pmcid(self.url)
+        if live is not None:
+            # Live provenance: one URL, one fetch-time digest, the URL's own PMCID.
+            if (
+                self.canonical_url != self.url
+                or self.requested_identifier.value != live
+                or self.acquisition_digest != self.content_digest
+                or (self.article_pmcid is not None and self.article_pmcid != live)
+                or self.license_category != license_category(self.license_url)
+            ):
+                raise ValueError("Live Open Access document provenance required")
+        elif (
             document is None
             or self.canonical_url != document.canonical_url
             or self.requested_identifier != document.identifier
@@ -120,6 +148,12 @@ def retain_jats(
         or observed.url != document.canonical_url
     ):
         raise ValueError("Registered Open Access document required")
+    return _retain(observed, document.source_url, binding, excerpts)
+
+
+def _retain(
+    observed: JatsObservation, url: str, binding: XmlBinding, excerpts: bool
+) -> RetainedJats:
     if observed.candidates and not observed.authors:
         raise ValueError("Addresses without observed authors cannot be retained")
     status: str = observed.status
@@ -127,7 +161,7 @@ def retain_jats(
     if observed.authors_truncated and status != "unsupported":
         status, reasons = "partial", ["authors_truncated"]
     record: dict[str, object] = {
-        "url": document.source_url,
+        "url": url,
         "canonical_url": observed.url,
         "requested_identifier": observed.requested_identifier.model_dump(mode="json"),
         "content_digest": observed.content_digest,
@@ -166,3 +200,29 @@ def retain_jats(
     if len(result.model_dump_json().encode()) > MAX_ENVELOPE:
         raise ValueError("Retained JATS envelope exceeds bounded ceiling")
     return result
+
+
+def retain_live_jats(
+    observed: JatsObservation,
+    url: str,
+    content_digest: str,
+    binding: XmlBinding,
+    excerpts: bool,
+) -> RetainedJats:
+    """Bind an isolated parse of a live full-text response to its URL and fetch digest.
+
+    WP-1.5d option A. ``content_digest`` is the SHA-256 the live executor recorded
+    over the exact bytes it fetched; the parser must report the same digest and the
+    PMCID of ``url``. The database guard re-checks the URL, digest and tenant
+    admission through ``live_open_access_document``.
+    """
+    observed = JatsObservation.model_validate_json(observed.model_dump_json())
+    pmcid = live_full_text_pmcid(url)
+    if (
+        pmcid is None
+        or observed.requested_identifier.value != pmcid
+        or observed.url != url
+        or observed.content_digest != content_digest
+    ):
+        raise ValueError("Live Open Access document required")
+    return _retain(observed, url, binding, excerpts)
