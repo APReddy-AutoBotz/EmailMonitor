@@ -14,7 +14,7 @@ from emailmonitor.results.broker import ExportEvent
 from emailmonitor.runtime.authority import ServiceWork
 from emailmonitor.runtime.database import ServiceDatabase
 from emailmonitor.runtime.publisher import PublisherCleanupError, PublisherError
-from emailmonitor.runtime.worker import ServiceRuntimeConfig, broker_application
+from emailmonitor.runtime.worker import ServiceConfig, broker_application
 
 
 def _claim_receipt(failure: Exception, operation: str, purpose: str | None) -> str | None:
@@ -26,7 +26,7 @@ def _claim_receipt(failure: Exception, operation: str, purpose: str | None) -> s
         return None
 
 
-def publish_service_once(config: ServiceRuntimeConfig, *, diagnostic: bool = False) -> int:
+def publish_service_once(config: ServiceConfig, *, diagnostic: bool = False) -> int:
     if config.process.kind != "publisher":
         raise ValueError("Publisher principal required")
     database = ServiceDatabase(config.database_url, config.process)
