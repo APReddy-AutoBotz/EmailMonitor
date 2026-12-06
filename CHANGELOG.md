@@ -1,3 +1,7 @@
+## Discovery merge and order (WP-2.2)
+
+- `discovery/merge.py`: merge works across sources by DOI, PMCID, then normalised title plus year, never across conflicting identifiers; newest first inside the year range. Used by the all-sources discovery.
+
 ## Live Europe PMC admission fences (WP-1.5d-1)
 
 - Migration `0029_live_europe_pmc`: live catalog row `europe-pmc-live` (www.ebi.ac.uk only), owner-written `tenant_live_sources`, and admission helpers; every fixture fence widened to also admit live work for an enabled tenant with an approved live policy and an exact Europe PMC REST URL. Enabled for no tenant.
