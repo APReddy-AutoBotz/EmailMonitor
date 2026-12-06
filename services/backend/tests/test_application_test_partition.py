@@ -12,12 +12,14 @@ from typing import Any
 import application_test_partition as partition
 import pytest
 
-OTHER = "tests/test_other.py::test_other"
+OTHER = "tests/test_other.py::test_other"  # sorts after the split: backend_b
+OTHER_A = "services/backend/tests/test_alpha.py::test_alpha"  # before the split: backend_a
 FULL = [
     *partition.RESERVED_SQL,
     *partition.CAPACITY_EXTRA,
     *partition.CONTEXT_SQL,
     *partition.INTEGRATION_SQL,
+    OTHER_A,
     OTHER,
 ]
 TREE = "a" * 40
@@ -40,7 +42,8 @@ def completed(profile: str) -> partition.PartitionProof:
 
 def receipts() -> dict[str, str]:
     return {
-        "BACKEND_RESULT": "success",
+        "BACKEND_A_RESULT": "success",
+        "BACKEND_B_RESULT": "success",
         "OUTCOME_SQL_RESULT": "success",
         "CAPACITY_SQL_RESULT": "success",
         "STATIC_RESULT": "success",
@@ -97,7 +100,7 @@ def test_measured_sql_move_is_explicit_and_preserves_unique_membership() -> None
     )
     assigned = partition.partitions(FULL)
     assert all(assigned["capacity_sql"].count(node) == 1 for node in moved)
-    assert not set(moved) & set(assigned["backend"])
+    assert not set(moved) & set(assigned["backend_a"] + assigned["backend_b"])
 
 
 def test_each_new_capacity_node_is_required_once_and_refuses_collision() -> None:
@@ -123,7 +126,8 @@ def test_context_sql_inventory_is_required_once_and_cannot_be_skipped() -> None:
     result = partition.partitions(FULL)
     for node in partition.CONTEXT_SQL:
         assert result["capacity_sql"].count(node) == 1
-        assert node not in result["backend"] and node not in result["outcome_sql"]
+        assert node not in result["backend_a"] + result["backend_b"]
+        assert node not in result["outcome_sql"]
         for mutation in ("missing", "duplicate"):
             changed = FULL.copy()
             changed.remove(node) if mutation == "missing" else changed.append(node)
@@ -139,7 +143,8 @@ def test_integrated_history_and_deletion_sql_are_required_exactly_once() -> None
     result = partition.partitions(FULL)
     for node in partition.INTEGRATION_SQL:
         assert result["capacity_sql"].count(node) == 1
-        assert node not in result["backend"] and node not in result["outcome_sql"]
+        assert node not in result["backend_a"] + result["backend_b"]
+        assert node not in result["outcome_sql"]
         for mutation in ("missing", "renamed", "duplicate"):
             changed = FULL.copy()
             if mutation == "missing":
@@ -159,9 +164,12 @@ def test_new_tests_are_never_omitted_from_exact_disjoint_multiset_union() -> Non
         n for n in partition.RESERVED_SQL if n not in partition.CAPACITY_SQL
     ]
     assert result["capacity_sql"] == list(partition.CAPACITY_SQL)
-    assert result["backend"] == [OTHER, nodes[-1]]
+    # test_new.py sorts before the split, so it joins backend_a.
+    assert result["backend_a"] == [OTHER_A, nodes[-1]]
+    assert result["backend_b"] == [OTHER]
     counts = [Counter(result[p]) for p in partition.PROFILES]
-    assert all(not counts[i] & counts[j] for i in range(3) for j in range(i + 1, 3))
+    size = len(counts)
+    assert all(not counts[i] & counts[j] for i in range(size) for j in range(i + 1, size))
     assert sum(counts, Counter()) == Counter(nodes)
     assert partition.manifest(nodes) == partition.manifest(list(reversed(nodes)))
     assert partition.manifest(nodes) != partition.manifest([*nodes, OTHER])
@@ -207,7 +215,7 @@ def test_receipt_requires_exact_successful_execution(profile: str, mutation: str
 
 @pytest.mark.parametrize("mutation", ["selected", "deselected", "discovered"])
 def test_collection_finish_detects_late_selection_changes(mutation: str) -> None:
-    proof = completed("backend")
+    proof = completed("backend_a")
     items = [SimpleNamespace(nodeid=OTHER)]
     if mutation == "selected":
         items.append(SimpleNamespace(nodeid=partition.OUTCOME))
@@ -225,10 +233,12 @@ def test_environment_cannot_inject_selectors_or_plugins(
 ) -> None:
     monkeypatch.setattr(partition, "source_tree", lambda: pytest.fail("source access"))
     with pytest.raises(partition.PartitionRefused, match="application_pytest_override_refused"):
-        partition.run("backend", {key: "injected"})
+        partition.run("backend_a", {key: "injected"})
 
 
-@pytest.mark.parametrize("arguments", [[], [""], ["-k"], ["backend", "-k", "x"], [OTHER]])
+@pytest.mark.parametrize(
+    "arguments", [[], [""], ["-k"], ["backend"], ["backend_a", "-k", "x"], [OTHER]]
+)
 def test_entrypoint_cannot_run_arbitrary_commands_or_selectors(arguments: list[str]) -> None:
     assert partition.main(arguments) == 1
 
@@ -281,7 +291,7 @@ def test_join_rejects_incomplete_mismatched_or_malformed_receipts(
     elif mutation == "skip":
         value["skipped"] = 1
     elif mutation == "role":
-        value["profile"] = "backend"
+        value["profile"] = "backend_a"
     elif mutation == "count":
         value["full"]["count"] += 1
     elif mutation == "hash":
@@ -301,7 +311,7 @@ def test_join_rejects_incomplete_mismatched_or_malformed_receipts(
     raw = {
         "missing": "",
         "malformed": "[",
-        "duplicate_key": raw[:-1] + ',"schema":1}',
+        "duplicate_key": raw[:-1] + ',"schema":2}',
         "oversize": " " * 4097,
     }.get(mutation, raw)
     environment["OUTCOME_SQL_RECEIPT"] = raw
@@ -352,7 +362,7 @@ def test_join_rejects_bad_third_receipt(monkeypatch: pytest.MonkeyPatch, mutatio
     if mutation == "missing":
         raw = ""
     elif mutation == "swapped":
-        raw = environment["BACKEND_RECEIPT"]
+        raw = environment["BACKEND_A_RECEIPT"]
     environment["CAPACITY_SQL_RECEIPT"] = raw
     with pytest.raises((partition.PartitionRefused, ValueError)):
         partition.join(environment)
@@ -414,6 +424,7 @@ def test_actual_pytest_lifecycle_enforces_assigned_nodes_and_zero_skips(
             argument = "case" if variants else ""
             source += f"def {name}({argument}):\n    {body}\n"
         (tmp_path / filename).write_text(source)
+    (directory / "test_alpha.py").write_text(f"def test_alpha():\n    {body}\n")
     # Exercise the same explicit AnyIO plugin used by the full backend.
     (tmp_path / "tests/test_other.py").write_text(
         "import pytest\n@pytest.fixture\ndef anyio_backend(): return 'asyncio'\n"
@@ -457,7 +468,7 @@ except p.PartitionRefused:
 
 @pytest.mark.parametrize("outcome", ["skipped", "failed"])
 def test_collection_skip_or_error_prevents_receipt(outcome: str) -> None:
-    proof = completed("backend")
+    proof = completed("backend_a")
     proof.pytest_collectreport(SimpleNamespace(outcome=outcome))  # type: ignore[arg-type]
     with pytest.raises(partition.PartitionRefused):
         proof.receipt(0, TREE, CONFIG)
@@ -465,7 +476,7 @@ def test_collection_skip_or_error_prevents_receipt(outcome: str) -> None:
 
 @pytest.mark.parametrize("mutation", ["removed", "deselected", "repeat"])
 def test_external_preselection_or_repeated_classification_refuses(mutation: str) -> None:
-    proof = partition.PartitionProof("backend")
+    proof = partition.PartitionProof("backend_a")
     proof.discovered = FULL.copy()
     items = [SimpleNamespace(nodeid=node) for node in FULL]
     if mutation == "removed":
@@ -493,16 +504,16 @@ def test_runner_binds_fixed_pytest_config_and_rechecks_source_after_execution(
         assert arguments == list(partition.ARGUMENTS)
         assert os.environ["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] == "1"
         assert Path.cwd() == partition.ROOT
-        assert len(plugins) == 1 and plugins[0].profile == "backend"
-        plugins[0].__dict__.update(completed("backend").__dict__)
+        assert len(plugins) == 1 and plugins[0].profile == "backend_a"
+        plugins[0].__dict__.update(completed("backend_a").__dict__)
         return 1 if mutation == "failure" else 0
 
     monkeypatch.setattr(pytest, "main", execute)
     if mutation == "none":
-        assert partition.run("backend", {})["executed"] == partition.manifest([OTHER])
+        assert partition.run("backend_a", {})["executed"] == partition.manifest([OTHER_A])
     else:
         with pytest.raises(partition.PartitionRefused):
-            partition.run("backend", {})
+            partition.run("backend_a", {})
 
 
 @pytest.mark.parametrize("success", [True, False])
@@ -515,23 +526,23 @@ def test_output_is_one_bounded_receipt_only_after_verified_execution(
     def execute(*args: object) -> dict[str, Any]:
         if not success:
             raise partition.PartitionRefused("incomplete")
-        return completed("backend").receipt(0, TREE, CONFIG)
+        return completed("backend_a").receipt(0, TREE, CONFIG)
 
     monkeypatch.setattr(partition, "run", execute)
-    assert partition.main(["backend"]) == (0 if success else 1)
+    assert partition.main(["backend_a"]) == (0 if success else 1)
     if success:
         lines = output.read_text().splitlines()
         assert len(lines) == 1 and lines[0].startswith("partition_receipt=")
-        partition.decode_receipt(lines[0].split("=", 1)[1], "backend")
+        partition.decode_receipt(lines[0].split("=", 1)[1], "backend_a")
     else:
         assert not output.exists()
 
 
 def test_receipts_cannot_be_swapped(monkeypatch: pytest.MonkeyPatch) -> None:
     environment = receipts()
-    environment["BACKEND_RECEIPT"], environment["OUTCOME_SQL_RECEIPT"] = (
+    environment["BACKEND_A_RECEIPT"], environment["OUTCOME_SQL_RECEIPT"] = (
         environment["OUTCOME_SQL_RECEIPT"],
-        environment["BACKEND_RECEIPT"],
+        environment["BACKEND_A_RECEIPT"],
     )
     with pytest.raises(partition.PartitionRefused):
         partition.join(environment)
