@@ -14,7 +14,7 @@ from collections.abc import Mapping
 from emailmonitor.config import Settings
 from emailmonitor.extraction.jats import JatsObservation
 from emailmonitor.extraction.xml_retained import MAX_ENVELOPE
-from emailmonitor.fetching.fixture import require_fixture
+from emailmonitor.fetching.fixture import require_fixture_or_live
 from emailmonitor.fetching.safety import IsolationUnavailable
 from emailmonitor.parsing import xml_channel
 from emailmonitor.parsing.jats_protocol import JatsExpectation, encode_input
@@ -68,7 +68,9 @@ def decode_output(output: bytes, data: bytes, expected: JatsExpectation) -> Jats
 
 
 def parse_isolated(settings: Settings, data: bytes, expected: JatsExpectation) -> JatsObservation:
-    require_fixture(settings)
+    # Fixture mode, or production with the approved live source (WP-1.5d). The
+    # sandbox is the same network-none container either way.
+    require_fixture_or_live(settings)
     framed = encode_input(data, expected)
     image_metadata = json.loads(xml_channel._docker("image", "inspect", xml_channel.IMAGE))[0]
     image_id = image_metadata.get("Id", "")

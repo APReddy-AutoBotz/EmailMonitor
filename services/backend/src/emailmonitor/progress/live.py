@@ -1,0 +1,148 @@
+"""Live Europe PMC work in the durable job path (WP-1.5d option A, document 96 section 7).
+
+Selected by ``ExecutionDispatcher`` only for a server-claimed work item whose URL is
+an exact Europe PMC search or full-text URL, and only when the deployment composed a
+live gateway. Every check of the fixture path applies, plus the live gate at each
+step: the process configuration (``Settings.live_sources``), the tenant's own
+``tenant_live_sources`` row and current approved live policy (SQL
+``live_source_admitted``), and the job's server-chosen ``europe-pmc-live`` source.
+
+Search pages: the planned URL is fetched once through the gateway (egress proxy,
+throttle, back-off, stop on 401/403); only full-text URLs built from PMCIDs of
+open-access hits held in Europe PMC become article work, and the next page is the
+same search with the provider's cursor. Links inside responses are never requested.
+Articles: the full text is fetched once, parsed in the network-none sandbox and
+retained under the fetch-time digest (``OaExtraction.isolated_live``).
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable
+from typing import Protocol
+
+from emailmonitor.administration.admission import Admission
+from emailmonitor.discovery.planning import LIVE_SOURCE
+from emailmonitor.discovery.search import SearchPage
+from emailmonitor.discovery.state import DiscoveryState
+from emailmonitor.extraction.jats_retained import live_full_text_pmcid
+from emailmonitor.extraction.jats_service import JatsParser, OaExtraction
+from emailmonitor.fetching.europepmc import EuropePmcRequest
+from emailmonitor.fetching.safety import IsolationUnavailable
+from emailmonitor.organizations.database import AuthorizationDenied
+from emailmonitor.progress.binding import bound
+from emailmonitor.progress.service import Progress, Work
+from emailmonitor.sources.europepmc_search import EuropePmcSearchPage, next_page_url
+from emailmonitor.sources.openaccess import PmcIdentifier, open_access_url
+
+SEARCH_URL = re.compile(r"https://www\.ebi\.ac\.uk/europepmc/webservices/rest/search\?[^#\s]+")
+# SearchPage.articles holds at most 500 URLs; a planned page holds at most 100 hits.
+MAX_PAGE_ARTICLES = 100
+
+
+class LiveGateway(Protocol):
+    """The deployment's live Europe PMC gateway (``EuropePmcLiveGateway``)."""
+
+    def search_at(self, url: str) -> tuple[EuropePmcSearchPage, str]: ...
+
+    def fetch(self, request: EuropePmcRequest) -> object: ...
+
+
+def is_live_url(url: str) -> bool:
+    return live_full_text_pmcid(url) is not None or SEARCH_URL.fullmatch(url) is not None
+
+
+def search_page(url: str, page: EuropePmcSearchPage, digest: str) -> SearchPage:
+    """The durable discovery observation for one fetched live search page."""
+    articles: list[str] = []
+    for hit in page.hits[:MAX_PAGE_ARTICLES]:
+        if hit.full_text_xml_available and hit.pmcid is not None:
+            article = open_access_url(PmcIdentifier(value=hit.pmcid))
+            if live_full_text_pmcid(article) is not None and article not in articles:
+                articles.append(article)
+    next_url = (
+        None
+        if page.exhausted or page.next_cursor_mark is None
+        else next_page_url(url, page.next_cursor_mark)
+    )
+    return SearchPage(
+        url=url,
+        digest=digest,
+        articles=articles,
+        next_url=next_url,
+        reported_total=min(page.hit_count, 1_000_000),
+        exhausted=next_url is None,
+        selector_valid=True,
+    )
+
+
+class LiveEuropePmcJourney:
+    def __init__(
+        self, progress: Progress, gateway: LiveGateway, *, parser: JatsParser | None = None
+    ) -> None:
+        if "europe-pmc" not in progress.settings.live_sources:
+            raise IsolationUnavailable("live_source_not_configured")
+        self.progress, self.gateway, self.parser = progress, gateway, parser
+        self.oa = OaExtraction(progress.database, progress.token, progress.settings)
+
+    def _full_text(self, url: str) -> bytes:
+        pmcid = live_full_text_pmcid(url)
+        if pmcid is None:
+            raise AuthorizationDenied()
+        response = self.gateway.fetch(EuropePmcRequest(pmcid=PmcIdentifier(value=pmcid)))
+        body = getattr(response, "body", None)
+        if type(body) is not bytes:
+            raise AuthorizationDenied()
+        return body
+
+    def process(self, work: Work, *, after_observation: Callable[[], None] | None = None) -> str:
+        if after_observation is not None and not callable(after_observation):
+            raise TypeError("Trusted completion callback required")
+        if not is_live_url(work.url):
+            raise AuthorizationDenied()
+        lease = work.lease
+        org, job = lease.organization, lease.job
+        with bound(lease):
+            current, request = self.progress.discovery.read_for_work(org, job)
+            # The job's source is chosen by the server at planning time; a live URL
+            # never runs under another source, and reuse never acquires live bytes.
+            if current["source_id"] != LIVE_SOURCE or request.reuse is not None:
+                raise AuthorizationDenied()
+            revision = int(str(current["revision"]))
+            if work.kind == "discover":
+                if live_full_text_pmcid(work.url) is not None:
+                    raise AuthorizationDenied()
+                state = DiscoveryState.model_validate(current["checkpoint"])
+                if work.url not in state.pages:
+                    if work.url != state.next_url:
+                        raise AuthorizationDenied()
+                    # Search authority (process, policy, tenant row) before any request.
+                    self.progress.discovery.prepare_live_search(org, job, work.url)
+                    with Admission(
+                        self.progress.database, self.progress.token, self.progress.settings
+                    ).fixture(org, job, work.url):
+                        page, digest = self.gateway.search_at(work.url)
+                    self.progress.discovery.commit(
+                        org, job, revision, search_page(work.url, page, digest)
+                    )
+                return self.progress.finish(work)
+            if live_full_text_pmcid(work.url) is None:
+                raise AuthorizationDenied()
+            existing = next(
+                (
+                    r
+                    for r in self.progress.extraction.read(org, job)
+                    if r["article_url"] == work.url
+                ),
+                None,
+            )
+            if existing is None:
+                existing = self.oa.isolated_live(
+                    org, job, work.url, revision, self._full_text, parser=self.parser
+                )
+            if after_observation is not None:
+                after_observation()
+            batch = self.progress.associations.derive(
+                org, job, work.url, int(str(existing["revision"]))
+            )
+            return self.progress.finish(work, batch)
