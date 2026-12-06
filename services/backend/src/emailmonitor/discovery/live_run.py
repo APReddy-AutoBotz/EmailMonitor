@@ -3,15 +3,16 @@
 Usage, inside an application container of the Compose deployment (document 95):
 
     python -m emailmonitor.discovery.live_run --tenant UUID --query "myocardial infarction" \
-        --months 24 --max-results 100 --out /exports/run.xlsx
+        --months 24 --target-contacts 100 --out /exports/run.xlsx
 
 Controls, all checked before any network request:
 
 * **Per-tenant flag, off by default.** ``EM_LIVE_EUROPE_PMC_TENANTS`` lists the
   tenant ids allowed to run live Europe PMC. Any other tenant is refused.
 * **Owner approval reference** ``EM_LIVE_EUROPE_PMC_APPROVAL`` (the decision id) is
-  required and becomes the connector's ``LiveSourceApproval`` (1 request/s,
-  concurrency 1, raw retention 0 hours).
+  required and becomes the connector's ``LiveSourceApproval`` (request starts at
+  most 1/s, ``--concurrency`` 1-3 requests open at once with automatic fall-back to
+  1 on 429/503 or a time-to-first-byte rise, raw retention 0 hours).
 * **Egress only through the proxy** ``EM_EGRESS_PROXY`` via the production transport
   (WP-1.2); only ``www.ebi.ac.uk`` is reachable.
 
@@ -33,7 +34,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 from uuid import UUID
 
 from emailmonitor.discovery.openaccess_live import live_europe_pmc_orchestrator
@@ -45,6 +46,7 @@ from emailmonitor.fetching.egress import RequestTiming, europe_pmc_transport
 from emailmonitor.fetching.safety import FetchDenied
 from emailmonitor.results.render import RenderDenied, safe_csv, xlsx_bytes
 from emailmonitor.sources.europepmc_live import (
+    EUROPE_PMC_MAX_CONCURRENCY,
     EUROPE_PMC_MIN_INTERVAL_SECONDS,
     LiveApiLimits,
     LiveSourceApproval,
@@ -56,7 +58,24 @@ APPROVAL_VALIDITY = timedelta(days=1)
 MAX_TARGET_CONTACTS = 1000
 # The connector approval caps articles per job at 500 (LiveApiLimits).
 MAX_ARTICLES = 500
-TransportFactory = Callable[[str, Callable[[RequestTiming], None]], ProtectedTransport]
+# Owner decision at gate 1c (document 19): default 1; 2-3 only when configured
+# (--concurrency), with the automatic fall-back to 1.
+DEFAULT_CONCURRENCY = 1
+# A 429/503 back-off up to this long is waited out (Retry-After honoured, nothing
+# requested meanwhile); a longer one ends the run with the results so far.
+BACKOFF_WAIT_SECONDS = 120.0
+
+
+class TransportFactory(Protocol):
+    def __call__(
+        self,
+        proxy_url: str,
+        on_timing: Callable[[RequestTiming], None],
+        *,
+        max_connections: int,
+    ) -> ProtectedTransport: ...
+
+
 CONTACT_COLUMNS = [
     "Name",
     "First name",
@@ -122,7 +141,9 @@ class LiveRunConfig:
         if tenant not in self.enabled_tenants:
             raise FetchDenied("live_source_not_enabled_for_tenant")
 
-    def approval(self, now: datetime, max_articles: int) -> LiveSourceApproval:
+    def approval(
+        self, now: datetime, max_articles: int, concurrency: int = 1
+    ) -> LiveSourceApproval:
         if not self.approval_reference:
             raise FetchDenied("live_source_approval_missing")
         return LiveSourceApproval(
@@ -131,7 +152,7 @@ class LiveRunConfig:
             permission_reference=self.approval_reference,
             valid_until=now + APPROVAL_VALIDITY,
             limits=LiveApiLimits(
-                max_concurrent_requests=1,
+                max_concurrent_requests=concurrency,
                 min_request_interval_seconds=EUROPE_PMC_MIN_INTERVAL_SECONDS,
                 max_articles_per_job=max_articles,
             ),
@@ -337,6 +358,7 @@ def execute(
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
     throttle: SourceThrottle | None = None,
     monotonic: Callable[[], float] = time.monotonic,
+    concurrency: int = DEFAULT_CONCURRENCY,
 ) -> LiveRunOutput:
     """Run one live Europe PMC search for a flagged tenant; nothing is written."""
     config = LiveRunConfig.from_environment(env)
@@ -345,13 +367,19 @@ def execute(
         raise FetchDenied("target_contacts_out_of_bounds")
     if not 1 <= max_articles <= MAX_ARTICLES:
         raise FetchDenied("max_articles_out_of_bounds")
+    if type(concurrency) is not int or not 1 <= concurrency <= EUROPE_PMC_MAX_CONCURRENCY:
+        raise FetchDenied("concurrency_out_of_bounds")
     started_at = now()
     query = window_query(keyword, started_at.date(), months)
-    approval = config.approval(started_at, max_articles)
+    approval = config.approval(started_at, max_articles, concurrency)
     timings: list[RequestTiming] = []
-    transport = transport_factory(config.proxy_url, timings.append)
+    transport = transport_factory(config.proxy_url, timings.append, max_connections=concurrency)
     orchestrator, gateway = live_europe_pmc_orchestrator(
-        approval, transport, reference_year=started_at.year, throttle=throttle
+        approval,
+        transport,
+        reference_year=started_at.year,
+        throttle=throttle,
+        backoff_wait_seconds=BACKOFF_WAIT_SECONDS,
     )
     clock = monotonic()
     milestones: dict[str, float] = {}
@@ -369,6 +397,7 @@ def execute(
             max_articles=max_articles,
             target_roles="corresponding",
             on_article=progress,
+            concurrency=concurrency,
         )
     finally:
         close = getattr(transport, "close", None)
@@ -401,6 +430,12 @@ def execute(
         "stop_reason": stop_reason,
         "search_pages": pages,
         "requests_made": gateway.requests_made,
+        "concurrency": gateway.concurrency,
+        "backoff": {
+            "waits": gateway.backoff_waits,
+            "waited_seconds": round(gateway.backoff_waited_seconds, 1),
+            "wait_limit_seconds": BACKOFF_WAIT_SECONDS,
+        },
         "hit_count_reported": result.hit_count_reported,
         "articles_examined": result.total_articles_scanned,
         "articles_with_full_text": result.articles_with_full_text,
@@ -436,6 +471,7 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
     parser.add_argument("--months", type=int, default=24)
     parser.add_argument("--target-contacts", type=int, default=100)
     parser.add_argument("--max-articles", type=int, default=MAX_ARTICLES)
+    parser.add_argument("--concurrency", type=int, default=DEFAULT_CONCURRENCY)
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args(argv)
     try:
@@ -445,6 +481,7 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
             months=args.months,
             target_contacts=args.target_contacts,
             max_articles=args.max_articles,
+            concurrency=args.concurrency,
             out=args.out,
             env=os.environ if env is None else env,
         )

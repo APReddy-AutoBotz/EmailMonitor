@@ -3,6 +3,13 @@
 - `discovery/email_ladder.py`: per-article ladder JATS → PubMed affiliation → landing page → PDF (isolated parser), stopping at the first corresponding-author address with verbatim evidence; requests counted per step; fixtures only.
 - PubMed "Electronic address" contacts are not corresponding by default (reason `affiliation_email_unconfirmed`; WP-1.5a measured about a quarter on the wrong person); the ladder continues to the landing page and PDF and promotes the address only when that evidence shows it as corresponding (owner review, 2026-12-06).
 
+## Europe PMC concurrency 3 and affiliation-text experiment (WP-1.5a)
+
+- Gate 1c: `live_run --concurrency` defaults to 1 again (3 only when configured); the affiliation experiment stays a report tool, not a ladder step.
+- `sources/europepmc_live.py`: `SourceThrottle` allows up to 3 requests in flight with starts at least 1 s apart and falls back to 1 on any 429/503 or a TTFB median rise above 50 % over the first 20 requests; a source back-off is waited out (at most 120 s per run) or ends the run cleanly (`source_backoff`, `source_stopped`).
+- `discovery/openaccess_orchestrator.py`: ordered prefetch; a rate-limited search page is retried once; `live_run --concurrency` and a `backoff` summary.
+- `discovery/affiliation_experiment.py`: report-only comparison of affiliation-text addresses (`resultType=core`) with JATS contacts; the extraction ladder is unchanged. Counts-only reports in `reports/wp-1.5a-*.json`.
+
 ## Production service profile design (WP-1.4 item 3)
 
 - Document 96: design for an explicit production profile (`api`, `worker`, `publisher`, `migrate`) beside the unchanged test runtime, approved at gate 1b with decisions D8 (own Google OAuth client through a generic OIDC adapter) and P1–P3. Design only; no code.
