@@ -1,0 +1,291 @@
+"""Provision database logins and service configuration for the production profile (WP-1.5e).
+
+Runs once per deployment (``logins``) and once per organisation (``tenant``) in a
+one-off Compose container on ``em-internal``
+(``python -m emailmonitor.runtime.provision``), with the PostgreSQL administrator URL
+read from a secret file. It never prints a password or URL.
+
+* ``logins`` creates the API logins: ``em_api`` (member of ``emailmonitor_runtime``)
+  and ``em_auth`` (member of ``emailmonitor_authenticator``), both NOSUPERUSER and
+  NOBYPASSRLS. Generated passwords go only into the secrets directory.
+* ``tenant --organization <id>`` creates the tenant's worker and publisher logins
+  (``em_worker_<8 hex>``, ``em_publisher_<8 hex>``), registers them as active service
+  principals of that organisation, and writes ``worker.json`` and ``publisher.json``
+  (``ProductionServiceConfig``). With ``--identity-file`` (the owner's OIDC client
+  block, written by the owner) it also writes ``api.json`` (``ProductionAPI``);
+  without it, ``api.json`` is not written.
+
+An existing login is never altered and its password is never rotated here; an
+existing configuration file is never overwritten. Every file is written with mode
+0600 into ``--secrets``, which must be outside the repository.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import secrets
+import sys
+from pathlib import Path
+from typing import Any
+from urllib.parse import quote
+from uuid import UUID, uuid4
+
+# The repository root locally, /opt/emailmonitor in the image: never a secrets location.
+REPOSITORY = Path(__file__).resolve().parents[5]
+_LOGIN = re.compile(r"^em_(api|auth|worker_[0-9a-f]{8}|publisher_[0-9a-f]{8})$")
+
+
+class Refused(Exception):
+    """Fixed refusal reason, safe to print."""
+
+
+def secrets_dir(value: Path) -> Path:
+    path = value.resolve()
+    if path == REPOSITORY or REPOSITORY in path.parents:
+        raise Refused("secrets_inside_repository")
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def write_secret(path: Path, data: str) -> None:
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        descriptor = os.open(path, flags, 0o600)
+    except FileExistsError:
+        raise Refused(f"exists_{path.name}") from None
+    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+        handle.write(data)
+
+
+def read_url(path: Path) -> str:
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > 1024:
+        raise Refused("admin_url_file_invalid")
+    return path.read_text(encoding="ascii").strip()
+
+
+def database_name(admin_url: str) -> str:
+    from urllib.parse import urlsplit
+
+    parsed = urlsplit(admin_url)
+    name = parsed.path.removeprefix("/")
+    if (
+        parsed.scheme != "postgresql+pg8000"
+        or parsed.hostname != "postgres"
+        or parsed.port != 5432
+        or not re.fullmatch(r"[a-z_][a-z0-9_]{0,62}", name)
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise Refused("admin_url_invalid")
+    return name
+
+
+def database_url(login: str, password: str, database: str) -> str:
+    return f"postgresql+pg8000://{login}:{quote(password, safe='')}@postgres:5432/{database}"
+
+
+def ensure_login(connection: Any, login: str, group: str) -> str | None:
+    """Create ``login`` in ``group``; return its new password, or None if it exists."""
+    from sqlalchemy import text
+
+    if not _LOGIN.fullmatch(login) or group not in {
+        "emailmonitor_runtime",
+        "emailmonitor_authenticator",
+        "emailmonitor_worker",
+        "emailmonitor_publisher",
+    }:
+        raise Refused("login_name_invalid")
+    exists = connection.execute(
+        text("SELECT 1 FROM pg_roles WHERE rolname=:name"), {"name": login}
+    ).first()
+    if exists is not None:
+        return None
+    password = secrets.token_urlsafe(32)
+    # Utility statements take no bind parameters, so PostgreSQL quotes the values
+    # itself (format %I/%L); the login and group are also from closed sets above.
+    statement = connection.execute(
+        text(
+            "SELECT format('CREATE ROLE %I LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE "
+            "NOCREATEDB NOREPLICATION PASSWORD %L IN ROLE %I', "
+            "CAST(:login AS text), CAST(:password AS text), CAST(:grp AS text))"
+        ),
+        {"login": login, "password": password, "grp": group},
+    ).scalar_one()
+    connection.exec_driver_sql(statement)
+    return password
+
+
+def provision_logins(engine: Any, out: Path, database: str) -> dict[str, object]:
+    created: list[str] = []
+    with engine.begin() as connection:
+        for login, group, name in (
+            ("em_api", "emailmonitor_runtime", "api_runtime_database_url"),
+            ("em_auth", "emailmonitor_authenticator", "api_authentication_database_url"),
+        ):
+            password = ensure_login(connection, login, group)
+            if password is not None:
+                write_secret(out / name, database_url(login, password, database))
+                created.append(login)
+    return {"created_logins": created}
+
+
+def provision_tenant(
+    engine: Any,
+    out: Path,
+    organization: UUID,
+    *,
+    database: str,
+    broker_url: str,
+    live_sources: list[str],
+    approval: str | None,
+    identity: dict[str, object] | None,
+    public_origin: str,
+) -> dict[str, object]:
+    from sqlalchemy import text
+
+    from emailmonitor.runtime.production_api import ProductionAPI
+    from emailmonitor.runtime.production_config import ProductionServiceConfig, production_queue
+
+    suffix = organization.hex[:8]
+    principals: dict[str, UUID] = {}
+    urls: dict[str, str] = {}
+    with engine.begin() as connection:
+        found = connection.execute(
+            text("SELECT status FROM emailmonitor.organizations WHERE id=:id"),
+            {"id": organization},
+        ).first()
+        if found is None or found[0] != "active":
+            raise Refused("organization_not_active")
+        for kind in ("worker", "publisher"):
+            login = f"em_{kind}_{suffix}"
+            password = ensure_login(connection, login, f"emailmonitor_{kind}")
+            if password is None:
+                raise Refused(f"login_exists_{kind}")
+            principals[kind] = uuid4()
+            urls[kind] = database_url(login, password, database)
+            connection.execute(
+                text(
+                    "INSERT INTO emailmonitor.service_principals "
+                    "(id,organization_id,login_oid,login_name,kind,active) "
+                    "SELECT :id,:org,oid,rolname,:kind,true FROM pg_roles WHERE rolname=:name"
+                ),
+                {"id": principals[kind], "org": organization, "kind": kind, "name": login},
+            )
+    live: dict[str, object] = (
+        {"live_sources": live_sources, "live_approval_reference": approval} if live_sources else {}
+    )
+    for kind in ("worker", "publisher"):
+        config = ProductionServiceConfig.model_validate(
+            {
+                "environment": "production",
+                "profile": "production-service",
+                "database_url": urls[kind],
+                "broker_url": broker_url,
+                "internal_network_plaintext": True,
+                "queue": production_queue(organization),
+                "organization": organization,
+                "process": {"kind": kind, "principal": principals[kind]},
+                "lease_seconds": 30 if kind == "worker" else 5,
+                **live,
+            }
+        )
+        write_secret(out / f"{kind}.json", config.model_dump_json())
+    written = ["worker.json", "publisher.json"]
+    if identity is not None:
+        runtime = (out / "api_runtime_database_url").read_text(encoding="ascii").strip()
+        authentication = (
+            (out / "api_authentication_database_url").read_text(encoding="ascii").strip()
+        )
+        api = ProductionAPI.model_validate(
+            {
+                "environment": "production",
+                "profile": "production-service",
+                "runtime_database_url": runtime,
+                "authentication_database_url": authentication,
+                "internal_network_plaintext": True,
+                "bindings": {
+                    "tenants": [
+                        {
+                            "organization": organization,
+                            "worker": principals["worker"],
+                            "publisher": principals["publisher"],
+                        }
+                    ]
+                },
+                "identity": identity,
+                "public_origin": public_origin,
+                "certificate": Path("/run/secrets/api_certificate"),
+                "private_key": Path("/run/secrets/api_private_key"),
+                "egress_proxy": "http://egress-proxy:3128",
+                **live,
+            }
+        )
+        write_secret(out / "api.json", api.model_dump_json())
+        written.append("api.json")
+    return {
+        "organization": str(organization),
+        "worker_principal": str(principals["worker"]),
+        "publisher_principal": str(principals["publisher"]),
+        "written": written,
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Provision production logins and configuration")
+    parser.add_argument("command", choices=("logins", "tenant"))
+    parser.add_argument("--admin-url-file", type=Path, required=True)
+    parser.add_argument("--secrets", type=Path, required=True)
+    parser.add_argument("--organization", type=UUID)
+    parser.add_argument("--broker-url-file", type=Path)
+    parser.add_argument("--identity-file", type=Path)
+    parser.add_argument("--public-origin", default="https://localhost:8443")
+    parser.add_argument("--live-source", action="append", default=[], choices=["europe-pmc"])
+    parser.add_argument("--live-approval-reference")
+    options = parser.parse_args(argv)
+    try:
+        from sqlalchemy import create_engine
+
+        out = secrets_dir(options.secrets)
+        admin_url = read_url(options.admin_url_file)
+        database = database_name(admin_url)
+        engine = create_engine(admin_url, hide_parameters=True)
+        try:
+            if options.command == "logins":
+                result = provision_logins(engine, out, database)
+            else:
+                if options.organization is None or options.broker_url_file is None:
+                    raise Refused("organization_and_broker_required")
+                identity = None
+                if options.identity_file is not None:
+                    if options.identity_file.stat().st_size > 16_384:
+                        raise Refused("identity_file_invalid")
+                    identity = json.loads(options.identity_file.read_text(encoding="utf-8"))
+                result = provision_tenant(
+                    engine,
+                    out,
+                    options.organization,
+                    database=database,
+                    broker_url=read_url(options.broker_url_file),
+                    live_sources=options.live_source,
+                    approval=options.live_approval_reference,
+                    identity=identity,
+                    public_origin=options.public_origin,
+                )
+        finally:
+            engine.dispose()
+    except Refused as refusal:
+        print(json.dumps({"refused": str(refusal)}))
+        return 2
+    except Exception as error:
+        # Type only: never a URL, password or SQL text.
+        print(json.dumps({"refused": "provision_failed", "error": type(error).__name__}))
+        return 1
+    print(json.dumps(result))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
