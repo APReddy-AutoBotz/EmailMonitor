@@ -1,6 +1,6 @@
 # 96 — Production service profile: design for review (WP-1.4 item 3)
 
-**Status:** approved by the owner at gate 1b (2026-12-05), with decisions D8 and P1–P3 below. Implementation is WP-1.5b–e, one pull request each. Requirements: NR-D01–D03 ([document 93](93-revised-scope-and-requirements.md) section 3a). Builds on [document 66](66-durable-service-reference-runtime.md) (durable service runtime) and [document 95](95-compose-deployment-runbook.md) (Compose and egress proxy).
+**Status:** approved by the owner at gate 1b (2026-12-05), with decisions D8 and P1–P3 below. Implementation is WP-1.5b–e, one pull request each; section 3.1 is implemented in WP-1.5b (`runtime/production_config.py`). Requirements: NR-D01–D03 ([document 93](93-revised-scope-and-requirements.md) section 3a). Builds on [document 66](66-durable-service-reference-runtime.md) (durable service runtime) and [document 95](95-compose-deployment-runbook.md) (Compose and egress proxy).
 
 ## 1. Goal
 

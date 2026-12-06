@@ -1,30 +1,50 @@
 """Installed service worker/publisher entrypoints for preprovisioned test systems.
 
 No login, schema, grants, credentials or source approvals are created here. The
-configuration file is operator-supplied, bounded, and never printed. Production
-configuration remains refused until its separate identity/deployment gates pass.
+configuration file is operator-supplied, bounded, and never printed. The file's
+``environment`` value selects the closed model: ``test`` (unchanged reference
+runtime) or ``production`` (document 96, worker/publisher/reconciler only). Any other
+value is refused. The production API stays refused until its identity adapter is
+reviewed (WP-1.5c).
 """
 
 import argparse
+import json
 import os
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from emailmonitor.runtime.production_config import ProductionServiceConfig
     from emailmonitor.runtime.service_config import ServiceRuntimeConfig
 
 
-def load_config(path: Path) -> "ServiceRuntimeConfig":
+def _environment(body: bytes) -> object:
+    try:
+        document = json.loads(body)
+    except (ValueError, RecursionError):
+        raise ValueError("Bounded explicit service configuration required") from None
+    return document.get("environment") if isinstance(document, dict) else None
+
+
+def load_config(path: Path) -> "ServiceRuntimeConfig | ProductionServiceConfig":
     if path.is_symlink() or not path.is_file() or path.stat().st_size > 16_384:
         raise ValueError("Bounded explicit service configuration required")
     with path.open("rb") as source:
         body = source.read(16_385)
     if len(body) > 16_384:
         raise ValueError("Bounded explicit service configuration required")
-    from emailmonitor.runtime.service_config import ServiceRuntimeConfig
+    environment = _environment(body)
+    if environment == "production":
+        from emailmonitor.runtime.production_config import ProductionServiceConfig
 
-    return ServiceRuntimeConfig.model_validate_json(body)
+        return ProductionServiceConfig.model_validate_json(body)
+    if environment == "test":
+        from emailmonitor.runtime.service_config import ServiceRuntimeConfig
+
+        return ServiceRuntimeConfig.model_validate_json(body)
+    raise ValueError("Bounded explicit service configuration required")
 
 
 def main() -> int:
@@ -45,6 +65,9 @@ def main() -> int:
                 body = source.read(65_537)
             if len(body) > 65_536:
                 raise ValueError("Bounded API configuration required")
+            if _environment(body) != "test":
+                # Production API: OIDC adapter and identity bootstrap are WP-1.5c.
+                raise ValueError("Production API configuration is not available")
             from emailmonitor.runtime.api_entrypoint import ReferenceAPI, run_api
 
             run_api(ReferenceAPI.model_validate_json(body))
