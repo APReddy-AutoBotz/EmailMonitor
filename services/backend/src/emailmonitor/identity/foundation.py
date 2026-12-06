@@ -1,4 +1,5 @@
-"""Offline-tested OIDC/session and tenant API assembly, disabled in production."""
+"""OIDC/session and tenant API assembly: the test profile, or the production profile
+with the reviewed confidential issuer adapter (document 96, WP-1.5c)."""
 
 import secrets
 from dataclasses import dataclass
@@ -10,7 +11,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Connection, text
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 
 from emailmonitor.administration.api import administration_router
 from emailmonitor.associations.api import association_router
@@ -40,6 +41,18 @@ from emailmonitor.sources.api import source_router
 COOKIE = "__Host-emailmonitor_session"
 FLOW_COOKIE = "__Host-emailmonitor_login"
 CSRF_COOKIE = "__Host-emailmonitor_csrf"
+
+
+def identity_unavailable(error: SQLAlchemyError) -> bool:
+    """True only for establish_session's IDENTITY_UNAVAILABLE (no matching identity)."""
+    if not isinstance(error, DBAPIError):
+        return False
+    args = getattr(error.orig, "args", ())
+    detail = args[0] if args else None
+    return isinstance(detail, dict) and (detail.get("C"), detail.get("M")) == (
+        "P0001",
+        "IDENTITY_UNAVAILABLE",
+    )
 
 
 class MembershipUpdate(BaseModel):
@@ -75,13 +88,21 @@ class Foundation:
     service_bindings: ServiceBindings | None = None
 
     def router(self, settings: Settings) -> APIRouter:
-        if (
-            settings.environment != "test"
-            or not settings.identity_stub
-            or not self.provider.test_only
-        ):
+        from emailmonitor.identity.issuer import ConfidentialExchange
+
+        test_profile = (
+            settings.environment == "test" and settings.identity_stub and self.provider.test_only
+        )
+        production_profile = (
+            settings.environment == "production"
+            and not settings.identity_stub
+            and not settings.fixture_mode
+            and self.provider.test_only is False
+            and type(self.provider.exchange_adapter) is ConfidentialExchange
+        )
+        if not (test_profile or production_profile):
             raise ValueError(
-                "EM-002 provider assembly is test-only; production activation is unavailable"
+                "Provider assembly needs the test profile or the reviewed production adapter"
             )
         router = APIRouter(prefix="/api/v1")
 
@@ -181,7 +202,31 @@ VALUES(:org,:id,:actor,:action,:resource)
                             "csrf": digest(csrf_token),
                         },
                     )
-            except (AuthenticationDenied, SQLAlchemyError) as error:
+            except AuthenticationDenied as error:
+                raise HTTPException(401, "Authentication failed") from error
+            except SQLAlchemyError as error:
+                if production_profile and not identity_unavailable(error):
+                    # Any other database failure: a server error that names nobody.
+                    return JSONResponse(
+                        {"detail": "Sign-in is temporarily unavailable"},
+                        status_code=503,
+                        headers={"Cache-Control": "no-store"},
+                    )
+                if production_profile:
+                    # The issuer verified this person, but no registered identity
+                    # matches (establish_session raised IDENTITY_UNAVAILABLE). They see
+                    # only their own issuer and subject, which an administrator needs to
+                    # register them (identity_bootstrap).
+                    # No session is created and nothing else is disclosed.
+                    return JSONResponse(
+                        {
+                            "detail": "Sign-in verified, but this account is not registered",
+                            "issuer": issuer,
+                            "subject": subject,
+                        },
+                        status_code=403,
+                        headers={"Cache-Control": "no-store"},
+                    )
                 raise HTTPException(401, "Authentication failed") from error
             response = JSONResponse({"authenticated": True, "csrf_token": csrf_token})
             response.set_cookie(
