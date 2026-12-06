@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import urlencode
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from emailmonitor.fetching.safety import FetchDenied
 from emailmonitor.sources.openaccess import DOI_PATTERN
@@ -26,6 +26,8 @@ EUROPE_PMC_SEARCH_URL: Literal["https://www.ebi.ac.uk/europepmc/webservices/rest
     "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
 )
 MAX_PAGE_SIZE = 100
+# ``core`` records carry abstracts and full author lists; fewer per page.
+MAX_CORE_PAGE_SIZE = 25
 MAX_PAYLOAD_BYTES = 5_242_880
 MAX_QUERY_LENGTH = 1_000
 _PMCID = re.compile(r"^PMC\d{3,10}$")
@@ -46,6 +48,13 @@ class EuropePmcSearchRequest(Contract):
     full_text_in_epmc_only: bool = True
     from_year: int | None = Field(default=None, ge=1800, le=2100)
     until_year: int | None = Field(default=None, ge=1800, le=2100)
+    result_type: Literal["lite", "core"] = "lite"
+
+    @model_validator(mode="after")
+    def core_page_size(self) -> EuropePmcSearchRequest:
+        if self.result_type == "core" and self.page_size > MAX_CORE_PAGE_SIZE:
+            raise ValueError("core_page_size_too_large")
+        return self
 
     @field_validator("query")
     @classmethod
@@ -73,7 +82,7 @@ class EuropePmcSearchRequest(Contract):
         params = {
             "query": self.effective_query(),
             "format": "json",
-            "resultType": "lite",
+            "resultType": self.result_type,
             "pageSize": str(self.page_size),
             "cursorMark": self.cursor_mark,
         }

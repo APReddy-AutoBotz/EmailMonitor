@@ -1,0 +1,71 @@
+{
+  "work_package": "WP-1.5a",
+  "date": "2026-12-05",
+  "result": "target of 100 contacts reached; 15-minute target NOT met (35.9 min at concurrency 3 vs 37.4 min at concurrency 1 in WP-1.4)",
+  "command": "docker compose ... --profile local run --rm --no-deps -v <exports>:/exports -e EM_LIVE_EUROPE_PMC_TENANTS=<tenant> -e EM_LIVE_EUROPE_PMC_APPROVAL=owner-decision-2026-11-19 worker python -m emailmonitor.discovery.live_run --tenant <tenant> --query \"myocardial infarction\" --months 24 --target-contacts 100 --max-articles 500 --concurrency 3 --out /exports/wp-1.5a-myocardial-infarction-100-contacts-c3-2026-12-05.xlsx",
+  "settings": {
+    "concurrency": 3,
+    "min_start_interval_seconds": 1.0,
+    "fallback_rule": "to 1 on any 429/503 or TTFB median > 1.5x the first-20-request median",
+    "backoff_wait_limit_seconds": 120.0,
+    "per_request_deadline_seconds": 60
+  },
+  "run_summary_stdout": {
+    "articles_examined": 203,
+    "articles_with_full_text": 178,
+    "article_outcomes": {
+      "contacts_observed": 85,
+      "no_contact": 93,
+      "failed": 25
+    },
+    "contacts": 100,
+    "elapsed_seconds": 2175.0,
+    "seconds_to_contacts": {
+      "25": 780.5,
+      "50": 1329.1,
+      "75": 1564.9,
+      "100": 2152.9
+    },
+    "requests_made": 208,
+    "search_pages": 3,
+    "stop_reason": "target_contacts_reached",
+    "concurrency": {
+      "configured": 3,
+      "final": 3,
+      "fallback_reason": null,
+      "ttfb_baseline_median_ms": 25089.0,
+      "ttfb_latest_median_ms": 18569.0
+    },
+    "backoff": {
+      "waits": 0,
+      "waited_seconds": 0.0
+    },
+    "timings": {
+      "ttfb_ms": {
+        "median": 19670,
+        "p90": 31338
+      },
+      "total_ms": {
+        "median": 23566,
+        "p90": 60011
+      },
+      "refused": 24,
+      "reconnected": 25,
+      "reused_connections": 170
+    }
+  },
+  "comparison_with_wp_1_4": {
+    "concurrency_1_seconds_to_100": 2242.0,
+    "concurrency_3_seconds_to_100": 2152.9,
+    "change_percent": -4.0
+  },
+  "egress_proxy_log": {
+    "connect_tunnels": 63,
+    "hosts": {
+      "www.ebi.ac.uk": 63
+    },
+    "denied": 0
+  },
+  "reading": "Europe PMC's full-text endpoint is the bottleneck. With three requests in flight the median time to first byte was about 20 s, and 25 articles failed (24 refused at the 60 s per-request deadline). Concurrency 3 saved 4 %: waiting moved from the client to the server. The fall-back rule did not fire because the first-20 median was already high (25.1 s) and no 429/503 was seen.",
+  "data_location": "Workbook on the owner's PC only (EmailMonitor-exports); not in Git."
+}
