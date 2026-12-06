@@ -18,9 +18,12 @@ from typing import Final
 from uuid import UUID
 
 import pytest
+from emailmonitor.jobs.ledger import Ledger
+from emailmonitor.organizations.roles import Capability
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import DBAPIError
+from test_europe_pmc_source_tenant import ledger
 from test_source_foundation import policy_body
 from test_tenant_foundation import ORIGIN, Scenario
 from test_tenant_foundation import scenario as scenario
@@ -169,32 +172,37 @@ def enable(admin: Engine, org: UUID) -> None:
         )
 
 
-def admitted(admin: Engine, org: UUID, url: str, source: str = LIVE) -> bool:
-    with admin.connect() as c:
-        return bool(
-            c.execute(
-                text("SELECT emailmonitor.live_source_admitted(:org,:source,:url)"),
-                {"org": org, "source": source, "url": url},
-            ).scalar_one()
-        )
+def caller(s: Scenario, tenant: int) -> tuple[Ledger, UUID]:
+    """A real runtime session (owner login) for tenant 0 or 1."""
+    return ledger(s, "owner" if tenant == 0 else "owner_b"), s.organizations[tenant]
 
 
-def enabled(admin: Engine, org: UUID, source: str = LIVE) -> bool:
-    with admin.connect() as c:
-        return bool(
-            c.execute(
-                text("SELECT emailmonitor.live_source_enabled(:org,:source)"),
-                {"org": org, "source": source},
-            ).scalar_one()
-        )
+def ask(
+    s: Scenario, org: UUID, sql: str, values: dict[str, object], as_tenant: int | None
+) -> object:
+    tenant = s.organizations.index(org) if as_tenant is None else as_tenant
+    book, own = caller(s, tenant)
+    with book.database.tenant(book.token, own, Capability.READ_ORGANIZATION) as (c, _):
+        return c.execute(text(sql), {"org": org, **values}).scalar_one()
 
 
-def document(admin: Engine, org: UUID, url: str, digest: str = DIGEST) -> object:
-    with admin.connect() as c:
-        return c.execute(
-            text("SELECT emailmonitor.live_open_access_document(:org,:source,:url,:digest)"),
-            {"org": org, "source": LIVE, "url": url, "digest": digest},
-        ).scalar_one()
+def admitted(
+    s: Scenario, org: UUID, url: str, source: str = LIVE, *, as_tenant: int | None = None
+) -> bool:
+    sql = "SELECT emailmonitor.live_source_admitted(:org,:source,:url)"
+    return bool(ask(s, org, sql, {"source": source, "url": url}, as_tenant))
+
+
+def enabled(s: Scenario, org: UUID, source: str = LIVE, *, as_tenant: int | None = None) -> bool:
+    sql = "SELECT emailmonitor.live_source_enabled(:org,:source)"
+    return bool(ask(s, org, sql, {"source": source}, as_tenant))
+
+
+def document(
+    s: Scenario, org: UUID, url: str, digest: str = DIGEST, *, as_tenant: int | None = None
+) -> object:
+    sql = "SELECT emailmonitor.live_open_access_document(:org,:source,:url,:digest)"
+    return ask(s, org, sql, {"source": LIVE, "url": url, "digest": digest}, as_tenant)
 
 
 def test_no_tenant_row_refuses_even_with_an_approved_live_policy(
@@ -202,19 +210,19 @@ def test_no_tenant_row_refuses_even_with_an_approved_live_policy(
 ) -> None:
     a = scenario.organizations[0]
     approve_live(admin, scenario, 0)
-    assert not enabled(admin, a)
-    assert not admitted(admin, a, FULL_TEXT)
-    assert not admitted(admin, a, SEARCH)
-    assert document(admin, a, FULL_TEXT) is None
+    assert not enabled(scenario, a)
+    assert not admitted(scenario, a, FULL_TEXT)
+    assert not admitted(scenario, a, SEARCH)
+    assert document(scenario, a, FULL_TEXT) is None
     enable(admin, a)
-    assert enabled(admin, a)
-    assert admitted(admin, a, FULL_TEXT) and admitted(admin, a, SEARCH)
-    doc = document(admin, a, FULL_TEXT)
+    assert enabled(scenario, a)
+    assert admitted(scenario, a, FULL_TEXT) and admitted(scenario, a, SEARCH)
+    doc = document(scenario, a, FULL_TEXT)
     assert isinstance(doc, dict)
     assert doc["pmcid"] == "PMC1234567" and doc["canonical_url"] == FULL_TEXT
     assert doc["content_digest"] == DIGEST
     # A bad digest yields no document, so guard_article_observation refuses the row.
-    assert document(admin, a, FULL_TEXT, "not-a-digest") is None
+    assert document(scenario, a, FULL_TEXT, "not-a-digest") is None
 
 
 def test_no_approved_live_policy_refuses_even_with_a_tenant_row(
@@ -222,28 +230,52 @@ def test_no_approved_live_policy_refuses_even_with_a_tenant_row(
 ) -> None:
     a = scenario.organizations[0]
     enable(admin, a)
-    assert not enabled(admin, a) and not admitted(admin, a, FULL_TEXT)
+    assert not enabled(scenario, a) and not admitted(scenario, a, FULL_TEXT)
     version = propose(admin, a, scenario.identities["owner"], LIVE, live_policy())
-    assert not admitted(admin, a, FULL_TEXT), "pending review must not admit"
+    assert not admitted(scenario, a, FULL_TEXT), "pending review must not admit"
     set_state(admin, a, scenario.identities["owner"], version, "approved")
-    assert admitted(admin, a, FULL_TEXT)
+    assert admitted(scenario, a, FULL_TEXT)
     set_state(admin, a, scenario.identities["owner"], version, "revoked")
-    assert not enabled(admin, a) and not admitted(admin, a, FULL_TEXT)
+    assert not enabled(scenario, a) and not admitted(scenario, a, FULL_TEXT)
 
 
 def test_tenant_a_approval_does_not_admit_tenant_b(scenario: Scenario, admin: Engine) -> None:
     a, b = scenario.organizations
     approve_live(admin, scenario, 0)
     enable(admin, a)
-    assert admitted(admin, a, FULL_TEXT)
-    assert not enabled(admin, b)
-    assert not admitted(admin, b, FULL_TEXT) and not admitted(admin, b, SEARCH)
-    assert document(admin, b, FULL_TEXT) is None
+    assert admitted(scenario, a, FULL_TEXT)
+    assert not enabled(scenario, b)
+    assert not admitted(scenario, b, FULL_TEXT) and not admitted(scenario, b, SEARCH)
+    assert document(scenario, b, FULL_TEXT) is None
     # B's own policy without B's own tenant row is still refused.
     approve_live(admin, scenario, 1)
-    assert not admitted(admin, b, FULL_TEXT)
+    assert not admitted(scenario, b, FULL_TEXT)
     enable(admin, b)
-    assert admitted(admin, b, FULL_TEXT)
+    assert admitted(scenario, b, FULL_TEXT)
+
+
+def test_helpers_answer_only_about_the_callers_own_tenant(
+    scenario: Scenario, admin: Engine
+) -> None:
+    a, b = scenario.organizations
+    approve_live(admin, scenario, 1)
+    enable(admin, b)
+    # Tenant B's own runtime session: admitted.
+    assert enabled(scenario, b) and admitted(scenario, b, FULL_TEXT)
+    assert isinstance(document(scenario, b, FULL_TEXT), dict)
+    # A real tenant-A runtime session asking about tenant B: false / no document.
+    assert not enabled(scenario, b, as_tenant=0)
+    assert not admitted(scenario, b, FULL_TEXT, as_tenant=0)
+    assert not admitted(scenario, b, SEARCH, as_tenant=0)
+    assert document(scenario, b, FULL_TEXT, as_tenant=0) is None
+    # No tenant context at all (owner/superuser connection): false as well.
+    with admin.connect() as c:
+        for sql in (
+            "SELECT emailmonitor.live_caller_tenant(:org)",
+            "SELECT emailmonitor.live_source_enabled(:org,'europe-pmc-live')",
+        ):
+            assert c.execute(text(sql), {"org": b}).scalar_one() is False
+    assert admitted(scenario, a, FULL_TEXT) is False  # A itself is not enabled
 
 
 def test_other_hosts_and_shapes_are_refused(scenario: Scenario, admin: Engine) -> None:
@@ -251,14 +283,14 @@ def test_other_hosts_and_shapes_are_refused(scenario: Scenario, admin: Engine) -
     approve_live(admin, scenario, 0)
     enable(admin, a)
     for url in OTHER_HOSTS:
-        assert not admitted(admin, a, url), url
-        assert document(admin, a, url) is None, url
+        assert not admitted(scenario, a, url), url
+        assert document(scenario, a, url) is None, url
     # A search URL is never an Open Access document.
-    assert document(admin, a, SEARCH) is None
+    assert document(scenario, a, SEARCH) is None
     # Only the live source is admitted; the fixture sources are not widened by a row.
     for source in ("europe-pmc", "synthetic-publisher"):
-        assert not admitted(admin, a, FULL_TEXT, source)
-        assert not enabled(admin, a, source)
+        assert not admitted(scenario, a, FULL_TEXT, source)
+        assert not enabled(scenario, a, source)
 
 
 def test_tenant_live_source_rows_are_owner_written_and_revocation_is_final(
@@ -292,7 +324,7 @@ def test_tenant_live_source_rows_are_owner_written_and_revocation_is_final(
             ),
             {"org": a},
         )
-    assert not admitted(admin, a, FULL_TEXT)
+    assert not admitted(scenario, a, FULL_TEXT)
     with pytest.raises(DBAPIError, match="LIVE_SOURCE_IMMUTABLE"), admin.begin() as c:
         c.execute(
             text(

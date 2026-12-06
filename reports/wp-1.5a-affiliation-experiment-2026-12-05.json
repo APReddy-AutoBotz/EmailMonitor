@@ -1,0 +1,33 @@
+{
+  "work_package": "WP-1.5a experiment",
+  "date": "2026-12-05",
+  "ladder_changed": false,
+  "method": "Europe PMC search with resultType=core for the 180 articles of the WP-1.4 benchmark workbook; addresses taken only where they appear literally in author affiliation text; compared with the JATS-derived contacts of the same articles.",
+  "run": {
+    "batch_size": 10,
+    "concurrency": 3,
+    "requests": 18,
+    "wall_seconds": 160.4
+  },
+  "coverage": {
+    "articles_requested": 180,
+    "articles_returned": 140,
+    "articles_with_affiliation_address": 20,
+    "affiliation_addresses": 23,
+    "jats_articles_with_contact": 85
+  },
+  "agreement": {
+    "same_address_in_both": 12,
+    "same_person": 9,
+    "different_person": 3,
+    "affiliation_addresses_not_in_jats": 11
+  },
+  "time": {
+    "affiliation_seconds": 160.4,
+    "affiliation_requests": 18,
+    "jats_baseline_seconds": 2208.3,
+    "jats_baseline_fetches": 180
+  },
+  "earlier_attempt": "Batches of 25 PMCIDs hit the 60 s request deadline; batch 10 is the reported run.",
+  "reading": "Affiliation text is about 14x faster but covers far fewer articles (20 of 180, against 85 with JATS contacts), and 3 of 12 shared addresses were tied to a different person. A possible fast first pass, not a replacement for JATS. Owner review required before any ladder change."
+}

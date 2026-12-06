@@ -23,7 +23,8 @@ ALIAS = "emailmonitor-parser-diagnostic:local"
 MARKER = "synthetic-test-only"
 CONSUMER_SECONDS = {
     "application": 1200,
-    "application-backend": 1200,
+    "application-backend-a": 1200,
+    "application-backend-b": 1200,
     "application-outcome-sql": 1200,
     "application-capacity-sql": 1200,
     "transport": 900,
@@ -31,7 +32,8 @@ CONSUMER_SECONDS = {
 }
 WRAPPER_SECONDS = {
     "application": 1200,
-    "application-backend": 1200,
+    "application-backend-a": 1200,
+    "application-backend-b": 1200,
     "application-outcome-sql": 1200,
     "application-capacity-sql": 1200,
     "transport": 1200,
@@ -39,7 +41,8 @@ WRAPPER_SECONDS = {
 }
 MODES = {
     "application": ("bash", "scripts/check_tenant_foundation.sh"),
-    "application-backend": ("bash", "scripts/check_tenant_foundation.sh", "ci-backend"),
+    "application-backend-a": ("bash", "scripts/check_tenant_foundation.sh", "ci-backend-a"),
+    "application-backend-b": ("bash", "scripts/check_tenant_foundation.sh", "ci-backend-b"),
     "application-outcome-sql": ("bash", "scripts/check_tenant_foundation.sh", "ci-outcome-sql"),
     "application-capacity-sql": ("bash", "scripts/check_tenant_foundation.sh", "ci-capacity-sql"),
     "transport": ("bash", "scripts/packaging/check_xml_transport.sh"),
@@ -465,7 +468,12 @@ def main() -> None:
     # for setup/final runner overhead. Workload headroom is a separate risk.
     signal.alarm(WRAPPER_SECONDS[mode])
     try:
-        if mode in {"application-backend", "application-capacity-sql", "installed"}:
+        if mode in {
+            "application-backend-a",
+            "application-backend-b",
+            "application-capacity-sql",
+            "installed",
+        }:
             from backend_outcome import reported
 
             reported(lambda environment: execute(mode, environment), dict(os.environ))

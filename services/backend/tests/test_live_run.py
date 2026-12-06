@@ -47,8 +47,13 @@ class Factory:
         self.proxies: list[str] = []
 
     def __call__(
-        self, proxy_url: str, on_timing: Callable[[RequestTiming], None]
+        self,
+        proxy_url: str,
+        on_timing: Callable[[RequestTiming], None],
+        *,
+        max_connections: int,
     ) -> ReplayTransport:
+        self.max_connections = max_connections
         self.proxies.append(proxy_url)
         return self.transport
 
@@ -210,7 +215,9 @@ def paged(tmp_path: Path, **kwargs: int) -> tuple[dict[str, object], PagedTransp
     clock = FakeClock()
     timings_seen: list[Callable[[RequestTiming], None]] = []
 
-    def factory(proxy_url: str, on_timing: Callable[[RequestTiming], None]) -> PagedTransport:
+    def factory(
+        proxy_url: str, on_timing: Callable[[RequestTiming], None], *, max_connections: int
+    ) -> PagedTransport:
         timings_seen.append(on_timing)
         return transport
 
@@ -280,3 +287,73 @@ def test_timing_summary_reports_phases() -> None:
     assert summary["requests"] == 3 and summary["reused_connections"] == 2
     assert summary["ttfb_ms"] == {"median": 12_000, "p90": 14_000, "total_s": 36.0}
     assert timing_rows([timing(1, False)])[1][2] == "no"
+
+
+# --------------------------------------------------------- concurrency (WP-1.5a)
+
+
+def test_concurrency_is_bounded_before_any_transport(tmp_path: Path) -> None:
+    for bad in (0, 4):
+        factory = Factory()
+        with pytest.raises(FetchDenied, match="concurrency_out_of_bounds"):
+            run(
+                tenant=TENANT_A,
+                keyword="myocardial infarction",
+                months=24,
+                target_contacts=10,
+                max_articles=10,
+                out=tmp_path / "c.xlsx",
+                env=ENV,
+                transport_factory=factory,
+                now=lambda: NOW,
+                concurrency=bad,
+            )
+        assert factory.proxies == []
+
+
+def test_concurrency_three_by_configuration_is_reported(tmp_path: Path) -> None:
+    factory = Factory()
+    clock = FakeClock()
+    summary = run(
+        tenant=TENANT_A,
+        keyword="myocardial infarction",
+        months=24,
+        target_contacts=100,
+        max_articles=10,
+        out=tmp_path / "c3.xlsx",
+        env=ENV,
+        transport_factory=factory,
+        now=lambda: NOW,
+        throttle=SourceThrottle(1, max_concurrent=3, clock=clock, sleep=clock.sleep),
+        concurrency=3,
+    )
+    assert factory.max_connections == 3
+    assert summary["concurrency"] == {
+        "configured": 3,
+        "final": 3,
+        "fallback_reason": None,
+        "fallback_after_requests": None,
+        "ttfb_baseline_median_ms": None,
+        "ttfb_latest_median_ms": None,
+    }
+
+
+def test_default_concurrency_is_one(tmp_path: Path) -> None:
+    from emailmonitor.discovery import live_run
+
+    assert live_run.DEFAULT_CONCURRENCY == 1
+    factory = Factory()
+    summary = run(
+        tenant=TENANT_A,
+        keyword="myocardial infarction",
+        months=24,
+        target_contacts=100,
+        max_articles=10,
+        out=tmp_path / "c1.xlsx",
+        env=ENV,
+        transport_factory=factory,
+        now=lambda: NOW,
+    )
+    assert factory.max_connections == 1
+    concurrency = summary["concurrency"]
+    assert isinstance(concurrency, dict) and concurrency["configured"] == 1

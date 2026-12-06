@@ -54,9 +54,18 @@ CREATE POLICY live_source_read ON emailmonitor.tenant_live_sources FOR SELECT TO
 REVOKE ALL ON emailmonitor.tenant_live_sources FROM PUBLIC,emailmonitor_authenticator;
 GRANT SELECT ON emailmonitor.tenant_live_sources TO emailmonitor_runtime;
 
+-- The live helpers answer only about the caller's own tenant: a human runtime session
+-- for that organization (tenant_allowed) or a selected worker/publisher service context
+-- for it. Asked about any other organization they return false (owner review 2026-12-06).
+CREATE FUNCTION emailmonitor.live_caller_tenant(p_org uuid) RETURNS boolean
+ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,emailmonitor AS $$
+ SELECT COALESCE(p_org::text=current_setting('emailmonitor.organization_id',true)
+ AND (emailmonitor.tenant_allowed(p_org) OR emailmonitor.service_selected(p_org,'worker')
+   OR emailmonitor.service_selected(p_org,'publisher')),false)
+$$;
 CREATE FUNCTION emailmonitor.live_source_enabled(p_org uuid,p_source text) RETURNS boolean
- LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,emailmonitor AS $$
- SELECT p_source='europe-pmc-live'
+ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,emailmonitor AS $$
+ SELECT emailmonitor.live_caller_tenant(p_org) AND p_source='europe-pmc-live'
  AND EXISTS(SELECT 1 FROM emailmonitor.tenant_live_sources t
    WHERE t.organization_id=p_org AND t.source_id=p_source AND t.revoked_at IS NULL)
  AND EXISTS(SELECT 1 FROM emailmonitor.source_catalog c
@@ -69,7 +78,7 @@ CREATE FUNCTION emailmonitor.live_source_enabled(p_org uuid,p_source text) RETUR
    AND p.policy->>'execution_mode'='live' AND p.policy->'allowed_hosts'='["www.ebi.ac.uk"]'::jsonb)
 $$;
 CREATE FUNCTION emailmonitor.live_source_admitted(p_org uuid,p_source text,p_url text) RETURNS boolean
- LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,emailmonitor AS $$
+ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,emailmonitor AS $$
  SELECT COALESCE(p_url ~ '^https://www\.ebi\.ac\.uk/europepmc/webservices/rest/PMC[0-9]{1,10}/fullTextXML$' OR p_url ~ '^https://www\.ebi\.ac\.uk/europepmc/webservices/rest/search\?(?:[A-Za-z0-9%._~*+/=&-]{1,190}){1,10}$',false)
  AND emailmonitor.live_source_enabled(p_org,p_source)
 $$;
@@ -78,18 +87,20 @@ $$;
 -- guard_article_observation then requires source, content and acquisition digests to be
 -- that one value, the canonical URL to be the URL and the PMCID to be the URL's.
 CREATE FUNCTION emailmonitor.live_open_access_document(p_org uuid,p_source text,p_url text,p_digest text) RETURNS jsonb
- LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,emailmonitor AS $$
+ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,emailmonitor AS $$
  SELECT jsonb_build_object('source_id',p_source,'provider','europe-pmc',
    'pmcid',substring(p_url from 'rest/(PMC[0-9]{1,10})/fullTextXML$'),
    'source_url',p_url,'canonical_url',p_url,'content_digest',p_digest,'acquisition_mode','live_proxy')
  WHERE p_url ~ '^https://www\.ebi\.ac\.uk/europepmc/webservices/rest/PMC[0-9]{1,10}/fullTextXML$' AND COALESCE(p_digest ~ '^[0-9a-f]{64}$',false)
  AND emailmonitor.live_source_admitted(p_org,p_source,p_url)
 $$;
-REVOKE ALL ON FUNCTION emailmonitor.live_source_enabled(uuid,text),
+REVOKE ALL ON FUNCTION emailmonitor.live_caller_tenant(uuid),
+ emailmonitor.live_source_enabled(uuid,text),
  emailmonitor.live_source_admitted(uuid,text,text),
  emailmonitor.live_open_access_document(uuid,text,text,text),
  emailmonitor.guard_tenant_live_source() FROM PUBLIC,emailmonitor_authenticator;
-GRANT EXECUTE ON FUNCTION emailmonitor.live_source_enabled(uuid,text),
+GRANT EXECUTE ON FUNCTION emailmonitor.live_caller_tenant(uuid),
+ emailmonitor.live_source_enabled(uuid,text),
  emailmonitor.live_source_admitted(uuid,text,text),
  emailmonitor.live_open_access_document(uuid,text,text,text)
  TO emailmonitor_runtime,emailmonitor_worker,emailmonitor_publisher;

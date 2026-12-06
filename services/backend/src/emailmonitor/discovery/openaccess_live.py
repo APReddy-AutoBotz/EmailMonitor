@@ -9,6 +9,8 @@ this repository yet, so callers receive ``live_transport_unavailable``.
 
 from __future__ import annotations
 
+import time
+
 from emailmonitor.discovery.openaccess_orchestrator import OpenAccessOrchestrator
 from emailmonitor.sources.europepmc_live import (
     EuropePmcLiveGateway,
@@ -24,10 +26,18 @@ def live_europe_pmc_orchestrator(
     *,
     reference_year: int | None = None,
     throttle: SourceThrottle | None = None,
+    backoff_wait_seconds: float = 0.0,
 ) -> tuple[OpenAccessOrchestrator, EuropePmcLiveGateway]:
     """One gateway instance serves search and full text, so they share one throttle,
     one back-off state and one stop switch."""
-    gateway = EuropePmcLiveGateway(approval, transport, throttle=throttle)
+    sleep = throttle.sleep if throttle is not None else time.sleep
+    gateway = EuropePmcLiveGateway(
+        approval,
+        transport,
+        throttle=throttle,
+        sleep=sleep,
+        backoff_wait_seconds=backoff_wait_seconds,
+    )
     orchestrator = OpenAccessOrchestrator(
         europe_pmc_gateway=gateway,
         europe_pmc_search_gateway=gateway,

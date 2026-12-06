@@ -6,12 +6,24 @@
 
 - Migration `0029_live_europe_pmc`: live catalog row `europe-pmc-live` (www.ebi.ac.uk only), owner-written `tenant_live_sources`, and admission helpers; every fixture fence widened to also admit live work for an enabled tenant with an approved live policy and an exact Europe PMC REST URL. Enabled for no tenant.
 - Source catalog API lists a live source only to a tenant enabled for it.
+- `live_source_enabled`, `live_source_admitted` and `live_open_access_document` answer only about the caller's own tenant (new `live_caller_tenant`: a runtime session for that organization, or a selected worker/publisher service context for it); asked about another organization they return false or no document (owner review, 2026-12-06).
 
 ## Production service configuration (WP-1.5b)
 
 - `runtime/production_config.py`: closed `ProductionServiceConfig` for worker, publisher and reconciler (Compose service names `postgres`/`rabbitmq` only, explicit `internal_network_plaintext`, queue `em-<organization hex>`, closed `live_sources` with an owner approval reference). The test runtime models are unchanged.
 - `config.Settings`: `live_sources` and `live_approval_reference` (production only, never from the environment).
 - `runtime/entrypoint.py`: selects the configuration model by its `environment`; the production API stays refused until WP-1.5c.
+
+## CI: backend tests split into two parallel jobs (WP-CI)
+
+- The general backend partition runs as `backend_a` and `backend_b`, split at a fixed point in the sorted test file paths (`services/backend/tests/test_pr`; about 484 s and 471 s on a normal runner, against 962 s as one job). Each half keeps the unchanged 1,200 s wrapper budget, the same services, roles and requirements. Receipts (schema 2) carry the combined backend manifest and its pinned complement, so the join still proves the partitions are exactly the full collection; the join requires all five jobs. The 1,200 s limit is not raised.
+
+## Europe PMC concurrency 3 and affiliation-text experiment (WP-1.5a)
+
+- Gate 1c: `live_run --concurrency` defaults to 1 again (3 only when configured); the affiliation experiment stays a report tool, not a ladder step.
+- `sources/europepmc_live.py`: `SourceThrottle` allows up to 3 requests in flight with starts at least 1 s apart and falls back to 1 on any 429/503 or a TTFB median rise above 50 % over the first 20 requests; a source back-off is waited out (at most 120 s per run) or ends the run cleanly (`source_backoff`, `source_stopped`).
+- `discovery/openaccess_orchestrator.py`: ordered prefetch; a rate-limited search page is retried once; `live_run --concurrency` and a `backoff` summary.
+- `discovery/affiliation_experiment.py`: report-only comparison of affiliation-text addresses (`resultType=core`) with JATS contacts; the extraction ladder is unchanged. Counts-only reports in `reports/wp-1.5a-*.json`.
 
 ## Production service profile design (WP-1.4 item 3)
 
