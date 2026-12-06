@@ -1,0 +1,118 @@
+"""Closed production service configuration (document 96 section 3.1, WP-1.5b).
+
+A separate model, not a relaxation of the test one: ``ServiceRuntimeConfig`` and its
+validators stay as they are. Database and broker hosts come from a closed allowlist
+of Compose service names on the internal network, never from a request or the
+process environment. Validation is pure parsing: no socket, database, broker or
+execution module is imported or opened here.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Literal
+from urllib.parse import unquote, urlsplit
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from emailmonitor.config import LiveSource, Settings
+from emailmonitor.runtime.authority import ServiceProcess
+
+# Compose service names on ``em-internal`` (deploy/compose/compose.yaml).
+DATABASE_HOSTS = frozenset({"postgres"})
+BROKER_HOSTS = frozenset({"rabbitmq"})
+_NAME = re.compile(r"[a-z_][a-z0-9_]{0,62}")
+_SECRET = re.compile(r"[\x21-\x7e]{1,256}")
+
+
+def production_queue(organization: UUID) -> str:
+    """One tenant per queue; distinct from the test ``em-fixture-`` namespace."""
+    return "em-" + organization.hex
+
+
+def _credentials(username: str | None, password: str | None) -> None:
+    if not username or not password:
+        raise ValueError
+    if not _NAME.fullmatch(unquote(username)) or not _SECRET.fullmatch(unquote(password)):
+        raise ValueError
+
+
+def _database(value: str) -> None:
+    try:
+        if type(value) is not str or any(c.isspace() for c in value) or len(value) > 1024:
+            raise ValueError
+        if any(c in value for c in "?#;"):
+            raise ValueError
+        parsed = urlsplit(value)
+        database = parsed.path.removeprefix("/")
+        if (
+            parsed.scheme != "postgresql+pg8000"
+            or parsed.netloc.count("@") != 1
+            or parsed.hostname not in DATABASE_HOSTS
+            or parsed.port != 5432
+            or not _NAME.fullmatch(database)
+        ):
+            raise ValueError
+        _credentials(parsed.username, parsed.password)
+    except Exception:
+        raise ValueError("Compose PostgreSQL service URL required") from None
+
+
+def _broker(value: str) -> None:
+    try:
+        if type(value) is not str or any(c.isspace() for c in value) or len(value) > 1024:
+            raise ValueError
+        if any(c in value for c in "?#;"):
+            raise ValueError
+        parsed = urlsplit(value)
+        vhost = parsed.path.removeprefix("/")
+        if (
+            parsed.scheme != "pyamqp"
+            or parsed.netloc.count("@") != 1
+            or parsed.hostname not in BROKER_HOSTS
+            or parsed.port != 5672
+            or not _NAME.fullmatch(vhost)
+        ):
+            raise ValueError
+        _credentials(parsed.username, parsed.password)
+    except Exception:
+        raise ValueError("Compose RabbitMQ service URL required") from None
+
+
+class ProductionServiceConfig(BaseModel):
+    """Worker, publisher and reconciler configuration for the Compose deployment."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    environment: Literal["production"]
+    profile: Literal["production-service"]
+    database_url: str = Field(repr=False)
+    broker_url: str = Field(repr=False)
+    # PostgreSQL and RabbitMQ are reached unencrypted on the internal Compose network
+    # only. Stated explicitly so that the choice is visible in the secret file.
+    internal_network_plaintext: Literal[True]
+    queue: str
+    organization: UUID
+    process: ServiceProcess
+    lease_seconds: int = Field(default=30, ge=1, le=120)
+    live_sources: frozenset[LiveSource] = frozenset()
+    live_approval_reference: str | None = None
+
+    @model_validator(mode="after")
+    def isolated(self) -> ProductionServiceConfig:
+        if self.organization.int == 0:
+            raise ValueError("Explicit tenant required")
+        if self.queue != production_queue(self.organization):
+            raise ValueError("Tenant-isolated production queue namespace required")
+        _database(self.database_url)
+        _broker(self.broker_url)
+        self.settings()
+        return self
+
+    def settings(self) -> Settings:
+        return Settings(
+            environment="production",
+            live_sources=self.live_sources,
+            live_approval_reference=self.live_approval_reference,
+        )
