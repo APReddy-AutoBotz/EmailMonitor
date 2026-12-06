@@ -2,11 +2,29 @@
 
 - Durable-path constructors accept fixture test mode or an owner-approved live source in production; a closed live policy shape; keyword jobs for `europe-pmc-live` plan the exact Europe PMC search URL and are admitted only for an enabled tenant with its own approved live policy. The live executor and the durable live run are not in this change.
 
+## Discovery merge and order (WP-2.2)
+
+- `discovery/merge.py`: merge works across sources by DOI, PMCID, then normalised title plus year, never across conflicting identifiers; newest first inside the year range. Used by the all-sources discovery.
+
 ## Live Europe PMC admission fences (WP-1.5d-1)
 
 - Migration `0029_live_europe_pmc`: live catalog row `europe-pmc-live` (www.ebi.ac.uk only), owner-written `tenant_live_sources`, and admission helpers; every fixture fence widened to also admit live work for an enabled tenant with an approved live policy and an exact Europe PMC REST URL. Enabled for no tenant.
 - Source catalog API lists a live source only to a tenant enabled for it.
 - `live_source_enabled`, `live_source_admitted` and `live_open_access_document` answer only about the caller's own tenant (new `live_caller_tenant`: a runtime session for that organization, or a selected worker/publisher service context for it); asked about another organization they return false or no document (owner review, 2026-12-06).
+
+## Compose production profile (WP-1.5e)
+
+- `deploy/compose/compose.production.yaml`: `migrate`, `api`, `ingress`, `worker-service`, `publisher`, one-off `provision` and `bootstrap`; Docker secrets from a folder outside the repository; application containers on `em-internal` only, with the `ingress` TCP relay as the one published port (`127.0.0.1:8443`).
+- `runtime/provision.py` (logins, service principals, 0600 configuration files), `runtime/publisher_loop.py` (`publish-loop`), `runtime/tcp_relay.py`; `scripts/deploy/local_ca.py` (decision P1).
+- `app.Dockerfile`: web build stage (digest-pinned Node) copied to `static-web`.
+
+## Production identity: OIDC adapter and owner bootstrap (WP-1.5c)
+
+- `identity/issuer.py`: generic OIDC adapter for the owner's own client (D8): pinned discovery, rotating JWKS keys (rate-limited refresh), confidential code + PKCE exchange.
+- `identity/egress_http.py`: identity requests through the egress proxy (approved hosts only, no redirects).
+- `runtime/production_api.py`: closed `ProductionAPI`, production composition and listener; `Foundation.router` accepts the production profile only with the reviewed adapter.
+- `runtime/identity_bootstrap.py`: one-time owner registration (identity, organisation, owner membership, audit event).
+- Identity hosts are not on the egress allowlist yet (owner decision, gate 1c).
 
 ## Production service configuration (WP-1.5b)
 

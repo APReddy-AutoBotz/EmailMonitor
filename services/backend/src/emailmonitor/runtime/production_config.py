@@ -38,6 +38,13 @@ def _credentials(username: str | None, password: str | None) -> None:
         raise ValueError
 
 
+def compose_database_login(value: str) -> tuple[str, str]:
+    """Validate a Compose PostgreSQL URL; return (login, database) for comparisons."""
+    _database(value)
+    parsed = urlsplit(value)
+    return unquote(parsed.username or ""), parsed.path.removeprefix("/")
+
+
 def _database(value: str) -> None:
     try:
         if type(value) is not str or any(c.isspace() for c in value) or len(value) > 1024:
@@ -72,7 +79,8 @@ def _broker(value: str) -> None:
             or parsed.netloc.count("@") != 1
             or parsed.hostname not in BROKER_HOSTS
             or parsed.port != 5672
-            or not _NAME.fullmatch(vhost)
+            # The Compose broker's default vhost ("/", written "//") or a named one.
+            or not (vhost == "/" or _NAME.fullmatch(vhost))
         ):
             raise ValueError
         _credentials(parsed.username, parsed.password)

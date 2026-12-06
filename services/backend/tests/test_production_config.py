@@ -84,6 +84,13 @@ def test_valid_production_document(kind: str) -> None:
     }
 
 
+def test_default_broker_vhost_is_accepted() -> None:
+    base = BROKER.rsplit("/", 1)[0]
+    assert parse(document(broker_url=base + "//")).queue
+    with pytest.raises(ValidationError):
+        parse(document(broker_url=base + "///"))
+
+
 def test_live_source_with_approval_reaches_settings() -> None:
     config = parse(
         document(live_sources=["europe-pmc"], live_approval_reference="owner-decision-2026-11-19")
@@ -251,7 +258,7 @@ def test_entrypoint_refuses_unknown_environments(tmp_path: Path, body: bytes) ->
         entrypoint.load_config(write(tmp_path, body[:16_384]))
 
 
-def test_production_api_is_refused_until_its_identity_adapter(
+def test_invalid_production_api_document_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     path = write(tmp_path, {"environment": "production"})
