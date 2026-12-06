@@ -17,6 +17,11 @@ networks:
   em-ingress:
     driver: bridge
 
+volumes:
+  # Private handoff between worker-service and parser only (WP-1.5d-3). Holds
+  # framed full text for seconds at most: each side removes what it has read.
+  em-parse-spool:
+
 secrets:
   admin_database_url:
     file: ${EM_SECRETS_DIR:?set EM_SECRETS_DIR to the secrets folder outside the repository}/admin_database_url
@@ -105,10 +110,34 @@ services:
     secrets: [worker_config]
     environment:
       EM_EGRESS_PROXY: http://egress-proxy:3128
+    volumes:
+      - em-parse-spool:/run/em-parse-spool
     depends_on:
       postgres: {condition: service_healthy}
       rabbitmq: {condition: service_healthy}
       egress-proxy: {condition: service_started}
+      parse-spool: {condition: service_started}
+    restart: ${EM_RESTART_POLICY:-no}
+
+  # Network-none JATS parser for live full text (WP-1.5d-3, owner decision
+  # 2026-12-06). No network, no secret, no capability, non-root; it sees only the
+  # spool volume. The worker gets no Docker access. The daemon refuses to start
+  # unless the kernel shows only `lo`, no capabilities and no-new-privileges.
+  parse-spool:
+    image: emailmonitor-app:local
+    profiles: [production]
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    user: "65532:65532"
+    network_mode: none
+    mem_limit: 512m
+    pids_limit: 64
+    entrypoint: ["python", "-m", "emailmonitor.parsing.jats_spool"]
+    volumes:
+      - em-parse-spool:/run/em-parse-spool
     restart: ${EM_RESTART_POLICY:-no}
 
   publisher:

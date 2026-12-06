@@ -106,11 +106,21 @@ class ProductionServiceConfig(BaseModel):
     lease_seconds: int = Field(default=30, ge=1, le=120)
     live_sources: frozenset[LiveSource] = frozenset()
     live_approval_reference: str | None = None
+    # Live work only (WP-1.5d-3): the Compose egress proxy and the parser spool
+    # volume. Fixed values, so a configuration file cannot point either elsewhere.
+    egress_proxy: Literal["http://egress-proxy:3128"] | None = None
+    parser_spool: Literal["/run/em-parse-spool"] | None = None
 
     @model_validator(mode="after")
     def isolated(self) -> ProductionServiceConfig:
         if self.organization.int == 0:
             raise ValueError("Explicit tenant required")
+        # Only a live worker fetches and parses; the publisher never gets either.
+        live_worker = bool(self.live_sources) and self.process.kind == "worker"
+        if (self.egress_proxy is not None) != live_worker or (
+            self.parser_spool is not None
+        ) != live_worker:
+            raise ValueError("A live worker needs exactly the egress proxy and parser spool")
         if self.queue != production_queue(self.organization):
             raise ValueError("Tenant-isolated production queue namespace required")
         _database(self.database_url)

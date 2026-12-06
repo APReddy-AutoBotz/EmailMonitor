@@ -312,6 +312,15 @@ class EuropePmcLiveGateway:
         self.requests_made = 0
 
     @property
+    def stopped(self) -> bool:
+        """True after a 401 or 403: the source stays stopped for this process."""
+        return self._stopped
+
+    @property
+    def approval_valid_until(self) -> datetime:
+        return self._approval.valid_until
+
+    @property
     def concurrency(self) -> dict[str, object]:
         """Counts-only view of the concurrency rule for run reports."""
         return {
