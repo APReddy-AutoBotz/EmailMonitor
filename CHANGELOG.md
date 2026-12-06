@@ -4,6 +4,10 @@
 - Document 97: starter list of 15 open-access publisher hosts with robots.txt and terms notes, for owner decision D2. No host enabled.
 - D2 (owner, 2026-12-06) recorded in documents 19 and 97; a redirect to `idp.nature.com` or any identity/login page now stops the host (`identity_redirect`).
 
+## Manual fallback for blocked articles (WP-2.6)
+
+- `discovery/manual_fallback.py`: list blocked articles with their known links; documents dropped by the operator complete them through the existing document intake and join the same job's export; fixtures only.
+
 ## Link mode classification and expansion (WP-2.5)
 
 - `discovery/link_mode.py`: classify a pasted URL (article, issue page, search page, PDF; unapproved host → request approval) and expand listing pages to same-host article links within a cap; fixtures only.
