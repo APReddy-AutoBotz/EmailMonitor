@@ -209,6 +209,28 @@ def leaf_body(source: str) -> str:
     return body
 
 
+# Migration 0030 (WP-1.5d-4) replaced the installed text in the 0015 plpgsql wrapper.
+INSTALLED_HEADER = (
+    "CREATE OR REPLACE FUNCTION emailmonitor.service_delegation_current(p_org uuid,p_id uuid)\n"
+    " RETURNS boolean LANGUAGE plpgsql VOLATILE SECURITY DEFINER\n"
+    " SET search_path=pg_catalog,emailmonitor AS $$\n"
+    "BEGIN\n"
+    " RETURN ("
+)
+
+
+def installed_leaf_body(source: str) -> str:
+    if type(source) is not str or source.count(INSTALLED_HEADER) != 1:
+        raise AssertionError("Fixed diagnostic function source required")
+    remaining = source.split(INSTALLED_HEADER, 1)[1]
+    if ");\nEND;\n$$;" not in remaining:
+        raise AssertionError("Fixed diagnostic function source required")
+    body = remaining.split(");\nEND;\n$$;", 1)[0]
+    if not body.lstrip().startswith("SELECT ") or ";" in body or len(body) > 12000:
+        raise AssertionError("Fixed diagnostic function source required")
+    return body
+
+
 def leaf_query(body: str) -> str:
     return re.sub(r"\bp_(org|id)\b", lambda m: ":org" if m[1] == "org" else ":grant", body)
 
@@ -379,8 +401,10 @@ def test_provider_current_fixed_plans(
     assert work.kind == route
     deadline = time.monotonic() + 20
     samples: list[dict[str, object]] = []
-    body = leaf_body(
-        (Path(__file__).parents[1] / "migrations/versions/0014_service_authority.sql").read_text()
+    body = installed_leaf_body(
+        (
+            Path(__file__).parents[1] / "migrations/versions/0030_live_service_delegation.sql"
+        ).read_text()
     )
     with bound(work.lease):
         journey = ProviderJourney(Progress(case.database, case.scope, SETTINGS), NoDispatch())
