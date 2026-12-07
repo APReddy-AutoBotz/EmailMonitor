@@ -1,3 +1,7 @@
+## Live attempt time budget and diagnostics (WP-1.5d-6, partial)
+
+- Found by the owner's live run (5 articles: 1 contact for review, 2 without contact, 2 failed after 3 attempts): a live attempt could outlast its 30 s execution lease (60 s request deadline plus 60 s parser wait), so slow answers were fetched, discarded and fetched again. Live attempts now use a 120 s lease, a 45 s request deadline and a 45 s parser wait. The worker writes one line per live request (timings, status, outcome) and one per failed attempt (error class and reason code), with no URL, query or content.
+
 ## Publisher lists live Europe PMC work (WP-1.5d-5, partial)
 
 - Fix found by the owner's first live run: the publisher's pending-work query (`service_pending`) filtered out every live job, because its live check needs a tenant context that the listing never has, so the job stayed queued and no request was made. Migration `0031_publisher_live_listing` gives the listing two private helpers with the same live conditions minus that caller check (no login can call them); claims and execution still require the tenant context. The live acceptance test now runs the real publisher through a disposable broker.

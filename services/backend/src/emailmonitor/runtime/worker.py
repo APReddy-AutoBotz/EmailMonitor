@@ -236,13 +236,29 @@ class ServiceWorker:
             generation=event.generation,
             purpose="extraction",
         )
-        return execute(
-            Progress(self.database, scope, self.settings),
-            scope.organization,
-            event.model_dump(),
-            seconds=self.config.lease_seconds,
-            executor_factory=self.executor,
-        )
+        if self.live is None:
+            return execute(
+                Progress(self.database, scope, self.settings),
+                scope.organization,
+                event.model_dump(),
+                seconds=self.config.lease_seconds,
+                executor_factory=self.executor,
+            )
+        # A live attempt gets the longer live lease (no renewal while it runs) and
+        # leaves one diagnostic line when it fails (WP-1.5d-6).
+        try:
+            return execute(
+                Progress(self.database, scope, self.settings),
+                scope.organization,
+                event.model_dump(),
+                seconds=self.live.lease_seconds,
+                executor_factory=self.executor,
+            )
+        except Exception as error:
+            from emailmonitor.runtime.live_worker import log_failed_attempt
+
+            log_failed_attempt(error)
+            raise
 
     def executor(self, progress: Progress) -> ExecutionDispatcher:
         if self.live is not None:

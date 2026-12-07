@@ -134,3 +134,113 @@ def test_worker_executor_routes_live_work_to_the_shared_gateway_and_spool() -> N
     dispatcher = ServiceWorker.executor(owner, progress)  # type: ignore[arg-type]
     assert isinstance(dispatcher, ExecutionDispatcher) and dispatcher.live is not None
     assert dispatcher.live.gateway is live.gateway() and dispatcher.live.parser is live.parser
+
+
+def test_live_attempt_fits_inside_its_lease() -> None:
+    # WP-1.5d-6: the lease is not renewed while an item runs, so one request and
+    # one isolated parse must end inside it (the first live run had a 30 s lease,
+    # a 60 s request deadline and a 60 s parser wait).
+    from emailmonitor.runtime import live_worker
+    from emailmonitor.sources.europepmc_live import EUROPE_PMC_MIN_INTERVAL_SECONDS
+
+    composed = LiveWorkerComposition(config())
+    transport = composed._transport
+    assert isinstance(transport, EgressProxyTransport)
+    assert composed.lease_seconds == live_worker.LIVE_LEASE_SECONDS == 120
+    assert transport.deadline_seconds == live_worker.REQUEST_DEADLINE_SECONDS
+    assert composed.parser.timeout_seconds == live_worker.PARSER_WAIT_SECONDS
+    assert (
+        transport.deadline_seconds
+        + composed.parser.timeout_seconds
+        + live_worker.ATTEMPT_MARGIN_SECONDS
+        + EUROPE_PMC_MIN_INTERVAL_SECONDS
+        <= composed.lease_seconds
+    )
+    # The fixture worker's configured lease is unchanged; live uses its own.
+    assert config().lease_seconds == 30
+    assert transport.on_timing is live_worker.log_request
+
+
+def test_live_diagnostics_carry_no_url_query_or_body(capsys: pytest.CaptureFixture[str]) -> None:
+    import json
+
+    from emailmonitor.fetching.egress import RequestTiming
+    from emailmonitor.runtime.live_worker import log_failed_attempt, log_request
+
+    log_request(
+        RequestTiming(
+            operation="full_text",
+            host="www.ebi.ac.uk",
+            reused_connection=True,
+            reconnected=False,
+            connect_ms=0,
+            tls_ms=0,
+            ttfb_ms=31000,
+            body_ms=200,
+            total_ms=31250,
+            status=200,
+            response_bytes=91796,
+            outcome="ok",
+        )
+    )
+    log_failed_attempt(FetchDenied("egress_deadline_exceeded"))
+    log_failed_attempt(ValueError("https://www.ebi.ac.uk/x?query=secret someone@example.org"))
+    log_failed_attempt(FetchDenied("Not a reason code: https://example.org"))
+    lines = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+    assert lines[0]["event"] == "live_request" and lines[0]["ttfb_ms"] == 31000
+    assert lines[1] == {
+        "event": "live_attempt_failed",
+        "error": "FetchDenied",
+        "reason": "egress_deadline_exceeded",
+    }
+    assert lines[2] == {"event": "live_attempt_failed", "error": "ValueError", "reason": None}
+    assert lines[3]["reason"] is None
+    rendered = json.dumps(lines)
+    assert "query" not in rendered and "@" not in rendered and "http" not in rendered
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_worker_runs_live_events_with_the_live_lease(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], fails: bool
+) -> None:
+    import json
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from emailmonitor.runtime import worker as worker_module
+
+    seen: list[int] = []
+
+    def execute(progress: object, organization: UUID, body: object, **kw: Any) -> bool:
+        seen.append(kw["seconds"])
+        if fails:
+            raise FetchDenied("egress_deadline_exceeded")
+        return True
+
+    monkeypatch.setattr(worker_module, "execute", execute)
+    monkeypatch.setattr(worker_module, "Progress", lambda *a: object())
+    service: Any = object.__new__(worker_module.ServiceWorker)
+    service.closed = False
+    service.config = config()
+    service.database = None
+    service.settings = None
+    service.live = SimpleNamespace(lease_seconds=120)
+    body = {
+        "organization_id": str(ORGANIZATION),
+        "job_id": str(uuid4()),
+        "event_id": str(uuid4()),
+        "item_id": str(uuid4()),
+        "generation": 1,
+    }
+    if fails:
+        with pytest.raises(FetchDenied):
+            service.execute(body)
+        line = json.loads(capsys.readouterr().err.strip())
+        assert line == {
+            "event": "live_attempt_failed",
+            "error": "FetchDenied",
+            "reason": "egress_deadline_exceeded",
+        }
+    else:
+        assert service.execute(body) is True
+    assert seen == [120]

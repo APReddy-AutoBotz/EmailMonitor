@@ -518,6 +518,7 @@ def europe_pmc_transport(
     on_timing: Callable[[RequestTiming], None] | None = None,
     *,
     max_connections: int = 1,
+    deadline_seconds: float = DEFAULT_DEADLINE_SECONDS,
 ) -> EgressProxyTransport:
     """Deployment composition for the owner-approved Europe PMC source.
 
@@ -533,4 +534,5 @@ def europe_pmc_transport(
         EUROPE_PMC_HOSTS,
         on_timing=on_timing,
         max_connections_per_host=max_connections,
+        deadline_seconds=deadline_seconds,
     )
