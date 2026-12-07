@@ -128,7 +128,7 @@ Not enabled yet: the identity hosts below are **not** on the egress proxy allowl
 
 1. **OAuth client (owner).** In the owner's Google Cloud project, create an OAuth client of type *Web application* with the authorised redirect URI `https://localhost:8443/auth/complete` (the API's `public_origin` + `/auth/complete`). Only the `openid` scope is requested.
 2. **API secret file (owner).** Write the client ID and secret into the `identity` block of the API configuration (`ProductionAPI`), stored as a Docker secret with file mode 0600. Claude never handles the secret. Fields: `issuer` `https://accounts.google.com`, `client_id`, `client_secret`, `identity_hosts` `["accounts.google.com", "oauth2.googleapis.com", "www.googleapis.com"]` (discovery, token and key endpoints).
-3. **Proxy allowlist (owner approval).** The API reaches the issuer only through the egress proxy, so those three names must be added to `deploy/compose/egress-proxy/allowlist.txt`. Today the allowlist holds only `www.ebi.ac.uk`.
+3. **Proxy allowlist (owner approval).** The API reaches the issuer only through the egress proxy, so those three names must be added to `deploy/compose/egress-proxy/allowlist.txt`. Today the allowlist holds `www.ebi.ac.uk` and the four publisher hosts approved in D2 (2026-12-06); a tenant still needs its own approval before any publisher page is fetched.
 4. **Register the owner (once).** Sign in. An unregistered account gets `403` with its own `issuer` and `subject` (visible in the browser's network panel), and no session. Then, with the owner database login in a secret file:
 
    ```
