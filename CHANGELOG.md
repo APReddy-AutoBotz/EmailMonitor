@@ -1,3 +1,7 @@
+## Wait longer for Europe PMC (WP-1.5d-7, partial)
+
+- Live requests may take 70 s (Europe PMC often took 25 to 33 s to start answering and 4 of 10 requests timed out at 45 s). After a "busy" reply (429 or 503) the source pauses at least 10 s and the next request waits it out instead of failing a try. Parse wait 20 s. The whole attempt still fits its 120 s lease.
+
 ## Live attempt time budget and diagnostics (WP-1.5d-6, partial)
 
 - Found by the owner's live run (5 articles: 1 contact for review, 2 without contact, 2 failed after 3 attempts): a live attempt could outlast its 30 s execution lease (60 s request deadline plus 60 s parser wait), so slow answers were fetched, discarded and fetched again. Live attempts now use a 120 s lease, a 45 s request deadline and a 45 s parser wait. The worker writes one line per live request (timings, status, outcome) and one per failed attempt (error class and reason code), with no URL, query or content.

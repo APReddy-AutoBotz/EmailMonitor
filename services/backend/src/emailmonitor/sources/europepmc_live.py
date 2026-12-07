@@ -278,6 +278,7 @@ class EuropePmcLiveGateway:
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
         backoff_wait_seconds: float = 0.0,
+        min_backoff_seconds: float = 0.0,
     ) -> None:
         if type(approval) is not LiveSourceApproval:
             raise FetchDenied("live_source_approval_invalid")
@@ -297,6 +298,11 @@ class EuropePmcLiveGateway:
             raise FetchDenied("throttle_concurrency_denied")
         if not 0.0 <= backoff_wait_seconds <= MAX_BACKOFF_WAIT_SECONDS:
             raise FetchDenied("backoff_wait_out_of_bounds")
+        if not 0.0 <= min_backoff_seconds <= MAX_BACKOFF_SECONDS:
+            raise FetchDenied("backoff_out_of_bounds")
+        # A 429 or 503 pauses the source for at least this long (and never less
+        # than the throttle interval), even without a Retry-After header.
+        self._min_backoff = float(min_backoff_seconds)
         self._now = now
         self._clock = clock
         self._sleep = sleep
@@ -393,7 +399,7 @@ class EuropePmcLiveGateway:
                 raise FetchDenied("europe_pmc_source_stopped")
 
     def _backoff_seconds(self, retry_after: float | None) -> float:
-        floor = self._throttle.interval
+        floor = max(self._throttle.interval, self._min_backoff)
         if retry_after is None or not math.isfinite(retry_after) or retry_after < floor:
             return floor
         return min(retry_after, MAX_BACKOFF_SECONDS)
