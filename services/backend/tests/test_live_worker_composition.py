@@ -152,6 +152,7 @@ def test_live_attempt_fits_inside_its_lease() -> None:
     assert (
         transport.deadline_seconds
         + composed.parser.timeout_seconds
+        + live_worker.BACKOFF_SECONDS
         + live_worker.ATTEMPT_MARGIN_SECONDS
         + EUROPE_PMC_MIN_INTERVAL_SECONDS
         <= composed.lease_seconds
@@ -244,3 +245,36 @@ def test_worker_runs_live_events_with_the_live_lease(
     else:
         assert service.execute(body) is True
     assert seen == [120]
+
+
+def test_live_gateway_waits_out_a_short_backoff_after_503() -> None:
+    # WP-1.5d-7: a 503 pauses the source for BACKOFF_SECONDS; the next request
+    # waits inside its attempt (counted in the budget) instead of failing at once.
+    from emailmonitor.runtime import live_worker
+
+    clock = [0.0]
+    slept: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        slept.append(seconds)
+        clock[0] += seconds
+
+    class XmlTransport(Transport):
+        def get(self, url: SafeURL, operation: Operation, max_bytes: int) -> TransportReply:
+            self.calls += 1
+            return TransportReply(self.status, "application/xml", b"<article/>", 1)
+
+    transport = XmlTransport(503)
+    composed = LiveWorkerComposition(
+        config(), transport=transport, now=Now(), clock=lambda: clock[0]
+    )
+    gateway = composed.gateway()
+    gateway._sleep = sleep
+    request = EuropePmcRequest(pmcid=PmcIdentifier(value="PMC1234567"))
+    with pytest.raises(FetchDenied, match="europe_pmc_rate_limited"):
+        gateway.fetch(request)
+    transport.status = 200
+    gateway.fetch(request)
+    assert transport.calls == 2
+    assert gateway.backoff_waits == 1
+    assert gateway.backoff_waited_seconds == pytest.approx(live_worker.BACKOFF_SECONDS)

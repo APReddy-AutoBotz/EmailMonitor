@@ -38,13 +38,21 @@ RENEW_BEFORE = timedelta(hours=1)
 MAX_ARTICLES_PER_JOB = 500
 # One live attempt: at most one request and one parse (WP-1.5d-6).
 LIVE_LEASE_SECONDS = 120
-REQUEST_DEADLINE_SECONDS = 45.0
-PARSER_WAIT_SECONDS = 45.0
+# WP-1.5d-7 (owner decision 2026-12-07, "wait longer per request"): in the
+# confirmation run Europe PMC took 10-33 s to its first byte and 4 of 10 requests
+# got none within 45 s. A request may now take 70 s. The isolated parse of the
+# largest article so far took well under a second, so it gets 20 s.
+REQUEST_DEADLINE_SECONDS = 70.0
+PARSER_WAIT_SECONDS = 20.0
+# After a 429 or 503 the source pauses at least BACKOFF_SECONDS, and the next
+# request waits that pause out inside its attempt instead of failing at once.
+BACKOFF_SECONDS = 10.0
 # Throttle wait, SQL claim and commits, and the spool round trip.
-ATTEMPT_MARGIN_SECONDS = 20.0
+ATTEMPT_MARGIN_SECONDS = 19.0
 if (
     REQUEST_DEADLINE_SECONDS
     + PARSER_WAIT_SECONDS
+    + BACKOFF_SECONDS
     + ATTEMPT_MARGIN_SECONDS
     + EUROPE_PMC_MIN_INTERVAL_SECONDS
     > LIVE_LEASE_SECONDS
@@ -131,6 +139,8 @@ class LiveWorkerComposition:
                 throttle=self._throttle,
                 now=self._now,
                 clock=self._clock,
+                backoff_wait_seconds=BACKOFF_SECONDS,
+                min_backoff_seconds=BACKOFF_SECONDS,
             )
             self._gateway = current
         return current
