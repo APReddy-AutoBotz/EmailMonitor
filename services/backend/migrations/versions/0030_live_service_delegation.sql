@@ -1,10 +1,13 @@
 -- WP-1.5d-4: live Europe PMC work can be delegated to the tenant's worker service.
 -- service_delegation_current (latest text: 0015_service_plan_cache) admitted only
 -- fixture catalog rows, so delegate_service_work refused every live job. The one
--- change is the catalog condition: the fixture condition exactly as before, OR
--- live_source_enabled() for the delegation's own tenant and source, which requires a
--- tenant_live_sources row that is not revoked, the live catalog row on www.ebi.ac.uk
--- and that tenant's current approved live policy (migration 0029). Every other
+-- change is the catalog condition: the fixture condition exactly as before, OR the
+-- conditions of live_source_enabled() (migration 0029) for the delegation's own tenant
+-- and source: a tenant_live_sources row that is not revoked, the live catalog row on
+-- www.ebi.ac.uk only, and the delegation's current approved policy being the live shape
+-- on www.ebi.ac.uk (current version, approval and expiry are already required below).
+-- They are written out, not called: live_source_enabled also requires the caller's
+-- tenant setting, which service_begin clears before this fence runs. Every other
 -- condition (principal, login safety, session, membership, policy, job, deadline) is
 -- byte-preserved. service_schema_ready moves to this revision.
 SET ROLE emailmonitor_owner;
@@ -57,8 +60,11 @@ BEGIN
  AND d.revoked_at IS NULL AND d.deadline>clock_timestamp()
  AND p.state='approved' AND p.valid_until>clock_timestamp()
  AND p.policy->>'purpose'='academic_contact_research' AND catalog.enabled
- AND (catalog.execution_mode='fixture'
- OR COALESCE(emailmonitor.live_source_enabled(d.organization_id,d.source_id),false))
+ AND (catalog.execution_mode='fixture' OR (d.source_id='europe-pmc-live'
+ AND catalog.execution_mode='live' AND catalog.allowed_hosts=ARRAY['www.ebi.ac.uk']
+ AND p.policy->>'execution_mode'='live' AND p.policy->'allowed_hosts'='["www.ebi.ac.uk"]'::jsonb
+ AND EXISTS(SELECT 1 FROM emailmonitor.tenant_live_sources t WHERE t.organization_id=d.organization_id
+ AND t.source_id=d.source_id AND t.revoked_at IS NULL)))
  AND p.policy->'allowed_operations' ? 'extract_contacts'
  AND 'extract_contacts'=ANY(catalog.allowed_operations)
  AND ((d.purpose='extraction' AND m.role IN ('owner','admin','data_steward','operator')

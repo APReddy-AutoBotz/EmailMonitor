@@ -215,7 +215,8 @@ def test_owner_command_runs_one_live_job_through_the_service_worker(
             {"org": org},
         ).one()
     assert active_owner_sessions(admin, org) == before
-    assert enabled == [org] and other not in enabled
+    # Other tests share the disposable database: check only this scenario's tenants.
+    assert org in enabled and other not in enabled
     assert tuple(policy) == ("approved", "30")
 
     # Tenant B: never enabled, cannot read A's job.
