@@ -11,12 +11,16 @@ live work may run at all.
 
 from __future__ import annotations
 
+import json
+import re
+import sys
 import time
 from collections.abc import Callable
+from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from emailmonitor.fetching.egress import europe_pmc_transport
+from emailmonitor.fetching.egress import RequestTiming, europe_pmc_transport
 from emailmonitor.fetching.safety import FetchDenied
 from emailmonitor.parsing.jats_spool import SpoolParser
 from emailmonitor.runtime.production_config import ProductionServiceConfig
@@ -32,6 +36,41 @@ from emailmonitor.sources.europepmc_live import (
 APPROVAL_VALIDITY = timedelta(days=1)
 RENEW_BEFORE = timedelta(hours=1)
 MAX_ARTICLES_PER_JOB = 500
+# One live attempt: at most one request and one parse (WP-1.5d-6).
+LIVE_LEASE_SECONDS = 120
+REQUEST_DEADLINE_SECONDS = 45.0
+PARSER_WAIT_SECONDS = 45.0
+# Throttle wait, SQL claim and commits, and the spool round trip.
+ATTEMPT_MARGIN_SECONDS = 20.0
+if (
+    REQUEST_DEADLINE_SECONDS
+    + PARSER_WAIT_SECONDS
+    + ATTEMPT_MARGIN_SECONDS
+    + EUROPE_PMC_MIN_INTERVAL_SECONDS
+    > LIVE_LEASE_SECONDS
+):  # pragma: no cover - fixed constants
+    raise RuntimeError("Live attempt budget exceeds the execution lease")
+# Closed vocabulary for diagnostics: reason codes are short snake_case words.
+_REASON = re.compile(r"[a-z][a-z0-9_]{0,63}")
+
+
+def _emit(record: dict[str, object]) -> None:
+    print(json.dumps(record, sort_keys=True, separators=(",", ":")), file=sys.stderr, flush=True)
+
+
+def log_request(timing: RequestTiming) -> None:
+    _emit({"event": "live_request", **asdict(timing)})
+
+
+def log_failed_attempt(error: BaseException) -> None:
+    reason = str(error) if isinstance(error, FetchDenied) else ""
+    _emit(
+        {
+            "event": "live_attempt_failed",
+            "error": type(error).__name__,
+            "reason": reason if _REASON.fullmatch(reason) else None,
+        }
+    )
 
 
 class LiveWorkerComposition:
@@ -51,14 +90,19 @@ class LiveWorkerComposition:
         ):
             raise FetchDenied("live_worker_unconfigured")
         self._reference = config.live_approval_reference
-        self._transport = transport or europe_pmc_transport(config.egress_proxy)
+        self.lease_seconds = LIVE_LEASE_SECONDS
+        self._transport = transport or europe_pmc_transport(
+            config.egress_proxy,
+            log_request,
+            deadline_seconds=REQUEST_DEADLINE_SECONDS,
+        )
         self._now = now
         self._clock = clock
         self._throttle = SourceThrottle(
             EUROPE_PMC_MIN_INTERVAL_SECONDS, max_concurrent=1, clock=clock
         )
         self._gateway: EuropePmcLiveGateway | None = None
-        self.parser = SpoolParser(Path(config.parser_spool))
+        self.parser = SpoolParser(Path(config.parser_spool), timeout_seconds=PARSER_WAIT_SECONDS)
 
     def _approval(self, now: datetime) -> LiveSourceApproval:
         return LiveSourceApproval(
