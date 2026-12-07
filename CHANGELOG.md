@@ -1,3 +1,7 @@
+## Publisher lists live Europe PMC work (WP-1.5d-5, partial)
+
+- Fix found by the owner's first live run: the publisher's pending-work query (`service_pending`) filtered out every live job, because its live check needs a tenant context that the listing never has, so the job stayed queued and no request was made. Migration `0031_publisher_live_listing` gives the listing two private helpers with the same live conditions minus that caller check (no login can call them); claims and execution still require the tenant context. The live acceptance test now runs the real publisher through a disposable broker.
+
 ## Owner-run live acceptance job (WP-1.5d-4, partial)
 
 - `live-acceptance` (profile `production-provision`) runs one small live Europe PMC job for a live tenant with the administrator login: tenant enablement, a short owner session (revoked on exit), a live policy that keeps evidence excerpts, and one planned and started job; counts only. Fix: a live job can now be delegated to `worker-service`; the Python binding allowed only synthetic fixture start URLs, and migration `0030_live_service_delegation` widens SQL `service_delegation_current` to enabled live tenants. The source policy propose and approve steps are shared functions used by the API and this command.
