@@ -1,6 +1,6 @@
 ## Owner-run live acceptance job (WP-1.5d-4, partial)
 
-- `live-acceptance` (profile `production-provision`) runs one small live Europe PMC job for a live tenant with the administrator login: tenant enablement, a short owner session (revoked on exit), a live policy that keeps evidence excerpts, and one planned and started job; counts only. Fix: a live job can now be delegated to `worker-service` (the delegation allowed only synthetic fixture start URLs). The source policy propose and approve steps are shared functions used by the API and this command.
+- `live-acceptance` (profile `production-provision`) runs one small live Europe PMC job for a live tenant with the administrator login: tenant enablement, a short owner session (revoked on exit), a live policy that keeps evidence excerpts, and one planned and started job; counts only. Fix: a live job can now be delegated to `worker-service`; the Python binding allowed only synthetic fixture start URLs, and migration `0030_live_service_delegation` widens SQL `service_delegation_current` to enabled live tenants. The source policy propose and approve steps are shared functions used by the API and this command.
 
 ## Live Europe PMC in the production worker (WP-1.5d-3, partial)
 
