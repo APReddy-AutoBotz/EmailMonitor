@@ -20,6 +20,95 @@ from emailmonitor.sources.policy import (
 )
 
 
+def lock(connection: Connection, organization: UUID, source: str) -> int:
+    exists = connection.execute(
+        text("SELECT source_id FROM emailmonitor.source_catalog WHERE source_id=:source"),
+        {"source": source},
+    ).scalar()
+    if exists is None:
+        raise HTTPException(404, "Source unavailable")
+    connection.execute(
+        text("""
+INSERT INTO emailmonitor.source_policy_heads(organization_id,source_id)
+VALUES(:org,:source) ON CONFLICT DO NOTHING
+"""),
+        {"org": organization, "source": source},
+    )
+    return int(
+        connection.execute(
+            text("""
+SELECT current_version FROM emailmonitor.source_policy_heads
+WHERE organization_id=:org AND source_id=:source FOR UPDATE
+"""),
+            {"org": organization, "source": source},
+        ).scalar_one()
+    )
+
+
+def propose_policy(
+    c: Connection, ctx: TenantContext, organization_id: UUID, source_id: str, body: Revision
+) -> None:
+    """Shared by the API and the owner's live acceptance command (WP-1.5d-4)."""
+    version = lock(c, organization_id, source_id)
+    if version != body.expected_version:
+        raise HTTPException(409, "Policy version conflict")
+    if body.policy.valid_until <= datetime.now(UTC):
+        raise HTTPException(422, "Policy expiry must be in the future")
+    c.execute(
+        text("""
+INSERT INTO emailmonitor.source_policies
+(organization_id,source_id,version,state,policy,created_by,valid_until)
+VALUES(:org,:source,:version,'pending_review',CAST(:policy AS jsonb),:actor,:expiry)
+"""),
+        {
+            "org": organization_id,
+            "source": source_id,
+            "version": version + 1,
+            "policy": json.dumps(body.policy.model_dump(mode="json")),
+            "actor": ctx.identity_id,
+            "expiry": body.policy.valid_until,
+        },
+    )
+    c.execute(
+        text("""
+UPDATE emailmonitor.source_policy_heads SET current_version=:version
+WHERE organization_id=:org AND source_id=:source
+"""),
+        {"org": organization_id, "source": source_id, "version": version + 1},
+    )
+
+
+def transition_policy(
+    c: Connection, ctx: TenantContext, organization_id: UUID, source_id: str, body: Transition
+) -> None:
+    """Shared by the API and the owner's live acceptance command (WP-1.5d-4)."""
+    if lock(c, organization_id, source_id) != body.expected_version:
+        raise HTTPException(409, "Policy version conflict")
+    row = current_policy(c, organization_id, source_id)
+    if row["row_version"] != body.expected_revision:
+        raise HTTPException(409, "Policy revision conflict")
+    if body.state == "approved":
+        try:
+            validate_approval(PolicyProposal.model_validate(row["policy"]), datetime.now(UTC))
+        except ValueError as error:
+            raise HTTPException(422, "Approval requires permission and valid expiry") from error
+    c.execute(
+        text("""
+UPDATE emailmonitor.source_policies SET state=:state,
+reviewed_by=CASE WHEN :state='approved' THEN :actor ELSE reviewed_by END,
+approved_at=CASE WHEN :state='approved' THEN now() ELSE approved_at END
+WHERE organization_id=:org AND source_id=:source AND version=:version
+"""),
+        {
+            "org": organization_id,
+            "source": source_id,
+            "version": body.expected_version,
+            "state": body.state,
+            "actor": ctx.identity_id,
+        },
+    )
+
+
 def source_router(
     database: Database,
     token: Callable[[Request], str],
@@ -29,30 +118,6 @@ def source_router(
     router = APIRouter()
 
     current = current_policy
-
-    def lock(connection: Connection, organization: UUID, source: str) -> int:
-        exists = connection.execute(
-            text("SELECT source_id FROM emailmonitor.source_catalog WHERE source_id=:source"),
-            {"source": source},
-        ).scalar()
-        if exists is None:
-            raise HTTPException(404, "Source unavailable")
-        connection.execute(
-            text("""
-INSERT INTO emailmonitor.source_policy_heads(organization_id,source_id)
-VALUES(:org,:source) ON CONFLICT DO NOTHING
-"""),
-            {"org": organization, "source": source},
-        )
-        return int(
-            connection.execute(
-                text("""
-SELECT current_version FROM emailmonitor.source_policy_heads
-WHERE organization_id=:org AND source_id=:source FOR UPDATE
-"""),
-                {"org": organization, "source": source},
-            ).scalar_one()
-        )
 
     def public(row: dict[str, object]) -> dict[str, object]:
         proposal = PolicyProposal.model_validate(row["policy"])
@@ -121,33 +186,7 @@ ORDER BY version DESC LIMIT 100
             c,
             ctx,
         ):
-            version = lock(c, organization_id, source_id)
-            if version != body.expected_version:
-                raise HTTPException(409, "Policy version conflict")
-            if body.policy.valid_until <= datetime.now(UTC):
-                raise HTTPException(422, "Policy expiry must be in the future")
-            c.execute(
-                text("""
-INSERT INTO emailmonitor.source_policies
-(organization_id,source_id,version,state,policy,created_by,valid_until)
-VALUES(:org,:source,:version,'pending_review',CAST(:policy AS jsonb),:actor,:expiry)
-"""),
-                {
-                    "org": organization_id,
-                    "source": source_id,
-                    "version": version + 1,
-                    "policy": json.dumps(body.policy.model_dump(mode="json")),
-                    "actor": ctx.identity_id,
-                    "expiry": body.policy.valid_until,
-                },
-            )
-            c.execute(
-                text("""
-UPDATE emailmonitor.source_policy_heads SET current_version=:version
-WHERE organization_id=:org AND source_id=:source
-"""),
-                {"org": organization_id, "source": source_id, "version": version + 1},
-            )
+            propose_policy(c, ctx, organization_id, source_id, body)
             audit(c, ctx, "source.policy.proposed", uuid5(organization_id, source_id))
             return public(current(c, organization_id, source_id))
 
@@ -159,35 +198,7 @@ WHERE organization_id=:org AND source_id=:source
             c,
             ctx,
         ):
-            if lock(c, organization_id, source_id) != body.expected_version:
-                raise HTTPException(409, "Policy version conflict")
-            row = current(c, organization_id, source_id)
-            if row["row_version"] != body.expected_revision:
-                raise HTTPException(409, "Policy revision conflict")
-            if body.state == "approved":
-                try:
-                    validate_approval(
-                        PolicyProposal.model_validate(row["policy"]), datetime.now(UTC)
-                    )
-                except ValueError as error:
-                    raise HTTPException(
-                        422, "Approval requires permission and valid expiry"
-                    ) from error
-            c.execute(
-                text("""
-UPDATE emailmonitor.source_policies SET state=:state,
-reviewed_by=CASE WHEN :state='approved' THEN :actor ELSE reviewed_by END,
-approved_at=CASE WHEN :state='approved' THEN now() ELSE approved_at END
-WHERE organization_id=:org AND source_id=:source AND version=:version
-"""),
-                {
-                    "org": organization_id,
-                    "source": source_id,
-                    "version": body.expected_version,
-                    "state": body.state,
-                    "actor": ctx.identity_id,
-                },
-            )
+            transition_policy(c, ctx, organization_id, source_id, body)
             audit(c, ctx, "source.policy." + body.state, uuid5(organization_id, source_id))
             return public(current(c, organization_id, source_id))
 

@@ -87,7 +87,16 @@ class ServiceBindings(BaseModel):
                     | URLS
                     | {"https://synthetic.publisher.example/" + name for name in DIGESTS}
                 )
-            if start not in allowed:
+            if start not in allowed and not (
+                # Live Europe PMC (WP-1.5d-4): only an exact search URL that SQL
+                # admits for this tenant (tenant row, approved live policy, grammar).
+                isinstance(start, str)
+                and connection.execute(
+                    text("SELECT emailmonitor.live_source_admitted(:org,'europe-pmc-live',:url)"),
+                    {"org": org, "url": start},
+                ).scalar_one()
+                is True
+            ):
                 raise AuthorizationDenied()
         for principal in (binding.worker, binding.publisher):
             connection.execute(

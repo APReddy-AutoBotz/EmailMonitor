@@ -1,3 +1,7 @@
+## Owner-run live acceptance job (WP-1.5d-4, partial)
+
+- `live-acceptance` (profile `production-provision`) runs one small live Europe PMC job for a live tenant with the administrator login: tenant enablement, a short owner session (revoked on exit), a live policy that keeps evidence excerpts, and one planned and started job; counts only. Fix: a live job can now be delegated to `worker-service` (the delegation allowed only synthetic fixture start URLs). The source policy propose and approve steps are shared functions used by the API and this command.
+
 ## Live Europe PMC in the production worker (WP-1.5d-3, partial)
 
 - The production worker composes the live Europe PMC gateway (Compose egress proxy, one shared throttle, approval renewed before expiry) and parses full text in a separate network-none `parse-spool` container through a private shared volume; the worker gets no Docker access. Worker configuration gains fixed `egress_proxy` and `parser_spool` values, required exactly for a live worker, and `provision tenant --live-source` writes them. Fix: `provision tenant --live-source` failed on the strict model before this change. No live request was made.
