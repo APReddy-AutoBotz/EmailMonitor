@@ -74,6 +74,18 @@ services:
       - ${EM_SECRETS_DIR:?}:/secrets
     restart: "no"
 
+  # One-off: one owner-run live Europe PMC acceptance job (WP-1.5d-4, owner decision
+  # 2026-12-07). Reads the tenant's service files and the API database URLs from the
+  # secrets folder (read-only); prints counts only. See docs/95.
+  live-acceptance:
+    <<: *production
+    profiles: [production-provision]
+    entrypoint: ["python", "-m", "emailmonitor.runtime.live_acceptance"]
+    secrets: [admin_database_url]
+    volumes:
+      - ${EM_SECRETS_DIR:?}:/secrets:ro
+    restart: "no"
+
   # One-off: register the owner's identity and organisation (document 96 section 3.2).
   bootstrap:
     <<: *production

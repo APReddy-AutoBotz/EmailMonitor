@@ -15,6 +15,10 @@ if TYPE_CHECKING:
     from sqlalchemy import Connection
 
 
+# Only these may be checked against live_source_admitted (WP-1.5d-4).
+LIVE_SEARCH_PREFIX = "https://www.ebi.ac.uk/europepmc/webservices/rest/search?"
+
+
 class ServiceBinding(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
 
@@ -87,7 +91,17 @@ class ServiceBindings(BaseModel):
                     | URLS
                     | {"https://synthetic.publisher.example/" + name for name in DIGESTS}
                 )
-            if start not in allowed:
+            if start not in allowed and not (
+                # Live Europe PMC (WP-1.5d-4): only an exact search URL that SQL
+                # admits for this tenant (tenant row, approved live policy, grammar).
+                isinstance(start, str)
+                and start.startswith(LIVE_SEARCH_PREFIX)
+                and connection.execute(
+                    text("SELECT emailmonitor.live_source_admitted(:org,'europe-pmc-live',:url)"),
+                    {"org": org, "url": start},
+                ).scalar_one()
+                is True
+            ):
                 raise AuthorizationDenied()
         for principal in (binding.worker, binding.publisher):
             connection.execute(
