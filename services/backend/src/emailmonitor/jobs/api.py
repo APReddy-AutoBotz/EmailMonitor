@@ -12,6 +12,8 @@ from emailmonitor.config import Settings
 from emailmonitor.discovery.fixture import step_fixture
 from emailmonitor.discovery.service import Discovery
 from emailmonitor.extraction.service import Extraction
+from emailmonitor.fetching.fixture import require_fixture_or_live
+from emailmonitor.fetching.safety import FetchDenied
 from emailmonitor.jobs.ledger import Ledger
 from emailmonitor.jobs.models import JobRequest, StrictModel
 from emailmonitor.organizations.database import AuthorizationDenied, Database
@@ -39,6 +41,15 @@ def job_router(
 ) -> APIRouter:
     router = APIRouter()
 
+    def planning_available() -> bool:
+        # Fixture test mode, or an owner-approved live source (WP-1.5d-8). The server
+        # still chooses the source and SQL still decides per tenant and per job.
+        try:
+            require_fixture_or_live(settings)
+        except FetchDenied:
+            return False
+        return True
+
     @router.post("/organizations/{organization_id}/jobs", status_code=201)
     def create(request: Request, organization_id: UUID, body: JobRequest) -> dict[str, object]:
         key = request.headers.get("Idempotency-Key", "")
@@ -49,7 +60,7 @@ def job_router(
         return {
             "id": str(job),
             "state": "draft",
-            "planning_available": settings.environment == "test" and settings.fixture_mode,
+            "planning_available": planning_available(),
             "extraction_implemented": False,
         }
 
@@ -113,8 +124,8 @@ WHERE organization_id=:org AND job_id=:job ORDER BY id LIMIT 100"""),
     def plan(
         request: Request, organization_id: UUID, job_id: UUID, body: Revision
     ) -> dict[str, object]:
-        if not settings.fixture_mode:
-            raise HTTPException(409, "Synthetic fixture planning requires explicit test mode")
+        if not planning_available():
+            raise HTTPException(409, "Planning requires test mode or an approved live source")
         session = csrf(request)
         planned = Discovery(database, session, settings).plan(
             organization_id, job_id, body.expected_revision
@@ -150,8 +161,8 @@ WHERE organization_id=:org AND job_id=:job ORDER BY id LIMIT 100"""),
 
     @router.get("/organizations/{organization_id}/jobs/{job_id}/discovery")
     def discovery(request: Request, organization_id: UUID, job_id: UUID) -> dict[str, object]:
-        if not settings.fixture_mode:
-            raise HTTPException(409, "Synthetic fixture planning requires explicit test mode")
+        if not planning_available():
+            raise HTTPException(409, "Planning requires test mode or an approved live source")
         return Discovery(database, token(request), settings).read(organization_id, job_id)
 
     @router.post("/organizations/{organization_id}/jobs/{job_id}/extract-fixture-article")
