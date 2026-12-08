@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { PlanInputGeneration, SourceFacts, SourceFilter, sourceSelectable, sourceState, syntheticSource } from './sourceSelection'
+import { europePmcLiveSource, PlanInputGeneration, SourceFacts, SourceFilter, sourceLabel, sourceSelectable, sourceState, syntheticSource } from './sourceSelection'
 import { acceptedSelection, selectionExport, selectionSummary } from './selectionHandoff'
 
 describe('existing registered source selection', () => {
@@ -17,6 +17,19 @@ describe('existing registered source selection', () => {
     expect(html).toContain('Unknown; no live certification')
     expect(html).toContain('Authored fixtures only')
     expect(html).not.toContain('<pre>')
+  })
+  it('offers the owner-approved live Europe PMC source only when the catalog says live and enabled', () => {
+    const live = { source_id: europePmcLiveSource, enabled: true, execution_mode: 'live' }
+    expect(sourceSelectable(live)).toBe(true)
+    expect(sourceSelectable({ ...live, enabled: false })).toBe(false)
+    expect(sourceSelectable({ ...live, execution_mode: 'fixture' })).toBe(false)
+    expect(sourceSelectable({ ...live, source_id: 'europe-pmc' })).toBe(false)
+    expect(sourceLabel(live)).toBe('Europe PMC · live Open Access')
+    expect(sourceState(live)).toContain('owner approval')
+    const html = renderToStaticMarkup(<SourceFacts source={live} />)
+    expect(html).toContain('www.ebi.ac.uk only')
+    expect(html).toContain('needs review')
+    expect(renderToStaticMarkup(<SourceFilter value={europePmcLiveSource} change={() => {}} />)).toContain('value="europe-pmc-live" selected=""')
   })
   it('offers all authorized sources and only the existing exact source', () => {
     const html = renderToStaticMarkup(<SourceFilter value={syntheticSource} change={() => {}} />)

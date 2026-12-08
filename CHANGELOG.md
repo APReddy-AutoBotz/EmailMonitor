@@ -1,3 +1,7 @@
+## Live Europe PMC jobs from the operator API and screens (WP-1.5d-8, partial)
+
+- Planning, starting and following a job now work with production settings that name the owner-approved live Europe PMC source, not only in fixture test mode. The keyword wizard offers "Europe PMC · live Open Access" when the catalog marks it live and enabled. SQL still admits live work only for an enabled tenant with an approved live policy; a second tenant can neither see nor start the first tenant's job.
+
 ## Wait longer for Europe PMC (WP-1.5d-7, partial)
 
 - Live requests may take 70 s (Europe PMC often took 25 to 33 s to start answering and 4 of 10 requests timed out at 45 s). After a "busy" reply (429 or 503) the source pauses at least 10 s and the next request waits it out instead of failing a try. Parse wait 20 s. The whole attempt still fits its 120 s lease.
