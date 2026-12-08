@@ -5,6 +5,8 @@ import re
 from dataclasses import dataclass
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
+from emailmonitor.fetching.api_grammar import api_query
+
 EUROPE_PMC_SEARCH_HOST = "www.ebi.ac.uk"
 EUROPE_PMC_SEARCH_PATH = "/europepmc/webservices/rest/search"
 _EUROPE_PMC_SEARCH_KEYS = ("query", "format", "resultType", "pageSize", "cursorMark")
@@ -85,7 +87,11 @@ def classify_url(value: str, allowed_hosts: frozenset[str]) -> SafeURL:
             and value.count("?") == 1
             and europe_pmc_search_query(parts.query)
         )
-        typed_query = full_view or epmc_search
+        # WP-2.1: the four scholarly APIs' exact typed grammars (api_grammar).
+        scholarly = (
+            "?" in value and value.count("?") == 1 and api_query(host, parts.path, parts.query)
+        )
+        typed_query = full_view or epmc_search or scholarly
         if (
             parts.port not in (None, 443)
             or parts.fragment
