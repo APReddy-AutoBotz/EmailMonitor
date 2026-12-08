@@ -32,6 +32,7 @@ XML_FILES = (
     "extraction/sciencedirect.py",
     "extraction/xml_retained.py",
     "fetching/__init__.py",
+    "fetching/api_grammar.py",
     "fetching/fixture.py",
     "fetching/plan.py",
     "fetching/resources.py",
