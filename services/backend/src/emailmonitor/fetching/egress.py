@@ -52,11 +52,15 @@ USER_AGENT = "EmailMonitor/0.1 (academic contact research; operator-configured c
 MEDIA_TYPES: dict[Operation, frozenset[str]] = {
     Operation.SEARCH: frozenset({"application/json"}),
     Operation.XML: frozenset({"application/xml", "text/xml"}),
+    # Publisher landing pages (WP-2.3/2.4); robots.txt is the one plain-text page.
+    Operation.HTML: frozenset({"text/html", "application/xhtml+xml"}),
 }
 ACCEPT: dict[Operation, str] = {
     Operation.SEARCH: "application/json",
     Operation.XML: "application/xml",
+    Operation.HTML: "text/html,application/xhtml+xml",
 }
+ROBOTS_PATH = "/robots.txt"
 _PROXY_HOST = re.compile(
     r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$"
 )
@@ -242,7 +246,10 @@ class EgressProxyTransport:
             if 300 <= status < 400:
                 raise FetchDenied("egress_redirect_refused")
             media_type = headers.get("content-type", "").split(";", 1)[0].strip().lower()
-            if status == 200 and media_type not in MEDIA_TYPES[operation]:
+            accepted = MEDIA_TYPES[operation]
+            if operation is Operation.HTML and url.path == ROBOTS_PATH:
+                accepted = frozenset({"text/plain"})
+            if status == 200 and media_type not in accepted:
                 raise FetchDenied("egress_media_type_denied")
             return TransportReply(
                 status_code=status,
@@ -559,6 +566,34 @@ def scholarly_transport(
     return EgressProxyTransport(
         EgressProxy.from_url(proxy_url),
         frozenset({host}),
+        on_timing=on_timing,
+        max_connections_per_host=1,
+        deadline_seconds=deadline_seconds,
+    )
+
+
+def publisher_transport(
+    proxy_url: str | None,
+    hosts: frozenset[str],
+    user_agent: str,
+    on_timing: Callable[[RequestTiming], None] | None = None,
+    *,
+    deadline_seconds: float = DEFAULT_DEADLINE_SECONDS,
+) -> EgressProxyTransport:
+    """Publisher landing pages through the egress proxy (WP-2.3/2.4).
+
+    ``hosts`` must already be both approved for the tenant and on the proxy allow
+    list (``fetching.publisher_gateway``); the proxy still refuses anything else.
+    One connection per host; redirects are never followed.
+    """
+    if not proxy_url:
+        raise FetchDenied("egress_proxy_unconfigured")
+    if not hosts:
+        raise FetchDenied("egress_hosts_denied")
+    return EgressProxyTransport(
+        EgressProxy.from_url(proxy_url),
+        hosts,
+        user_agent=user_agent,
         on_timing=on_timing,
         max_connections_per_host=1,
         deadline_seconds=deadline_seconds,
