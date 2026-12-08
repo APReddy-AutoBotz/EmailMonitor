@@ -1,4 +1,8 @@
-"""Identifier-only synthetic start/control and authenticated bounded metadata SSE."""
+"""Identifier-only start/control and authenticated bounded metadata SSE.
+
+Fixture test mode, or (WP-1.5d-8) production with an owner-approved live Europe
+PMC source in the API configuration. SQL still admits live work only for a tenant
+with its own live-source row and approved live policy."""
 
 from collections.abc import Callable
 from typing import Literal
@@ -10,7 +14,7 @@ from sqlalchemy import text
 from starlette.responses import StreamingResponse
 
 from emailmonitor.config import Settings
-from emailmonitor.fetching.fixture import require_fixture
+from emailmonitor.fetching.fixture import require_fixture_or_live
 from emailmonitor.fetching.safety import FetchDenied
 from emailmonitor.jobs.ledger import Ledger
 from emailmonitor.organizations.database import AuthorizationDenied, Database, RevisionConflict
@@ -39,9 +43,9 @@ def progress_router(
 
     def service(request: Request, mutation: bool = False) -> Progress:
         try:
-            require_fixture(settings)
+            require_fixture_or_live(settings)
         except FetchDenied as error:
-            raise HTTPException(404, "Synthetic execution unavailable") from error
+            raise HTTPException(404, "Execution unavailable in this runtime") from error
         return Progress(
             database, csrf(request) if mutation else token(request), settings, bindings=bindings
         )

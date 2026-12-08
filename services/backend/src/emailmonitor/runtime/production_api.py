@@ -216,8 +216,10 @@ def production_service_api(config: ProductionAPI, provider: OIDCProvider) -> Ite
                 "xml_available": False,
                 "pdf_available": False,
                 "dynamic_browser_available": False,
-                # Live execution in the durable path is WP-1.5d.
-                "live_sources_available": False,
+                # WP-1.5d-8: an owner-approved live source in this API's
+                # configuration. Informational; SQL decides per tenant and job.
+                "live_sources_available": bool(validated.live_sources)
+                and validated.live_approval_reference is not None,
             }
 
         @application.get("/readyz", include_in_schema=False)
