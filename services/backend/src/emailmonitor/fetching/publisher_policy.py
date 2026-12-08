@@ -32,7 +32,7 @@ import urllib.robotparser
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Final, Literal
+from typing import Final, Literal, Protocol
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -212,12 +212,18 @@ class _HostState:
     last_request: float | None = None
 
 
+class Approvals(Protocol):
+    """``HostApprovals`` in memory, or one tenant's approved hosts read from SQL."""
+
+    def approved(self, organization: UUID, host: str) -> bool: ...
+
+
 class PublisherHostPolicy:
     """Decides, per tenant and host, whether and when a publisher URL may be fetched."""
 
     def __init__(
         self,
-        approvals: HostApprovals,
+        approvals: Approvals,
         proxy_allowlist: frozenset[str],
         fetch: Fetch,
         *,

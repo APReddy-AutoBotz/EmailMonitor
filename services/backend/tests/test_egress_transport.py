@@ -632,3 +632,47 @@ def test_reply_carries_time_to_first_byte(pki: Pki, proxy: FakeProxy) -> None:
     )
     reply = transport(pki, proxy).get(classify_url(SEARCH_URL, HOSTS), Operation.SEARCH, 1000)
     assert reply.ttfb_ms is not None and 150 <= reply.ttfb_ms <= reply.elapsed_ms
+
+
+# ------------------------------------------- publisher pages (WP-2.3/2.4, HTML only)
+
+
+def test_publisher_page_and_robots_media_types(pki: Pki, proxy: FakeProxy) -> None:
+    page = b"<html><head><title>x</title></head></html>"
+    robots = b"User-agent: *\nDisallow: /private/\n"
+    proxy.keep_alive = True
+    proxy.responses = [
+        http("200 OK", {"Content-Type": "text/plain", "Content-Length": str(len(robots))}, robots),
+        http(
+            "200 OK",
+            {"Content-Type": "text/html; charset=utf-8", "Content-Length": str(len(page))},
+            page,
+        ),
+        http("200 OK", {"Content-Type": "text/plain", "Content-Length": "2"}, b"ok"),
+    ]
+    client = transport(pki, proxy, user_agent="EmailMonitor/0.1 (+mailto:ops@example.org)")
+    robots_url = classify_url(f"https://{HOST}/robots.txt", HOSTS)
+    assert client.get(robots_url, Operation.HTML, 1000).body == robots
+    page_url = classify_url(f"https://{HOST}/articles/1/", HOSTS)
+    reply = client.get(page_url, Operation.HTML, 1000)
+    assert reply.body == page and reply.media_type == "text/html"
+    request = proxy.requests[1].decode()
+    assert "Accept: text/html,application/xhtml+xml\r\n" in request
+    assert "User-Agent: EmailMonitor/0.1 (+mailto:ops@example.org)\r\n" in request
+    # Plain text is accepted for robots.txt only.
+    with pytest.raises(FetchDenied, match="egress_media_type_denied"):
+        client.get(page_url, Operation.HTML, 1000)
+
+
+def test_publisher_transport_requires_proxy_and_hosts() -> None:
+    from emailmonitor.fetching.egress import publisher_transport
+
+    with pytest.raises(FetchDenied, match="egress_proxy_unconfigured"):
+        publisher_transport(None, frozenset({"bg.copernicus.org"}), "EmailMonitor/0.1")
+    with pytest.raises(FetchDenied, match="egress_hosts_denied"):
+        publisher_transport("http://egress-proxy:3128", frozenset(), "EmailMonitor/0.1")
+    built = publisher_transport(
+        "http://egress-proxy:3128", frozenset({"bg.copernicus.org"}), "EmailMonitor/0.1"
+    )
+    assert built.allowed_hosts == frozenset({"bg.copernicus.org"})
+    assert built.max_connections_per_host == 1 and built.user_agent == "EmailMonitor/0.1"

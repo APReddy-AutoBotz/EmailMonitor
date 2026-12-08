@@ -1,3 +1,7 @@
+## Publisher page gateway (WP-2.3 follow-up)
+
+- The landing-page step can now be built for one tenant: only hosts approved for that tenant and on the owner-approved proxy list, with robots.txt, the per-host pace and the stop rules, through the egress proxy with no redirects followed. Tested with replayed replies; not yet used by jobs.
+
 ## Publisher host approvals stored per tenant (WP-2.4 follow-up)
 
 - Migration `0032_publisher_host_approvals`: a member requests a publisher host for their organisation and an owner or admin approves or revokes it; the database repeats the role and transition checks and keeps each tenant's rows private. New routes list, request, approve and revoke. Nothing is fetched and the proxy allow list is unchanged.
