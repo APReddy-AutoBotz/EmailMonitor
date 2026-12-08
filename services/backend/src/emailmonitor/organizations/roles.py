@@ -19,6 +19,7 @@ class Capability(StrEnum):
     ACQUIRE_SOURCE = "source.acquire"
     MANAGE_SOURCE_POLICY = "source.policy.manage"
     MANAGE_LIFECYCLE = "organization.lifecycle"
+    APPROVE_PUBLISHER_HOST = "publisher_host.approve"
 
 
 ROLE_CAPABILITIES: dict[Role, frozenset[Capability]] = {
@@ -33,6 +34,10 @@ ROLE_CAPABILITIES[Role.OWNER] |= {
 }
 
 ROLE_CAPABILITIES[Role.DATA_STEWARD] |= {Capability.MANAGE_SOURCE_POLICY}
+
+# WP-2.4: an owner or admin approves or revokes a publisher host for their tenant.
+for permitted_role in (Role.OWNER, Role.ADMIN):
+    ROLE_CAPABILITIES[permitted_role] |= {Capability.APPROVE_PUBLISHER_HOST}
 
 for permitted_role in (Role.OWNER, Role.ADMIN, Role.DATA_STEWARD, Role.OPERATOR):
     ROLE_CAPABILITIES[permitted_role] |= {Capability.ACQUIRE_SOURCE}

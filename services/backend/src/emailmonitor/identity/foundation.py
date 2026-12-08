@@ -37,6 +37,7 @@ from emailmonitor.progress.api import progress_router
 from emailmonitor.results.api import result_router
 from emailmonitor.runtime.delegation import ServiceBindings
 from emailmonitor.sources.api import source_router
+from emailmonitor.sources.publisher_hosts import publisher_host_router
 
 COOKIE = "__Host-emailmonitor_session"
 FLOW_COOKIE = "__Host-emailmonitor_login"
@@ -515,6 +516,7 @@ AND identity_id=:actor
         router.include_router(administration_router(self.database, token, csrf, settings))
         router.include_router(operator_router(self.database, token, csrf, audit))
         router.include_router(source_router(self.database, token, csrf, audit))
+        router.include_router(publisher_host_router(self.database, token, csrf, audit))
         router.include_router(
             progress_router(self.database, token, csrf, settings, self.service_bindings)
         )
