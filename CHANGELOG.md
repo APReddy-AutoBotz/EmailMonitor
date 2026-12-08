@@ -1,3 +1,7 @@
+## Scholarly API connectors (WP-2.1, partial)
+
+- PubMed, OpenAlex, Crossref and Unpaywall clients that accept only typed request shapes, keep their own pace and daily budget, pause on 429/503 (honouring `Retry-After`) and stop on 401/403. Tested with recorded synthetic replies only; no host enabled and no key configured.
+
 ## Wait longer for Europe PMC (WP-1.5d-7, partial)
 
 - Live requests may take 70 s (Europe PMC often took 25 to 33 s to start answering and 4 of 10 requests timed out at 45 s). After a "busy" reply (429 or 503) the source pauses at least 10 s and the next request waits it out instead of failing a try. Parse wait 20 s. The whole attempt still fits its 120 s lease.

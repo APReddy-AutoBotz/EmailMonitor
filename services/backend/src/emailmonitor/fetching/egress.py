@@ -536,3 +536,30 @@ def europe_pmc_transport(
         max_connections_per_host=max_connections,
         deadline_seconds=deadline_seconds,
     )
+
+
+def scholarly_transport(
+    proxy_url: str | None,
+    host: str,
+    on_timing: Callable[[RequestTiming], None] | None = None,
+    *,
+    deadline_seconds: float = DEFAULT_DEADLINE_SECONDS,
+) -> EgressProxyTransport:
+    """One WP-2.1 scholarly API host through the egress proxy (one connection).
+
+    The host must be one of the four typed APIs. The proxy allowlist still decides
+    whether it is reachable; adding a host there is the owner's decision.
+    """
+    from emailmonitor.fetching.api_grammar import API_HOSTS
+
+    if not proxy_url:
+        raise FetchDenied("egress_proxy_unconfigured")
+    if host not in API_HOSTS:
+        raise FetchDenied("egress_host_denied")
+    return EgressProxyTransport(
+        EgressProxy.from_url(proxy_url),
+        frozenset({host}),
+        on_timing=on_timing,
+        max_connections_per_host=1,
+        deadline_seconds=deadline_seconds,
+    )
