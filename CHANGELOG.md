@@ -1,3 +1,7 @@
+## Publisher host approvals stored per tenant (WP-2.4 follow-up)
+
+- Migration `0032_publisher_host_approvals`: a member requests a publisher host for their organisation and an owner or admin approves or revokes it; the database repeats the role and transition checks and keeps each tenant's rows private. New routes list, request, approve and revoke. Nothing is fetched and the proxy allow list is unchanged.
+
 ## Scholarly API connectors (WP-2.1, partial)
 
 - PubMed, OpenAlex, Crossref and Unpaywall clients that accept only typed request shapes, keep their own pace and daily budget, pause on 429/503 (honouring `Retry-After`) and stop on 401/403. Tested with recorded synthetic replies only; no host enabled and no key configured.
