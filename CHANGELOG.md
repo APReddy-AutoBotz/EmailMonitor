@@ -1,3 +1,7 @@
+## Benchmark harness (WP-3.3)
+
+- `python -m emailmonitor.discovery.benchmark` runs the eight fixed benchmark keywords of document 93 section 6 against live Europe PMC and writes the per-keyword workbooks, a counts-only `benchmark.json` (time to 100 contacts, yield, stop reason) and a 50-row-per-run audit sheet for the manual correctness check.
+
 ## Live Europe PMC searches take a publication date range (WP-3.2)
 
 - A live Europe PMC keyword job can be limited to a publication date range (first publication, online or issue date). Saved searches now repeat on the live source, asking only for articles first published since the previous run. Journal and article-type filters are still refused, not ignored.

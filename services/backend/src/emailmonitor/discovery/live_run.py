@@ -344,6 +344,8 @@ def timing_rows(timings: Sequence[RequestTiming]) -> list[list[str]]:
 class LiveRunOutput:
     summary: dict[str, object]
     workbook: bytes
+    # In memory only, for the WP-3.3 audit sheet; never printed.
+    contacts: tuple[ExtractedAcademicContact, ...] = ()
 
 
 def execute(
@@ -451,7 +453,7 @@ def execute(
     )
     summary["rows_withheld_formula_unsafe"] = withheld
     summary["output_bytes"] = len(data)
-    return LiveRunOutput(summary, data)
+    return LiveRunOutput(summary, data, tuple(result.contacts_extracted))
 
 
 def run(*, out: Path, **kwargs: Any) -> dict[str, object]:
