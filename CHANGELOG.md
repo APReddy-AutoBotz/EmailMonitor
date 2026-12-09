@@ -1,3 +1,7 @@
+## Manager digest, off by default (WP-6.2)
+
+- Owners and admins can set up a daily or hourly digest email with the dashboard's headline numbers and the oldest replies still waiting, preview it, and send it now. Until sending goes live it reaches only the owner's seed addresses, each period is sent at most once, and no deployment can send yet. The schedule and a settings screen come later.
+
 ## Reply dashboard (WP-6.1)
 
 - The Dashboard screen has two new sections, each loaded only when opened. "Replies by journal and mailbox" shows, for the last day, 7, 30 or 90 days, what was sent, bounced and replied to, replies by bucket, what people answered and what is still waiting, with a trend and an Excel download. "Replies waiting for a person" lists the attention queue, where a person can assign an item to themselves and mark it replied or closed.
