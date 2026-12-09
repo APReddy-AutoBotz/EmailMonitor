@@ -13,6 +13,10 @@ Layout under the spool root::
     requests/<32 hex>.in     written by the worker (temp file, then rename)
     responses/<32 hex>.out   written by the parser (temp file, then rename)
 
+Since document 98 WP2 the same parser also answers landing-page requests
+(``page_protocol``, header ``page-input-v1``) with ``parse_citation_page``:
+publisher HTML is untrusted input, so it is parsed here and not in the worker.
+
 File names are random, files are opened without following links, and every read
 is bounded. Untrusted XML and parser exceptions never become diagnostics: the
 parser answers a refused request with the fixed line ``REFUSED``.
@@ -30,12 +34,14 @@ import time
 import uuid
 from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from emailmonitor.config import Settings
 from emailmonitor.extraction.jats import MAX_BYTES, JatsObservation
 from emailmonitor.extraction.xml_retained import MAX_ENVELOPE
 from emailmonitor.fetching.fixture import require_fixture_or_live
 from emailmonitor.fetching.safety import IsolationUnavailable
+from emailmonitor.parsing import page_protocol
 from emailmonitor.parsing.jats_channel import decode_output
 from emailmonitor.parsing.jats_protocol import (
     MAX_HEADER,
@@ -44,9 +50,12 @@ from emailmonitor.parsing.jats_protocol import (
     parse_input,
 )
 
+if TYPE_CHECKING:
+    from emailmonitor.extraction.citation_meta import PageObservation
+
 SPOOL_ROOT = "/run/em-parse-spool"
 REFUSED = b"REFUSED\n"
-MAX_REQUEST = MAX_HEADER + MAX_BYTES
+MAX_REQUEST = max(MAX_HEADER + MAX_BYTES, page_protocol.MAX_HEADER + page_protocol.MAX_BYTES)
 _REQUEST = re.compile(r"[0-9a-f]{32}\.in")
 _READ_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
 _WRITE_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
@@ -114,14 +123,35 @@ class SpoolParser:
         self, settings: Settings, data: bytes, expected: JatsExpectation
     ) -> JatsObservation:
         require_fixture_or_live(settings)
-        framed = encode_input(data, expected)
+        output = self._exchange(encode_input(data, expected), "jats")
+        try:
+            return decode_output(output, data, expected)
+        except (ValueError, TypeError, KeyError):
+            raise IsolationUnavailable("jats_parser_output_invalid") from None
+
+    def page(
+        self, settings: Settings, data: bytes, expected: page_protocol.PageExpectation
+    ) -> PageObservation:
+        """Landing-page mode (document 98 WP2): same spool, same parser container."""
+        require_fixture_or_live(settings)
+        try:
+            framed = page_protocol.encode_input(data, expected)
+        except ValueError:
+            raise IsolationUnavailable("page_parser_input_invalid") from None
+        output = self._exchange(framed, "page")
+        try:
+            return page_protocol.decode_output(output, data, expected)
+        except (ValueError, TypeError, KeyError):
+            raise IsolationUnavailable("page_parser_output_invalid") from None
+
+    def _exchange(self, framed: bytes, kind: str) -> bytes:
         name = uuid.uuid4().hex
         request = self.requests / f"{name}.in"
         response = self.responses / f"{name}.out"
         try:
             _publish(self.requests, request.name, framed)
         except OSError:
-            raise IsolationUnavailable("jats_spool_unavailable") from None
+            raise IsolationUnavailable(f"{kind}_spool_unavailable") from None
         deadline = self._clock() + self.timeout_seconds
         while True:
             try:
@@ -130,23 +160,20 @@ class SpoolParser:
                 if self._clock() >= deadline:
                     _discard(request)
                     _discard(response)
-                    raise IsolationUnavailable("jats_parser_timeout") from None
+                    raise IsolationUnavailable(f"{kind}_parser_timeout") from None
                 self._sleep(self.poll_seconds)
                 continue
             except (OSError, ValueError):
                 _discard(response)
-                raise IsolationUnavailable("jats_parser_output_invalid") from None
+                raise IsolationUnavailable(f"{kind}_parser_output_invalid") from None
             _discard(response)
             break
         if output == REFUSED:
-            raise IsolationUnavailable("jats_parser_refused")
-        try:
-            return decode_output(output, data, expected)
-        except (ValueError, TypeError, KeyError):
-            raise IsolationUnavailable("jats_parser_output_invalid") from None
+            raise IsolationUnavailable(f"{kind}_parser_refused")
+        return output
 
 
-def envelope(observed: JatsObservation) -> bytes:
+def envelope(observed: JatsObservation | PageObservation) -> bytes:
     output = (
         json.dumps(
             {"profile": "network-none-parser-v1", "observation": observed.model_dump(mode="json")},
@@ -180,7 +207,11 @@ def serve_once(root: Path) -> int:
         try:
             if data is None:
                 raise ValueError("Bounded regular spool file required")
-            output = envelope(parse_input(io.BytesIO(data)))
+            # The canonical header names its protocol first; anything else is JATS.
+            if data.startswith(page_protocol.PREFIX):
+                output = envelope(page_protocol.parse_input(io.BytesIO(data)))
+            else:
+                output = envelope(parse_input(io.BytesIO(data)))
         except Exception:
             output = REFUSED
         try:

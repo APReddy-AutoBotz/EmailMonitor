@@ -1,3 +1,7 @@
+## Landing pages parsed in the sandbox (WP-2.3, document 98 work package 2)
+
+- Publisher landing pages are now parsed by the same network-none parser container as JATS (`parse-spool`), not in the worker. The worker sends the page bytes with its URL and digest and accepts only a matching answer. Not yet called by jobs; nothing is fetched.
+
 ## Publisher page gateway (WP-2.3 follow-up)
 
 - The landing-page step can now be built for one tenant: only hosts approved for that tenant and on the owner-approved proxy list, with robots.txt, the per-host pace and the stop rules, through the egress proxy with no redirects followed. Tested with replayed replies; not yet used by jobs.
