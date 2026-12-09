@@ -62,20 +62,41 @@ def plan_input(request: JobRequest) -> InputPlan:
         if candidate is not None:
             return InputPlan("article", "retained_reuse_authored", candidate.article_url)
         return InputPlan("unsupported", "retained_reuse_unavailable")
+    if isinstance(value, KeywordInput) and value.source_id == LIVE_SOURCE:
+        # WP-1.5d: the live Europe PMC search URL. Admission (tenant row, approved
+        # live policy, process configuration) is decided by Discovery and SQL.
+        # WP-3.2: a publication-date window becomes part of the search query; any
+        # other filter is refused rather than ignored.
+        from emailmonitor.sources.europepmc_search import EuropePmcSearchRequest
+        from emailmonitor.sources.filter_capabilities import (
+            EUROPE_PMC_DATE_FIELDS,
+            LIVE_EUROPE_PMC_FILTERS,
+        )
+
+        effective = value.effective_query or value.original_query
+        filters = request.filters
+        if assess_filters(filters, LIVE_EUROPE_PMC_FILTERS) not in {"none_requested", "supported"}:
+            return InputPlan("unsupported", "live_filters_unavailable")
+        dated = filters.publication_date_type is not None
+        live_url = EuropePmcSearchRequest(
+            query=effective,
+            page_size=LIVE_PAGE_SIZE,
+            date_field=(
+                EUROPE_PMC_DATE_FIELDS[filters.publication_date_type]
+                if filters.publication_date_type is not None
+                else None
+            ),
+            date_from=filters.publication_from if dated else None,
+            date_to=filters.publication_to if dated else None,
+        ).plan_url()
+        return InputPlan(
+            "search_results", "live_europe_pmc", live_url, value.original_query, effective
+        )
     if assess_filters(request.filters, REGISTERED_FIXTURE_FILTERS) != "none_requested":
         return InputPlan("unsupported", "fixture_filters_unavailable")
     if isinstance(value, KeywordInput):
         effective = value.effective_query or value.original_query
         suggestion = DEFAULT_TOPIC if value.original_query == "Myocardial Infraction" else None
-        if value.source_id == LIVE_SOURCE:
-            # WP-1.5d: the live Europe PMC search URL. Admission (tenant row, approved
-            # live policy, process configuration) is decided by Discovery and SQL.
-            from emailmonitor.sources.europepmc_search import EuropePmcSearchRequest
-
-            live_url = EuropePmcSearchRequest(query=effective, page_size=LIVE_PAGE_SIZE).plan_url()
-            return InputPlan(
-                "search_results", "live_europe_pmc", live_url, value.original_query, effective
-            )
         if value.source_id != DEFAULT_SOURCE:
             return InputPlan("unsupported", "source_onboarding_required")
         if effective == provider.QUERY:

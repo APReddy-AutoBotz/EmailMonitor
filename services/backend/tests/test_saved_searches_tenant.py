@@ -47,6 +47,15 @@ def test_repeat_asks_only_for_articles_since_the_previous_run() -> None:
     since = datetime(2026, 12, 9, 23, 30, tzinfo=UTC)
     repeated = repeat_request(base.model_dump(mode="json", exclude_none=True), since)
     assert repeated.filters.publication_from == date(2026, 12, 9)
+    assert repeated.filters.publication_date_type == "published"
+    # A live Europe PMC repeat plans a search limited to that first-publication window.
+    from emailmonitor.discovery.planning import plan_input
+
+    live = _search()
+    live["input"] = {"type": "keyword", "source_id": "europe-pmc-live", "original_query": "asthma"}
+    plan = plan_input(repeat_request(live, since))
+    assert plan.reason == "live_europe_pmc" and plan.start_url is not None
+    assert "FIRST_PDATE%3A%5B2026-12-09+TO+2100-12-31%5D" in plan.start_url
     later = _search()
     later["filters"] = {"publication_from": "2027-01-01"}
     kept = repeat_request(later, since)

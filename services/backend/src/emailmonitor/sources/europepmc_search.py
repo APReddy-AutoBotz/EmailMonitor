@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Iterable
+from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import urlencode
@@ -49,11 +50,25 @@ class EuropePmcSearchRequest(Contract):
     from_year: int | None = Field(default=None, ge=1800, le=2100)
     until_year: int | None = Field(default=None, ge=1800, le=2100)
     result_type: Literal["lite", "core"] = "lite"
+    # WP-3.2: an inclusive publication-date window on one Europe PMC date field
+    # (FIRST_PDATE first publication, E_PDATE online, P_PDATE print/issue).
+    date_field: Literal["FIRST_PDATE", "E_PDATE", "P_PDATE"] | None = None
+    date_from: date | None = None
+    date_to: date | None = None
 
     @model_validator(mode="after")
     def core_page_size(self) -> EuropePmcSearchRequest:
         if self.result_type == "core" and self.page_size > MAX_CORE_PAGE_SIZE:
             raise ValueError("core_page_size_too_large")
+        return self
+
+    @model_validator(mode="after")
+    def date_window(self) -> EuropePmcSearchRequest:
+        bounded = self.date_from is not None or self.date_to is not None
+        if bounded != (self.date_field is not None):
+            raise ValueError("date_field_and_bound_required_together")
+        if self.date_from and self.date_to and self.date_from > self.date_to:
+            raise ValueError("invalid_date_range")
         return self
 
     @field_validator("query")
@@ -76,6 +91,10 @@ class EuropePmcSearchRequest(Contract):
             if low > high:
                 raise FetchDenied("invalid_year_range")
             clauses.append(f"PUB_YEAR:[{low} TO {high}]")
+        if self.date_field is not None:
+            low_date = (self.date_from or date(1800, 1, 1)).isoformat()
+            high_date = (self.date_to or date(2100, 12, 31)).isoformat()
+            clauses.append(f"{self.date_field}:[{low_date} TO {high_date}]")
         return " AND ".join(clauses)
 
     def plan_url(self) -> str:

@@ -103,7 +103,12 @@ def repeat_request(saved: dict[str, object], last_run_at: datetime | None) -> Jo
         # The saved window ends before the previous run: nothing newer can match it.
         raise HTTPException(409, "The saved date range ended before the previous run")
     document = request.model_dump(mode="json", exclude_none=True)
-    document["filters"] = {**document.get("filters", {}), "publication_from": since.isoformat()}
+    document["filters"] = {
+        # A saved window keeps its date type; otherwise "published" (first publication).
+        "publication_date_type": "published",
+        **document.get("filters", {}),
+        "publication_from": since.isoformat(),
+    }
     return JobRequest.model_validate(document)
 
 

@@ -56,3 +56,13 @@ def assess_filters(filters: Filters, capability: FilterCapabilities) -> FilterRe
     if filters.article_types and capability.article_type != "exact_any":
         return "article_type_unavailable"
     return "supported"
+
+
+# Live Europe PMC (WP-3.2): publication-date windows map to its date fields; journal
+# and article-type filters are not declared and stay refused.
+LIVE_EUROPE_PMC_FILTERS = FilterCapabilities(date_types=("published", "online", "issue"))
+EUROPE_PMC_DATE_FIELDS: dict[DateType, Literal["FIRST_PDATE", "E_PDATE", "P_PDATE"]] = {
+    "published": "FIRST_PDATE",
+    "online": "E_PDATE",
+    "issue": "P_PDATE",
+}
