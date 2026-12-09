@@ -22,6 +22,7 @@ from emailmonitor.identity.oidc import AuthenticationDenied, OIDCProvider
 from emailmonitor.jobs.api import job_router
 from emailmonitor.jobs.saved_searches import saved_search_router
 from emailmonitor.lifecycle.api import lifecycle_router
+from emailmonitor.monitor.decision_routes import ProviderFor, decision_router
 from emailmonitor.monitor.inbox import MailSource, inbox_router
 from emailmonitor.operator.api import operator_router
 from emailmonitor.organizations.database import (
@@ -106,6 +107,8 @@ class Foundation:
     reach_clock: Callable[[], datetime] | None = None
     # WP-5.1: where "check now" reads new mail from; none until the owner approves it.
     mail_source: MailSource | None = None
+    # WP-5.2: the external decision provider per tenant; none until the owner approves.
+    decision_providers: ProviderFor | None = None
 
     def router(self, settings: Settings) -> APIRouter:
         from emailmonitor.identity.issuer import ConfidentialExchange
@@ -573,6 +576,15 @@ AND identity_id=:actor
                 audit,
                 self.mail_source,
                 self.reach_clock or (lambda: datetime.now(UTC)),
+            )
+        )
+        router.include_router(
+            decision_router(
+                self.database,
+                token,
+                csrf,
+                audit,
+                self.decision_providers or (lambda organization: None),
             )
         )
         router.include_router(
