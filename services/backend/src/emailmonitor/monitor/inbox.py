@@ -197,6 +197,8 @@ def inbox_router(
         organization_id: UUID,
         mailbox_id: UUID | None = None,
         kind: Kind | None = None,
+        start: datetime | None = None,
+        end: datetime | None = None,
         limit: int = Query(default=100, ge=1, le=200),
     ) -> list[InboundSummary]:
         with database.tenant(token(request), organization_id, Capability.READ_ORGANIZATION) as (
@@ -210,9 +212,18 @@ def inbox_router(
                         f"SELECT {LIST_COLUMNS} FROM emailmonitor.inbound_messages "
                         "WHERE organization_id=:org AND (CAST(:mailbox AS uuid) IS NULL OR "
                         "mailbox_id=:mailbox) AND (CAST(:kind AS text) IS NULL OR kind=:kind) "
+                        "AND (CAST(:start AS timestamptz) IS NULL OR received_at>=:start) "
+                        "AND (CAST(:end AS timestamptz) IS NULL OR received_at<:end) "
                         "ORDER BY received_at DESC LIMIT :limit"
                     ),
-                    {"org": organization_id, "mailbox": mailbox_id, "kind": kind, "limit": limit},
+                    {
+                        "org": organization_id,
+                        "mailbox": mailbox_id,
+                        "kind": kind,
+                        "start": start,
+                        "end": end,
+                        "limit": limit,
+                    },
                 ).mappings()
             ]
 

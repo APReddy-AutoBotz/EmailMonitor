@@ -165,13 +165,15 @@ def _p(org: UUID, suffix: str) -> str:
     return f"/api/v1/organizations/{org}{suffix}"
 
 
-def _ready_mailbox(owner: APIClient, ow: dict[str, str], org: UUID) -> str:
-    journal = owner.post(_p(org, "/journals"), json={"name": "J"}, headers=ow).json()
+def _ready_mailbox(
+    owner: APIClient, ow: dict[str, str], org: UUID, name: str = "J", address: str = OFFICE
+) -> str:
+    journal = owner.post(_p(org, "/journals"), json={"name": name}, headers=ow).json()
     mailbox = owner.post(
         _p(org, "/mailboxes"),
         json={
             "journal_id": journal["id"],
-            "address": OFFICE,
+            "address": address,
             "connector": "imap_smtp",
             "imap_host": "imap.journal.example",
             "imap_port": 993,
