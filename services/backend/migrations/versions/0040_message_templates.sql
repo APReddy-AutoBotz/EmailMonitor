@@ -108,6 +108,7 @@ REVOKE ALL ON emailmonitor.message_templates, emailmonitor.message_template_vers
 REVOKE ALL ON FUNCTION emailmonitor.guard_message_template() FROM PUBLIC,emailmonitor_authenticator;
 GRANT SELECT,INSERT,UPDATE ON emailmonitor.message_templates TO emailmonitor_runtime;
 GRANT SELECT,INSERT ON emailmonitor.message_template_versions TO emailmonitor_runtime;
+REVOKE ALL ON FUNCTION emailmonitor.template_fields(text) FROM PUBLIC,emailmonitor_authenticator;
 GRANT EXECUTE ON FUNCTION emailmonitor.template_fields(text) TO emailmonitor_runtime;
 
 CREATE OR REPLACE FUNCTION emailmonitor.service_schema_ready() RETURNS boolean
