@@ -1,3 +1,8 @@
+## Two flaky CI checks fixed at the cause
+
+- The operator screen check sometimes failed with "request cap exceeded". The screen journey now makes 503 to 509 API calls, and the guard stopped at 512, so small timing differences tipped it over. The guard is now one shared budget of 1,024 used by the browser side, the relay and the receipt checks, with a test that keeps it at least twice the measured journey.
+- The parser memory-limit check sometimes failed when Docker lost its own out-of-memory event and showed exit 137 without the out-of-memory flag. The probe now reports the memory limit it runs under and how much it holds. When Docker's flag is missing, the check passes only if the probe ran under exactly 128 MiB, held at least 64 MiB and was killed before it reached the limit. Anything else still fails.
+
 ## Reply dashboard (WP-6.1)
 
 - The Dashboard screen has two new sections, each loaded only when opened. "Replies by journal and mailbox" shows, for the last day, 7, 30 or 90 days, what was sent, bounced and replied to, replies by bucket, what people answered and what is still waiting, with a trend and an Excel download. "Replies waiting for a person" lists the attention queue, where a person can assign an item to themselves and mark it replied or closed.

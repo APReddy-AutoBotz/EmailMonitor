@@ -22,6 +22,7 @@ from operator_ui_protocol import (
     EVIDENCE_PHASES,
     OUTCOME_PHASES,
     STAGES,
+    UI_REQUEST_CAP,
     AuthoredOutcomeReplayReadiness,
     BrowserExceptionClass,
     BrowserFailureTrace,
@@ -330,7 +331,7 @@ class Channel:
     async def request(self, message: dict[str, object]) -> dict[str, Any]:
         deadline = asyncio.get_running_loop().time() + RPC_DEADLINE
         queued = self.admitted >= 8
-        if self.identifier >= 512:
+        if self.identifier >= UI_REQUEST_CAP:
             self.request_limit_refused = True
             raise RuntimeError("UI diagnostic request cap exceeded")
         if self.admitted >= 16:
@@ -353,7 +354,7 @@ class Channel:
             if queued:
                 self.waiting -= 1
                 queued = False
-            if self.identifier >= 512:
+            if self.identifier >= UI_REQUEST_CAP:
                 self.request_limit_refused = True
                 raise RuntimeError("UI diagnostic request cap exceeded")
             self.identifier += 1
