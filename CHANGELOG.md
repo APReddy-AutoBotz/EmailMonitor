@@ -1,3 +1,7 @@
+## Goal progress on the job page (WP-3.1, part 2)
+
+- The New extraction form has two optional fields: stop after a number of contacts, and a time budget in minutes. The job page shows the goal, contacts found, articles examined, yield, elapsed time and an estimate of the time left, and says why a goal job stopped.
+
 ## Jobs stop at a target number of contacts or a time budget (WP-3.1, part 1)
 
 - A job can ask to stop once it has found a set number of contacts, or after a set number of minutes. The database checks this before each next article is started, skips the remaining articles with the reason "target reached" or "time budget reached", and finishes the job. Jobs without a goal behave as before.

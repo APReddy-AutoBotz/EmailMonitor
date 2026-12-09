@@ -22,6 +22,7 @@ from emailmonitor.fetching.fixture import require_fixture_or_live
 from emailmonitor.organizations.database import AuthorizationDenied, RevisionConflict
 from emailmonitor.organizations.roles import Capability
 from emailmonitor.progress.binding import Lease, bound
+from emailmonitor.progress.goal import GoalProgress, project_goal
 from emailmonitor.progress.models import Event, Item, Snapshot
 from emailmonitor.progress.state import Outcome, counts, percentage
 from emailmonitor.progress.timing import JobTiming, project_timing
@@ -149,6 +150,54 @@ WHERE organization_id=:org AND id=:job"""),
             if tuple(current) != (result.revision, result.generation):
                 raise RevisionConflict()
             return result
+
+    def goal(self, org: UUID, job: UUID) -> GoalProgress:
+        with self._tenant(org, Capability.READ_ORGANIZATION) as c:
+            self._read_scope(c, org, job)
+            row = (
+                c.execute(
+                    text("""
+SELECT j.state, j.row_version, j.generation, COALESCE(j.request->'options','{}'::jsonb) AS options,
+ r.created_at AS started_at, clock_timestamp() AS now,
+ (SELECT max(i.completed_at) FROM emailmonitor.execution_items i
+  WHERE i.organization_id=j.organization_id AND i.job_id=j.id) AS ended_at,
+ (SELECT count(*) FROM emailmonitor.execution_items i WHERE i.organization_id=j.organization_id
+  AND i.job_id=j.id AND i.work_kind='article' AND i.state IN ('succeeded','no_contact',
+  'needs_review','policy_blocked','access_blocked','unsupported','failed')) AS examined,
+ (SELECT count(*) FROM emailmonitor.author_email_associations a
+  JOIN emailmonitor.association_batches b ON b.organization_id=a.organization_id AND b.id=a.batch_id
+  WHERE a.organization_id=j.organization_id AND a.state IN ('accepted','needs_review')
+  AND (b.job_id=j.id OR EXISTS(SELECT 1 FROM emailmonitor.execution_items i
+  WHERE i.organization_id=a.organization_id AND i.job_id=j.id AND i.batch_id=a.batch_id)))
+  AS found,
+ (SELECT i.reason FROM emailmonitor.execution_items i WHERE i.organization_id=j.organization_id
+  AND i.job_id=j.id AND i.reason IN ('quota_exhausted','target_reached','time_budget_reached')
+  ORDER BY array_position(ARRAY['quota_exhausted','target_reached','time_budget_reached'],
+  i.reason) LIMIT 1) AS stop_reason
+FROM emailmonitor.jobs j
+LEFT JOIN emailmonitor.execution_runs r ON r.organization_id=j.organization_id AND r.job_id=j.id
+WHERE j.organization_id=:org AND j.id=:job
+"""),
+                    {"org": org, "job": job},
+                )
+                .mappings()
+                .one()
+            )
+            options = row["options"] if isinstance(row["options"], dict) else {}
+            return project_goal(
+                org,
+                job,
+                row["state"],
+                row["row_version"],
+                row["generation"],
+                options,
+                int(row["found"]),
+                int(row["examined"]),
+                row["started_at"],
+                row["ended_at"],
+                row["now"],
+                row["stop_reason"],
+            )
 
     def snapshot(self, org: UUID, job: UUID) -> Snapshot:
         with self._tenant(org, Capability.READ_ORGANIZATION) as c:
