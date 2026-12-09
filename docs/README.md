@@ -93,3 +93,4 @@ Versioning: documents use Git history; public API uses `/api/v1`; event/schema r
 - [98 — Landing-page step in live jobs: design](98-landing-page-step-in-live-jobs.md)
 - [99 — Self-host install, backup, restore and upgrade](99-self-host-install-guide.md)
 - [100 — Hosted mode: onboarding, usage statement and support access](100-hosted-mode-runbook.md)
+- [101 — Owner decisions D5 to D7: options and safe defaults](101-owner-decisions-d5-d7.md)
