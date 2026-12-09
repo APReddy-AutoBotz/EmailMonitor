@@ -1,3 +1,7 @@
+## Live acceptance can approve a publisher host (document 98)
+
+- The owner-run live acceptance command takes `--publisher-host` and `--host-approval-reference`, so the first live landing-page run can approve the host without the web app. It uses the same request and approval calls as the Sources screen and reports landing-page outcome counts.
+
 ## Publisher hosts on the Sources screen (WP-2.4 follow-up)
 
 - The Sources screen lists the organization's publisher hosts. A member who may acquire sources requests an exact host name; an owner or admin approves it with a reference or revokes it, each after a confirmation. The screen uses the existing routes and changes no server or SQL rule; approving a host never changes the egress proxy allow list.

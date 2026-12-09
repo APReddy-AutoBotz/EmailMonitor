@@ -88,6 +88,17 @@ def test_refuses_two_publishers(tmp_path: Path) -> None:
         ["--query", "asthma", "--timeout-seconds", "10"],
         ["--query", "asthma AND FIRST_PDATE:[2000 TO 2001]"],
         ["--query", " "],
+        ["--query", "x", "--publisher-host", "https://bg.copernicus.org/"],
+        ["--query", "x", "--publisher-host", "bg.copernicus.org"],
+        [
+            "--query",
+            "x",
+            "--publisher-host",
+            "bg.copernicus.org",
+            "--host-approval-reference",
+            "a b",
+        ],
+        ["--query", "x", "--host-approval-reference", "owner-approved"],
     ],
 )
 def test_refuses_out_of_bounds_arguments_before_any_connection(
@@ -97,4 +108,6 @@ def test_refuses_out_of_bounds_arguments_before_any_connection(
         ["--admin-url-file", str(tmp_path / "absent"), "--secrets", str(tmp_path), *arguments]
     )
     assert code == 2
-    assert json.loads(capsys.readouterr().out)["refused"].endswith(("bounds", "invalid"))
+    assert json.loads(capsys.readouterr().out)["refused"].endswith(
+        ("bounds", "invalid", "without_host")
+    )

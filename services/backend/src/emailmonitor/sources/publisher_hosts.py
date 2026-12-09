@@ -89,6 +89,69 @@ def _row(c: Connection, organization_id: UUID, host_id: UUID, lock: bool) -> dic
     return dict(row)
 
 
+def request_host_row(
+    c: Connection,
+    ctx: TenantContext,
+    organization_id: UUID,
+    host: str,
+    audit: Callable[[Connection, TenantContext, str, UUID], None],
+) -> PublisherHost:
+    """Request a normalised ``host`` for the tenant; an open request or approval is reused."""
+    existing = (
+        c.execute(
+            text(
+                f"SELECT {COLUMNS} FROM emailmonitor.publisher_host_approvals "
+                "WHERE organization_id=:org AND host=:host AND state<>'revoked' FOR UPDATE"
+            ),
+            {"org": organization_id, "host": host},
+        )
+        .mappings()
+        .first()
+    )
+    if existing is not None:
+        return PublisherHost.model_validate(dict(existing))
+    host_id = uuid4()
+    c.execute(
+        text("""
+INSERT INTO emailmonitor.publisher_host_approvals(id,organization_id,host,state,requested_by)
+VALUES(:id,:org,:host,'requested',:actor)
+"""),
+        {"id": host_id, "org": organization_id, "host": host, "actor": ctx.identity_id},
+    )
+    audit(c, ctx, "publisher_host.requested", host_id)
+    return PublisherHost.model_validate(_row(c, organization_id, host_id, False))
+
+
+def approve_host_row(
+    c: Connection,
+    ctx: TenantContext,
+    organization_id: UUID,
+    host_id: UUID,
+    body: HostApprovalInput,
+    audit: Callable[[Connection, TenantContext, str, UUID], None],
+) -> PublisherHost:
+    row = _row(c, organization_id, host_id, True)
+    if row["row_version"] != body.expected_revision:
+        raise HTTPException(409, "Host approval revision conflict")
+    if row["state"] != "requested":
+        raise HTTPException(409, "Only a pending request can be approved")
+    c.execute(
+        text("""
+UPDATE emailmonitor.publisher_host_approvals
+SET state='approved',approved_by=:actor,approved_at=now(),approval_reference=:reference
+WHERE organization_id=:org AND id=:id
+"""),
+        {
+            "org": organization_id,
+            "id": host_id,
+            "actor": ctx.identity_id,
+            "reference": body.reference,
+        },
+    )
+    audit(c, ctx, "publisher_host.approved", host_id)
+    return PublisherHost.model_validate(_row(c, organization_id, host_id, False))
+
+
 def publisher_host_router(
     database: Database,
     token: Callable[[Request], str],
@@ -125,29 +188,7 @@ def publisher_host_router(
             c,
             ctx,
         ):
-            existing = (
-                c.execute(
-                    text(
-                        f"SELECT {COLUMNS} FROM emailmonitor.publisher_host_approvals "
-                        "WHERE organization_id=:org AND host=:host AND state<>'revoked' FOR UPDATE"
-                    ),
-                    {"org": organization_id, "host": host},
-                )
-                .mappings()
-                .first()
-            )
-            if existing is not None:
-                return PublisherHost.model_validate(dict(existing))
-            host_id = uuid4()
-            c.execute(
-                text("""
-INSERT INTO emailmonitor.publisher_host_approvals(id,organization_id,host,state,requested_by)
-VALUES(:id,:org,:host,'requested',:actor)
-"""),
-                {"id": host_id, "org": organization_id, "host": host, "actor": ctx.identity_id},
-            )
-            audit(c, ctx, "publisher_host.requested", host_id)
-            return PublisherHost.model_validate(_row(c, organization_id, host_id, False))
+            return request_host_row(c, ctx, organization_id, host, audit)
 
     @router.post(base + "/{host_id}/approve")
     def approve(
@@ -157,26 +198,7 @@ VALUES(:id,:org,:host,'requested',:actor)
             c,
             ctx,
         ):
-            row = _row(c, organization_id, host_id, True)
-            if row["row_version"] != body.expected_revision:
-                raise HTTPException(409, "Host approval revision conflict")
-            if row["state"] != "requested":
-                raise HTTPException(409, "Only a pending request can be approved")
-            c.execute(
-                text("""
-UPDATE emailmonitor.publisher_host_approvals
-SET state='approved',approved_by=:actor,approved_at=now(),approval_reference=:reference
-WHERE organization_id=:org AND id=:id
-"""),
-                {
-                    "org": organization_id,
-                    "id": host_id,
-                    "actor": ctx.identity_id,
-                    "reference": body.reference,
-                },
-            )
-            audit(c, ctx, "publisher_host.approved", host_id)
-            return PublisherHost.model_validate(_row(c, organization_id, host_id, False))
+            return approve_host_row(c, ctx, organization_id, host_id, body, audit)
 
     @router.post(base + "/{host_id}/revoke")
     def revoke(
