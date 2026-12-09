@@ -27,6 +27,8 @@ from emailmonitor.organizations.roles import Capability
 # Raw RFC 5322 messages newer than the source's own cursor for this mailbox.
 MailSource = Callable[[UUID], Iterable[bytes]]
 MAX_BATCH = 500
+# Larger messages are counted as unreadable instead of being parsed in memory.
+MAX_RAW_BYTES = 10 * 1024 * 1024
 Kind = Literal["reply", "bounce", "auto_reply", "other"]
 LIST_COLUMNS = (
     "id,mailbox_id,message_id,received_at,from_address,subject,kind,has_attachments,"
@@ -173,9 +175,13 @@ def inbox_router(
             result.fetched += 1
             if result.fetched > MAX_BATCH:
                 break
+            if not isinstance(raw, bytes) or len(raw) > MAX_RAW_BYTES:
+                # Too large to parse safely here; counted, never stored or logged.
+                result.unreadable += 1
+                continue
             try:
                 checked.append(check(raw, clock()))
-            except (ValueError, TypeError, AssertionError, UnicodeError):
+            except Exception:  # one malformed message must not stop the batch
                 result.unreadable += 1
         with database.tenant(session, organization_id, Capability.CHECK_INBOX) as (c, ctx):
             for item in checked:

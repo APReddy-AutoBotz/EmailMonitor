@@ -20,10 +20,11 @@ has none until the owner switches sending on, so dispatch is refused there.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from email.message import EmailMessage
-from email.utils import format_datetime, formataddr, make_msgid
+from email.utils import format_datetime, formataddr, getaddresses, make_msgid
 from typing import Literal
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -36,6 +37,7 @@ from emailmonitor.config import Settings
 from emailmonitor.fetching.safety import FetchDenied
 from emailmonitor.organizations.database import AuthorizationDenied, Database, TenantContext
 from emailmonitor.organizations.roles import Capability
+from emailmonitor.reach.mailboxes import ADDRESS as PLAIN_ADDRESS
 from emailmonitor.reach.templates import contact_values, fill
 from emailmonitor.results.service import Results
 from emailmonitor.runtime.delegation import ServiceBindings
@@ -83,6 +85,13 @@ def pacing_refusal(
 def local_day_start(now: datetime, zone: ZoneInfo) -> datetime:
     local = now.astimezone(zone)
     return local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
+
+
+def single_address(address: str) -> bool:
+    """True only for one plain address that the mailbox address rules also accept."""
+    return re.fullmatch(PLAIN_ADDRESS, address) is not None and [
+        a for _, a in getaddresses([address])
+    ] == [address]
 
 
 def build_message(
@@ -381,6 +390,10 @@ ORDER BY address LIMIT 500"""),
             if contact.state != "accepted":
                 raise HTTPException(409, "Only accepted contacts can be chosen")
             address = (contact.normalized_address or contact.raw_address).lower()
+            if contact.syntax_status != "valid" or not single_address(address):
+                # An address found on a page is data: anything that is not exactly one
+                # plain address (a comma list, a display name, a header break) is refused.
+                raise HTTPException(409, "Only valid single addresses can be chosen")
             chosen.append((item, address))
         if len({address for _, address in chosen}) != len(chosen):
             raise HTTPException(409, "The same address was chosen twice")
@@ -621,6 +634,18 @@ WHERE organization_id=:org AND template_id=:template AND version=:version"""),
                 now,
             )
             message_id = str(message["Message-ID"])
+            if not single_address(address) or [
+                a.lower() for _, a in getaddresses(message.get_all("To", []))
+            ] != [address]:
+                # A recipient stored before creation checked the address is not sent.
+                c.execute(
+                    text("""UPDATE emailmonitor.campaign_recipients
+SET state='failed',outcome='invalid_recipient'
+WHERE organization_id=:org AND campaign_id=:id AND association_id=:association"""),
+                    key,
+                )
+                audit(c, ctx, "campaign.send_failed", campaign_id)
+                return SendResult(outcome="failed", association_id=peek["association_id"])
             try:
                 sender(campaign.mailbox_id, message)
             except SendRefused as error:

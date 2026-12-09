@@ -1,3 +1,10 @@
+## Security review of mailboxes, campaigns and the inbox (document 102)
+
+- A mailbox's mail server can no longer be an IP address or a name that points inside the deployment, so the login check can't be used to reach internal services.
+- A campaign takes only contacts whose address is exactly one valid address. Sending checks again that each message goes to exactly the one chosen person.
+- Very large incoming messages (over 10 MiB) and messages that can't be read are counted and skipped without stopping the rest. A reply dated in the future is filed at the time it was read.
+- Document 102 lists what was reviewed, what was fixed and five accepted risks for the owner.
+
 ## End-to-end flow test, and a privacy gap it found
 
 - One test now runs the whole product in two tenants at once: search, contacts with evidence, export, a seed-only campaign, inbox ingestion, reply decisions, automatic suppression, the attention queue, a follow-up campaign, the reply dashboard and the usage statement. Both tenants find the same researchers. Each step checks that a reply, unsubscribe, bounce or privacy request in one tenant changes nothing in the other.

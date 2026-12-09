@@ -94,3 +94,4 @@ Versioning: documents use Git history; public API uses `/api/v1`; event/schema r
 - [99 — Self-host install, backup, restore and upgrade](99-self-host-install-guide.md)
 - [100 — Hosted mode: onboarding, usage statement and support access](100-hosted-mode-runbook.md)
 - [101 — Owner decisions D5 to D7: options and safe defaults](101-owner-decisions-d5-d7.md)
+- [102 — Security review of the mailbox, campaign and inbox code](102-security-review-reach-monitor.md)
