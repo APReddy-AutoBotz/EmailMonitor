@@ -56,7 +56,7 @@ def test_owner_approves_a_publisher_host_for_its_own_tenant_only(scenario: Scena
     admin = create_engine(scenario.admin_url)
     try:
         with admin.connect() as c:
-            actions = (
+            actions: list[str] = list(
                 c.execute(
                     text(
                         "SELECT action FROM emailmonitor.audit_events WHERE organization_id=:org "
