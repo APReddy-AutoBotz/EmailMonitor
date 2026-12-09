@@ -19,6 +19,14 @@ command with the PostgreSQL administrator login, in a Compose container on
    the work through the egress proxy and the ``parse-spool`` parser;
 5. waits until the job ends or ``--timeout-seconds`` pass and prints counts only.
 
+With ``--publisher-host`` (document 98, landing pages) the owner session also requests
+that exact host for the organisation and approves it with
+``--host-approval-reference``, through the same calls the Sources screen's routes make
+(``request_host_row``, ``approve_host_row``), before the job is created. An approved
+host is reused; a revoked one is never re-approved. The worker still fetches a page
+only from a host that is also in its ``publisher_hosts`` and on the proxy allow list.
+The result then adds the landing-page outcome codes and page hosts, counted.
+
 Standard output never carries a URL, password, address, name or query. Contacts stay
 ``review_needed``: accepting them is the owner's review, not this command's.
 """
@@ -147,9 +155,66 @@ def enable_tenant(admin: Any, organization: UUID, reference: str) -> str:
     return "enabled"
 
 
-def approve_policy(database: Any, token: str, organization: UUID, policy: dict[str, object]) -> int:
+def _audit(c: Any, ctx: Any, action: str, resource: UUID) -> None:
     from sqlalchemy import text
 
+    c.execute(
+        text(
+            "INSERT INTO emailmonitor.audit_events"
+            "(organization_id,id,actor_id,action,resource_id) "
+            "VALUES(:org,:id,:actor,:action,:resource)"
+        ),
+        {
+            "org": ctx.organization_id,
+            "id": uuid4(),
+            "actor": ctx.identity_id,
+            "action": action,
+            "resource": resource,
+        },
+    )
+
+
+def approve_host(database: Any, token: str, organization: UUID, host: str, reference: str) -> str:
+    """Request and approve one publisher host as the owner; returns a fixed state code."""
+    from emailmonitor.organizations.roles import Capability
+    from emailmonitor.sources.publisher_hosts import (
+        HostApprovalInput,
+        approve_host_row,
+        request_host_row,
+    )
+
+    with database.tenant(token, organization, Capability.ACQUIRE_SOURCE) as (c, ctx):
+        row = request_host_row(c, ctx, organization, host, _audit)
+    if row.state == "approved":
+        return "already_approved"
+    with database.tenant(token, organization, Capability.APPROVE_PUBLISHER_HOST) as (c, ctx):
+        body = HostApprovalInput(reference=reference, expected_revision=row.row_version)
+        approve_host_row(c, ctx, organization, row.id, body, _audit)
+    return "approved"
+
+
+def landing_counts(admin: Any, organization: UUID, job: UUID) -> dict[str, object]:
+    """Outcome codes and page hosts of the job's landing-page records; never a URL path."""
+    from sqlalchemy import text
+
+    with admin.connect() as c:
+        rows = c.execute(
+            text("""
+SELECT outcome, substring(page_url from '^https://([^/]+)/') AS host, count(*) AS n
+FROM emailmonitor.article_page_observations
+WHERE organization_id=:org AND job_id=:job GROUP BY 1,2 ORDER BY 1,2
+"""),
+            {"org": organization, "job": job},
+        ).all()
+    outcomes: dict[str, int] = {}
+    hosts: dict[str, int] = {}
+    for outcome, host, n in rows:
+        outcomes[str(outcome)] = outcomes.get(str(outcome), 0) + int(n)
+        hosts[str(host)] = hosts.get(str(host), 0) + int(n)
+    return {"landing_outcomes": outcomes, "landing_hosts": hosts}
+
+
+def approve_policy(database: Any, token: str, organization: UUID, policy: dict[str, object]) -> int:
     from emailmonitor.organizations.roles import Capability
     from emailmonitor.sources.access import current_policy
     from emailmonitor.sources.api import lock, propose_policy, transition_policy
@@ -158,20 +223,7 @@ def approve_policy(database: Any, token: str, organization: UUID, policy: dict[s
     def audit(c: Any, ctx: Any, action: str) -> None:
         from uuid import uuid5
 
-        c.execute(
-            text(
-                "INSERT INTO emailmonitor.audit_events"
-                "(organization_id,id,actor_id,action,resource_id) "
-                "VALUES(:org,:id,:actor,:action,:resource)"
-            ),
-            {
-                "org": ctx.organization_id,
-                "id": uuid4(),
-                "actor": ctx.identity_id,
-                "action": action,
-                "resource": uuid5(organization, LIVE_SOURCE),
-            },
-        )
+        _audit(c, ctx, action, uuid5(organization, LIVE_SOURCE))
 
     proposal = PolicyProposal.model_validate(policy)
     with database.tenant(token, organization, Capability.MANAGE_SOURCE_POLICY) as (c, ctx):
@@ -206,6 +258,8 @@ def run(
     clock: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], None] = time.sleep,
     report: Callable[[dict[str, object]], None] = lambda _: None,
+    publisher_host: str | None = None,
+    host_reference: str | None = None,
 ) -> dict[str, object]:
     from sqlalchemy import text
 
@@ -238,6 +292,11 @@ def run(
             {"issuer": issuer, "subject": subject, "token": digest(token), "csrf": digest(csrf)},
         )
     try:
+        host_state = None
+        if publisher_host is not None:
+            if host_reference is None or publisher_host not in worker.publisher_hosts:
+                raise Refused("publisher_host_not_configured")
+            host_state = approve_host(database, token, organization, publisher_host, host_reference)
         version = approve_policy(
             database, token, organization, live_policy(reference, max_articles, datetime.now(UTC))
         )
@@ -273,6 +332,11 @@ def run(
             "discovery_stop_reason": snapshot.discovery_stop_reason,
             "completeness": snapshot.completeness,
             **last,
+            **(
+                {}
+                if host_state is None
+                else {"publisher_host": host_state, **landing_counts(admin, organization, job)}
+            ),
         }
     finally:
         with database.transaction() as c:
@@ -286,6 +350,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--query", required=True)
     parser.add_argument("--max-articles", type=int, default=5)
     parser.add_argument("--timeout-seconds", type=float, default=1800.0)
+    parser.add_argument("--publisher-host")
+    parser.add_argument("--host-approval-reference")
     options = parser.parse_args(argv)
     try:
         if not 1 <= options.max_articles <= 25:
@@ -295,6 +361,21 @@ def main(argv: list[str] | None = None) -> int:
         query = options.query.strip()
         if not 1 <= len(query) <= 200 or any(c in query for c in "()[]:"):
             raise Refused("query_invalid")
+        host = options.publisher_host
+        if host is not None:
+            import re
+
+            from emailmonitor.fetching.publisher_policy import HostPolicyError, normalise_host
+
+            try:
+                host = normalise_host(host)
+            except HostPolicyError:
+                raise Refused("publisher_host_invalid") from None
+            reference = options.host_approval_reference or ""
+            if not re.fullmatch(APPROVAL_PATTERN, reference):
+                raise Refused("host_approval_reference_invalid")
+        elif options.host_approval_reference is not None:
+            raise Refused("host_approval_reference_without_host")
         from sqlalchemy import create_engine
 
         from emailmonitor.organizations.database import AuthenticationDatabase, Database
@@ -317,6 +398,8 @@ def main(argv: list[str] | None = None) -> int:
                 max_articles=options.max_articles,
                 timeout_seconds=options.timeout_seconds,
                 report=lambda counts: print(json.dumps({"progress": counts}), flush=True),
+                publisher_host=host,
+                host_reference=options.host_approval_reference,
             )
         finally:
             admin.dispose()
