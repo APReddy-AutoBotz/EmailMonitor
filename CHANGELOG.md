@@ -1,3 +1,8 @@
+## End-to-end flow test, and a privacy gap it found
+
+- One test now runs the whole product in two tenants at once: search, contacts with evidence, export, a seed-only campaign, inbox ingestion, reply decisions, automatic suppression, the attention queue, a follow-up campaign, the reply dashboard and the usage statement. Both tenants find the same researchers. Each step checks that a reply, unsubscribe, bounce or privacy request in one tenant changes nothing in the other.
+- Fixed: a privacy request (contact or domain) made after a campaign was approved left that campaign stuck. Every send attempt for that person failed with "Resource unavailable", and nothing else in the campaign went out. The send step now marks that recipient as skipped ("contact unavailable") and moves on. The database also refuses to record a send to any address covered by an active privacy request (migration 0048).
+
 ## Owner decisions D5 to D7 laid out (WP-7.3)
 
 - Document 101 sets out the three open owner decisions (Gmail for the hosted offer, legal review of outreach and the customer contract, and the software licence), the safe default the code keeps until each is decided, and what each answer would start. A new script lists third-party licences for the self-host package. Nothing was decided.
