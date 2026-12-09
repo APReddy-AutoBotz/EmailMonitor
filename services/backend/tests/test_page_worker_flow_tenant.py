@@ -276,7 +276,7 @@ def test_live_lease_bound_is_180_seconds(scenario: Scenario, admin: Engine) -> N
     work = progress.claim(org, job, item, event, seconds=LIVE_LEASE_SECONDS)
     assert work is not None and work.kind == "discover"
     with admin.connect() as c:
-        remaining = c.exec_driver_sql(
+        remaining: object = c.exec_driver_sql(
             "SELECT extract(epoch FROM lease_until-clock_timestamp()) "
             f"FROM emailmonitor.execution_items WHERE id='{item}'"
         ).scalar_one()
