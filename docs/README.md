@@ -90,4 +90,4 @@ Versioning: documents use Git history; public API uses `/api/v1`; event/schema r
 - [95 — Compose deployment and egress proxy](95-compose-deployment-runbook.md)
 - [96 — Production service profile: design for review](96-production-service-profile-design.md)
 - [97 — Starter list of open-access publisher hosts (D2)](97-publisher-host-starter-list.md)
-- [98 — Landing-page step in live jobs: design for review](98-landing-page-step-in-live-jobs.md)
+- [98 — Landing-page step in live jobs: design](98-landing-page-step-in-live-jobs.md)

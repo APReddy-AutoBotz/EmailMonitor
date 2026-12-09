@@ -1,6 +1,6 @@
-# 98 — Landing-page step in live jobs: design for review (WP-2.3)
+# 98 — Landing-page step in live jobs: design (WP-2.3)
 
-**Status:** proposed 2026-12-09, for owner review. Nothing here is implemented. It builds on [document 96](96-production-service-profile-design.md) section 7 (how live Europe PMC entered the durable path), the publisher host policy (WP-2.4, PR #90; per-tenant approvals in migration `0032_publisher_host_approvals`, PR #110), the publisher page gateway (PR #111) and the Crossref landing-page step (PR #112). Requirements: NR-F05 and NR-F06 ([document 93](93-revised-scope-and-requirements.md)).
+**Status:** approved by the owner on 2026-12-09 with the recommended choices L2–L4 (L1, the contact address, still open). Nothing here is implemented yet. It builds on [document 96](96-production-service-profile-design.md) section 7 (how live Europe PMC entered the durable path), the publisher host policy (WP-2.4, PR #90; per-tenant approvals in migration `0032_publisher_host_approvals`, PR #110), the publisher page gateway (PR #111) and the Crossref landing-page step (PR #112). Requirements: NR-F05 and NR-F06 ([document 93](93-revised-scope-and-requirements.md)).
 
 ## 1. Goal
 
