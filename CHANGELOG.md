@@ -1,3 +1,7 @@
+## Research export columns (WP-3.2, part 3)
+
+- Exports can use the "Research contacts" columns of document 93 section 7: name, first and last name, email, role, affiliation, article title, journal, DOI, publication date and year, article URL, where the email was found, evidence excerpt, keyword or source link, licence, status ("New" or "Already exported") and when it was found. Migration `0039_research_export`. Standard exports are unchanged.
+
 ## Live acceptance can approve a publisher host (document 98)
 
 - The owner-run live acceptance command takes `--publisher-host` and `--host-approval-reference`, so the first live landing-page run can approve the host without the web app. It uses the same request and approval calls as the Sources screen and reports landing-page outcome counts.

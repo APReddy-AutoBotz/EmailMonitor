@@ -129,6 +129,15 @@
         null
       ],
       "description": "Exact registered catalog source; one source per export. Omitted or null selects the historical default synthetic-publisher, so legacy requests are unchanged. Europe PMC rows require europe-pmc; live Europe PMC rows require europe-pmc-live."
+    },
+    "layout": {
+      "default": "standard",
+      "enum": [
+        "standard",
+        "research"
+      ],
+      "title": "Layout",
+      "type": "string"
     }
   },
   "required": [
