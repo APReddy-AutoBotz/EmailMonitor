@@ -2,6 +2,7 @@
 
 - The operator screen check sometimes failed with "request cap exceeded". The screen journey now makes 503 to 509 API calls, and the guard stopped at 512, so small timing differences tipped it over. The guard is now one shared budget of 1,024 used by the browser side, the relay and the receipt checks, with a test that keeps it at least twice the measured journey.
 - The parser memory-limit check sometimes failed when Docker lost its own out-of-memory event and showed exit 137 without the out-of-memory flag. The probe now reports the memory limit it runs under and how much it holds. When Docker's flag is missing, the check passes only if the probe ran under exactly 128 MiB, held at least 64 MiB and was killed before it reached the limit. Anything else still fails.
+
 ## Owner decisions D5 to D7 laid out (WP-7.3)
 
 - Document 101 sets out the three open owner decisions (Gmail for the hosted offer, legal review of outreach and the customer contract, and the software licence), the safe default the code keeps until each is decided, and what each answer would start. A new script lists third-party licences for the self-host package. Nothing was decided.
