@@ -36,7 +36,7 @@ from typing import Final, Literal, Protocol
 from urllib.parse import urlsplit
 from uuid import UUID
 
-PRODUCT_TOKEN: Final = "EmailMonitor"
+PRODUCT_TOKEN: Final = "AuthorRelay"
 DEFAULT_INTERVAL_SECONDS: Final = 2.0
 MAX_CRAWL_DELAY_SECONDS: Final = 60.0
 ROBOTS_TTL_SECONDS: Final = 24 * 3600.0
