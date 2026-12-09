@@ -15,15 +15,6 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from api_client import APIClient
-from sqlalchemy import create_engine, text
-from sqlalchemy.exc import DBAPIError
-from test_durable_jobs import SETTINGS
-from test_job_contracts import request_body
-from test_progress_tenant import drain
-from test_results_tenant import prepared
-from test_tenant_foundation import ORIGIN, Scenario
-from test_tenant_foundation import scenario as scenario
-
 from emailmonitor.api import create_app
 from emailmonitor.discovery.service import Discovery
 from emailmonitor.jobs.ledger import Ledger
@@ -34,6 +25,14 @@ from emailmonitor.reach.checks import LoginTarget
 from emailmonitor.reach.secrets import SecretBox
 from emailmonitor.results.models import Filters
 from emailmonitor.results.service import Results
+from sqlalchemy import create_engine, text
+from sqlalchemy.exc import DBAPIError
+from test_durable_jobs import SETTINGS
+from test_job_contracts import request_body
+from test_progress_tenant import drain
+from test_results_tenant import prepared
+from test_tenant_foundation import ORIGIN, Scenario
+from test_tenant_foundation import scenario as scenario
 
 NOON = datetime(2026, 12, 10, 12, 0, tzinfo=UTC)
 

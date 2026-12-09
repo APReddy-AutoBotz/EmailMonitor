@@ -3,8 +3,8 @@ with the reviewed confidential issuer adapter (document 96, WP-1.5c)."""
 
 import secrets
 from collections.abc import Callable
-from datetime import UTC, datetime
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from hmac import compare_digest
 from typing import Literal
 from uuid import UUID, uuid4
