@@ -280,4 +280,4 @@ def test_live_lease_bound_is_180_seconds(scenario: Scenario, admin: Engine) -> N
             "SELECT extract(epoch FROM lease_until-clock_timestamp()) "
             f"FROM emailmonitor.execution_items WHERE id='{item}'"
         ).scalar_one()
-    assert 170 < float(remaining) <= 180
+    assert 170 < float(str(remaining)) <= 180
