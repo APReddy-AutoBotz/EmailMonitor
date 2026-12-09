@@ -1,5 +1,7 @@
 """Reply-decision accuracy evaluation (WP-5.3, NR-M07; documents 18 and 104).
 
+A development tool kept outside the service package: it is never deployed.
+
 Runs ``decide`` over a labelled set of synthetic replies with a given provider and
 reports what an owner needs before trusting automatic decisions: a confusion matrix,
 per-bucket precision, recall and support, coverage (how much is decided without a

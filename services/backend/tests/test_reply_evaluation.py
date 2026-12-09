@@ -10,7 +10,8 @@ from typing import Literal
 
 import pytest
 from emailmonitor.monitor.decisions import ProviderAnswer, ProviderError, minimise
-from emailmonitor.monitor.evaluation import (
+
+from reply_evaluation import (
     ACK_PRECISION,
     Item,
     as_json,

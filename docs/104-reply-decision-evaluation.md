@@ -16,7 +16,7 @@ Languages: English 138, Spanish 18, French 18, German 18, Portuguese 12. Each no
 
 ## The harness
 
-`emailmonitor.monitor.evaluation` runs the production `decide` function on each item, exactly as the inbox does: rules first, then the provider with the minimised input, then the threshold and the `needs_human` flag.
+`scripts/evaluation/reply_evaluation.py` (a development tool, kept outside the deployed service package) runs the production `decide` function on each item, exactly as the inbox does: rules first, then the provider with the minimised input, then the threshold and the `needs_human` flag.
 
 * **Precision** is measured only over messages that were decided without a person. A message sent to "needs a person" is never counted as wrong, only as not covered.
 * **Recall** is the share of a bucket's items that were decided correctly. **Coverage** is the share of all items decided without a person.
@@ -27,11 +27,10 @@ Languages: English 138, Spanish 18, French 18, German 18, Portuguese 12. Each no
 Run it:
 
 ```
-cd services/backend
-PYTHONPATH=src python -m emailmonitor.monitor.evaluation ../../fixtures/replies/eval-v1.json \
-  --json report.json --markdown report.md                 # rules only
-PYTHONPATH=src python -m emailmonitor.monitor.evaluation ../../fixtures/replies/eval-v1.json \
-  --recording jev-answers.json --markdown report-jev.md    # replay a recorded Jev run
+PYTHONPATH=services/backend/src python scripts/evaluation/reply_evaluation.py \
+  fixtures/replies/eval-v1.json --json report.json --markdown report.md      # rules only
+PYTHONPATH=services/backend/src python scripts/evaluation/reply_evaluation.py \
+  fixtures/replies/eval-v1.json --recording jev-answers.json --markdown report-jev.md  # replay
 ```
 
 ## Results today: rules only (real output)
@@ -59,6 +58,10 @@ The owner approves D3, follows document 103 to switch Jev on in a staging deploy
 * Label 300 to 500 replies from the owner's own consented test inbox, strip them of addresses and names, and keep them **out of Git** (real data, CLAUDE.md rule 3). Run the harness on that set locally, and copy only the numbers into this document.
 * Check the confusion between `interested` and `question`, and between `reviewer_declines` and `unsubscribe`. These are the pairs most likely to be confused, and the second one has consequences: a decline must not suppress a researcher.
 
+## Note on the service package cap
+
+The harness first lived in `monitor/`, which made the deployed service package 384 files. That is the cap the owner accepted on 2026-11-19 (document 19), so the package was refused. Being a tool, the harness moved to `scripts/evaluation/`. Only one file is left under the cap now, and the next work packages add modules. The owner should decide whether to raise the cap or to keep preview-only modules out of the package. This is listed in the morning report.
+
 ## Tests
 
-`services/backend/tests/test_reply_evaluation.py` (14 tests): the set loads and is balanced. Rules-only scoring gives the figures above. Precision counts only decided messages, and recall counts all support. The `needs_human` flag keeps a message with a person. The sweep picks the lowest qualifying threshold and needs at least five decided messages. JSON and Markdown reports render correctly. Recorded answers replay offline through the CLI. Malformed sets, duplicates and sets containing addresses are refused.
+`services/backend/tests/test_reply_evaluation.py` (14 tests; the CI backend jobs run it): the set loads and is balanced. Rules-only scoring gives the figures above. Precision counts only decided messages, and recall counts all support. The `needs_human` flag keeps a message with a person. The sweep picks the lowest qualifying threshold and needs at least five decided messages. JSON and Markdown reports render correctly. Recorded answers replay offline through the CLI. Malformed sets, duplicates and sets containing addresses are refused.
