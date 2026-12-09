@@ -1,3 +1,7 @@
+## Journals and mailboxes (WP-4.1, part 1)
+
+- Settings has a Journals and mailboxes section. Owners and admins add a journal, add its mailboxes (IMAP and SMTP now; Microsoft 365 and Google sign-in come later), store the password once (encrypted per organization, never shown again) and run a check that logs in without sending and looks up SPF, DKIM and DMARC. The real login test and DNS lookup are switched on in a deployment only after the owner approves those outbound connections.
+
 ## Live run names the landing-link host
 
 - When a Crossref link points to a host that is not approved, the worker log now names that host (host name only), and the live acceptance summary adds `landing_pages_recorded`. The first live run showed no Copernicus links, and this makes the next run show where the articles are hosted.

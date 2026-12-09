@@ -35,6 +35,9 @@ from emailmonitor.organizations.roles import (
     Role,
 )
 from emailmonitor.progress.api import progress_router
+from emailmonitor.reach.checks import LoginProbe, TxtLookup
+from emailmonitor.reach.mailboxes import mailbox_router
+from emailmonitor.reach.secrets import SecretBox
 from emailmonitor.reach.templates import template_router
 from emailmonitor.results.api import result_router
 from emailmonitor.runtime.delegation import ServiceBindings
@@ -89,6 +92,10 @@ class Foundation:
     provider: OIDCProvider
     authentication: AuthenticationDatabase
     service_bindings: ServiceBindings | None = None
+    # WP-4.1: mailbox secret encryption, login test and DNS lookup; unset refuses.
+    mailbox_secrets: SecretBox | None = None
+    mailbox_login: LoginProbe | None = None
+    mailbox_dns: TxtLookup | None = None
 
     def router(self, settings: Settings) -> APIRouter:
         from emailmonitor.identity.issuer import ConfidentialExchange
@@ -525,6 +532,17 @@ AND identity_id=:actor
         router.include_router(job_router(self.database, token, csrf, settings))
         router.include_router(saved_search_router(self.database, token, csrf, settings, audit))
         router.include_router(association_router(self.database, token, csrf, settings))
+        router.include_router(
+            mailbox_router(
+                self.database,
+                token,
+                csrf,
+                audit,
+                self.mailbox_secrets,
+                self.mailbox_login,
+                self.mailbox_dns,
+            )
+        )
         router.include_router(
             template_router(self.database, token, csrf, settings, audit, self.service_bindings)
         )

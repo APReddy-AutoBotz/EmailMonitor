@@ -21,6 +21,7 @@ class Capability(StrEnum):
     MANAGE_LIFECYCLE = "organization.lifecycle"
     APPROVE_PUBLISHER_HOST = "publisher_host.approve"
     MANAGE_TEMPLATES = "template.manage"
+    MANAGE_MAILBOXES = "mailbox.manage"
 
 
 ROLE_CAPABILITIES: dict[Role, frozenset[Capability]] = {
@@ -39,6 +40,10 @@ ROLE_CAPABILITIES[Role.DATA_STEWARD] |= {Capability.MANAGE_SOURCE_POLICY}
 # WP-2.4: an owner or admin approves or revokes a publisher host for their tenant.
 for permitted_role in (Role.OWNER, Role.ADMIN):
     ROLE_CAPABILITIES[permitted_role] |= {Capability.APPROVE_PUBLISHER_HOST}
+
+# WP-4.1: owner and admin connect journals' mailboxes and store their secrets.
+for permitted_role in (Role.OWNER, Role.ADMIN):
+    ROLE_CAPABILITIES[permitted_role] |= {Capability.MANAGE_MAILBOXES}
 
 # WP-4.2: owner, admin and operator write message templates; every member reads them.
 for permitted_role in (Role.OWNER, Role.ADMIN, Role.OPERATOR):

@@ -8,6 +8,7 @@ import type { Membership, Organization, Session, TenantConfiguration } from './m
 import { Load, useResource, type Context } from './ui'
 import { OpenAccessWorkspace } from './openAccess'
 import { Templates } from './templates'
+import { Mailboxes } from './mailboxes'
 import { Dashboard, Wizard, Jobs, Contacts, Exports, Sources, UsageView, AuditView, SettingsView, type ContactFilters } from './views'
 const screens = ['Dashboard', 'Open Access', 'New extraction', 'Jobs', 'Contacts', 'Review queue', 'Exports', 'Templates', 'Sources', 'Usage', 'Audit', 'Settings'] as const
 export type Screen = typeof screens[number]
@@ -109,5 +110,6 @@ function Workspace(props: WorkspaceProps) {
     {props.screen === 'Usage' && <UsageView context={context} />}
     {props.screen === 'Audit' && <AuditView context={context} />}
     {props.screen === 'Settings' && <SettingsView context={context} organization={organization} />}
+    {props.screen === 'Settings' && <Mailboxes context={context} />}
     {props.children}</main></div>
 }
