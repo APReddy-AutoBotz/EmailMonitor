@@ -1,3 +1,7 @@
+## Landing pages parsed in the sandbox (WP-2.3, document 98 work package 2)
+
+- Publisher landing pages are now parsed by the same network-none parser container as JATS (`parse-spool`), not in the worker. The worker sends the page bytes with its URL and digest and accepts only a matching answer. Not yet called by jobs; nothing is fetched.
+
 ## User-Agent names AuthorRelay (document 98, decision L1)
 
 - Outgoing requests now identify the product as AuthorRelay: the publisher and Europe PMC User-Agent, the robots.txt token and the PubMed `tool` value. The operator contact address the owner chose is configured as a secret on the owner's PC and is not in the repository.
