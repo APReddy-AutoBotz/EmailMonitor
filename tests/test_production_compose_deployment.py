@@ -137,3 +137,22 @@ def test_application_image_carries_the_built_web_app() -> None:
     assert "USER 65532:65532" in dockerfile
     ignore = (COMPOSE / "app.Dockerfile.dockerignore").read_text(encoding="utf-8").splitlines()
     assert "!apps/web" in ignore and "**/node_modules" in ignore
+
+
+def test_versioned_image_and_api_health_check(tmp_path: Path) -> None:
+    """WP-7.1: one image tag per release; ingress opens only once the API is healthy."""
+    config = _config(tmp_path)
+    services = config["services"]
+    for name in ("api", "worker-service", "publisher", "parse-spool", "migrate"):
+        assert services[name]["image"] == "emailmonitor-app:local", name
+    assert services["api"]["build"]["args"] == {"EM_VERSION": "local"}
+    assert services["api"]["healthcheck"]["test"] == [
+        "CMD",
+        "python",
+        "-m",
+        "emailmonitor.runtime.healthcheck",
+        "api",
+    ]
+    assert services["ingress"]["depends_on"]["api"]["condition"] == "service_healthy"
+    dockerfile = (COMPOSE / "app.Dockerfile").read_text(encoding="utf-8")
+    assert 'org.opencontainers.image.version="${EM_VERSION}"' in dockerfile

@@ -33,6 +33,12 @@ ENV PATH="/opt/emailmonitor/services/backend/.venv/bin:$PATH" \
 RUN mkdir -p /run/em-parse-spool/requests /run/em-parse-spool/responses \
     && chown -R 65532:65532 /run/em-parse-spool \
     && chmod -R 0700 /run/em-parse-spool
+# WP-7.1: the release version, set by scripts/selfhost/release.py (default "local").
+ARG EM_VERSION=local
+LABEL org.opencontainers.image.title="EmailMonitor" \
+      org.opencontainers.image.version="${EM_VERSION}" \
+      org.opencontainers.image.source="https://github.com/APReddy-AutoBotz/EmailMonitor"
+ENV EM_VERSION="${EM_VERSION}"
 USER 65532:65532
 # Idle until a command is run in it (docker compose exec / run). The production
 # profile (compose.production.yaml) sets each service's entrypoint and command.
