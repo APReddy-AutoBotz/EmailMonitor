@@ -1,3 +1,9 @@
+## Automatic "we received your message" replies, off by default (WP-5.4b, document 105)
+
+- A journal can send a short, fixed acknowledgement to replies the classifier is very sure about: submissions, interest, review accept or decline, and questions. Each category is enabled separately, and only after it has been measured at 97% precision or better. Unsubscribes, complaints, spam, bounces and automatic replies are never answered.
+- Only one acknowledgement is sent per conversation, and at most one per person per day, threaded under their message. While sending is limited to seed addresses, acknowledgements reach only seed addresses too. Every attempt is recorded and cannot be changed afterwards.
+- It is off for every deployment until the owner approves it.
+
 ## Accuracy check for reply decisions (WP-5.3, document 104)
 
 - A set of 204 made-up replies in five languages, and a tool that scores how often reply decisions are right: per category, per language, and at each threshold. The tool can replay answers recorded from a real Jev run, so the paid run is made once.
