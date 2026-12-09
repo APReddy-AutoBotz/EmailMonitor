@@ -27,6 +27,7 @@ class Capability(StrEnum):
     MANAGE_SEED_ADDRESSES = "seed_address.manage"
     CHECK_INBOX = "inbox.check"
     MANAGE_DECISIONS = "decision.manage"
+    MANAGE_DIGEST = "digest.manage"
 
 
 ROLE_CAPABILITIES: dict[Role, frozenset[Capability]] = {
@@ -65,6 +66,10 @@ for permitted_role in (Role.OWNER, Role.ADMIN, Role.OPERATOR):
 # WP-5.2: owner and admin choose the decision provider and acknowledge its notice.
 for permitted_role in (Role.OWNER, Role.ADMIN):
     ROLE_CAPABILITIES[permitted_role] |= {Capability.MANAGE_DECISIONS}
+
+# WP-6.2: owner and admin (the managers) set up, preview and send the reply digest.
+for permitted_role in (Role.OWNER, Role.ADMIN):
+    ROLE_CAPABILITIES[permitted_role] |= {Capability.MANAGE_DIGEST}
 
 # WP-4.2: owner, admin and operator write message templates; every member reads them.
 for permitted_role in (Role.OWNER, Role.ADMIN, Role.OPERATOR):
