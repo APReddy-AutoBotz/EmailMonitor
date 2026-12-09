@@ -8,6 +8,7 @@ import type { Membership, Organization, Session, TenantConfiguration } from './m
 import { Load, useResource, type Context } from './ui'
 import { OpenAccessWorkspace } from './openAccess'
 import { Templates } from './templates'
+import { AttentionQueue, ReplyDashboard } from './replies'
 import { Campaigns } from './campaigns'
 import { Mailboxes } from './mailboxes'
 import { Dashboard, Wizard, Jobs, Contacts, Exports, Sources, UsageView, AuditView, SettingsView, type ContactFilters } from './views'
@@ -101,6 +102,8 @@ function Workspace(props: WorkspaceProps) {
   return <div className="shell"><nav aria-label="Workspace">{screens.map(item => <button key={item} aria-current={item === props.screen ? 'page' : undefined} onClick={() => { setExportSelection(undefined); props.setScreen(item); props.setNotice('') }}>{item}</button>)}</nav><main id="main" className="workspace" aria-busy={!!props.busy}><div className="workspace-heading"><div><p className="eyebrow">{props.membership.role.replaceAll('_', ' ')} · {props.scope.organization}</p><Load resource={organization}>{org => <h2>{org.display_name}</h2>}</Load><h3>{props.screen}</h3>{brand.label && <p className="tenant-brand">{brand.label}</p>}</div><button onClick={props.refresh}>Refresh current view</button></div>
     {props.busy && <p role="status">{props.busy}…</p>}{props.notice && <p role="status" className="notice">{props.notice}</p>}
     {props.screen === 'Dashboard' && <Dashboard context={context} navigate={props.setScreen} />}
+    {props.screen === 'Dashboard' && <ReplyDashboard context={context} />}
+    {props.screen === 'Dashboard' && <AttentionQueue context={context} />}
     {props.screen === 'Open Access' && <OpenAccessWorkspace context={context} />}
     {props.screen === 'New extraction' && <Wizard context={context} />}
     {props.screen === 'Jobs' && <Jobs context={context} selected={props.job} select={props.setJob} />}

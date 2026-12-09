@@ -1,3 +1,7 @@
+## Reply dashboard (WP-6.1)
+
+- The Dashboard screen has two new sections, each loaded only when opened. "Replies by journal and mailbox" shows, for the last day, 7, 30 or 90 days, what was sent, bounced and replied to, replies by bucket, what people answered and what is still waiting, with a trend and an Excel download. "Replies waiting for a person" lists the attention queue, where a person can assign an item to themselves and mark it replied or closed.
+
 ## Attention queue and automatic opt-out (WP-5.4)
 
 - A reply asking to unsubscribe, or a complaint, now adds the sender to the suppression list automatically, and the action is logged. Every reply that needs a person goes into an attention queue, where it can be assigned and marked replied or closed; the time of the first human response is kept for the dashboard. Automatic acknowledgements are not built yet and stay off.
