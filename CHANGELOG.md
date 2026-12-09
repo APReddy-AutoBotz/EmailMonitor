@@ -1,3 +1,7 @@
+## Publisher hosts on the Sources screen (WP-2.4 follow-up)
+
+- The Sources screen lists the organization's publisher hosts. A member who may acquire sources requests an exact host name; an owner or admin approves it with a reference or revokes it, each after a confirmation. The screen uses the existing routes and changes no server or SQL rule; approving a host never changes the egress proxy allow list.
+
 ## Saved searches (WP-3.2, part 2)
 
 - A keyword search can be saved from the New extraction form with a name and an optional daily or weekly schedule. "Run now" creates a draft job limited to articles published since the last run, so repeats only look at new work. Migration `0038_saved_searches`. Schedules are recorded with their next run date; running them automatically is not built yet.
