@@ -24,6 +24,7 @@ from emailmonitor.jobs.saved_searches import saved_search_router
 from emailmonitor.lifecycle.api import lifecycle_router
 from emailmonitor.monitor.decision_routes import ProviderFor, decision_router
 from emailmonitor.monitor.inbox import MailSource, inbox_router
+from emailmonitor.monitor.queue import attention_router
 from emailmonitor.operator.api import operator_router
 from emailmonitor.organizations.database import (
     AuthenticationDatabase,
@@ -587,6 +588,7 @@ AND identity_id=:actor
                 self.decision_providers or (lambda organization: None),
             )
         )
+        router.include_router(attention_router(self.database, token, csrf, audit))
         router.include_router(
             template_router(self.database, token, csrf, settings, audit, self.service_bindings)
         )

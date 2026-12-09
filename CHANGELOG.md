@@ -1,3 +1,7 @@
+## Attention queue and automatic opt-out (WP-5.4)
+
+- A reply asking to unsubscribe, or a complaint, now adds the sender to the suppression list automatically, and the action is logged. Every reply that needs a person goes into an attention queue, where it can be assigned and marked replied or closed; the time of the first human response is kept for the dashboard. Automatic acknowledgements are not built yet and stay off.
+
 ## Reply decisions, rules only for now (WP-5.2)
 
 - Each stored reply can now be given a bucket. Bounces and automatic replies are settled by rules; everything else goes to "needs a person" unless an owner or admin switches on the external decision provider (Jev) after reading a notice that reply text leaves the deployment. A low-confidence or failed answer also goes to "needs a person". No deployment can call Jev yet.
