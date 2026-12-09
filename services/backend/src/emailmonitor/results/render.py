@@ -145,6 +145,93 @@ def contact_rows(snapshot: ExportSnapshot) -> list[list[str]]:
     return [[value for index, value in enumerate(row) if index not in excluded] for row in rows]
 
 
+RESEARCH_HEADER = [
+    "Name",
+    "First name",
+    "Last name",
+    "Email",
+    "Role",
+    "Affiliation",
+    "Article title",
+    "Journal",
+    "DOI",
+    "Publication date",
+    "Year",
+    "Article URL",
+    "Email found at",
+    "Evidence excerpt",
+    "Keyword or source link",
+    "Subject field",
+    "Licence",
+    "Status",
+    "Found at",
+]
+STATUS = {"new": "New", "already_exported": "Already exported"}
+
+
+def split_name(name: str) -> tuple[str, str]:
+    """First and last name from the published display name; never invented.
+
+    "Last, First" splits at the comma; otherwise the last word is the last name. A
+    single word is a last name with no first name.
+    """
+    name = " ".join(name.split())
+    if "," in name:
+        last, _, first = name.partition(",")
+        return first.strip(), last.strip()
+    first, _, last = name.rpartition(" ")
+    return first, last
+
+
+def research_rows(snapshot: ExportSnapshot) -> list[list[str]]:
+    """Document 93 section 7 columns; one row per contact, same order as the snapshot."""
+    extra = snapshot.research_rows or ()
+    if len(extra) != len(snapshot.contacts):
+        raise RenderDenied("unsupported_text")
+    rows = [list(RESEARCH_HEADER)]
+    for contact, research in zip(snapshot.contacts, extra, strict=True):
+        if (
+            research.association_id != contact.association_id
+            or research.batch_id != contact.batch_id
+            or contact.state not in snapshot.filters.states
+            or contact.state == "rejected"
+        ):
+            raise RenderDenied("unsupported_text")
+        name = contact.author_name or ""
+        first, last = split_name(name) if name else ("", "")
+        date = research.publication_date or ""
+        page = contact.evidence_source == "landing_page" and contact.evidence_url
+        rows.append(
+            [
+                name,
+                first,
+                last,
+                contact.raw_address,
+                "Corresponding author" if contact.corresponding_author else "Other listed author",
+                "; ".join(contact.affiliations),
+                contact.title or "",
+                research.journal or "",
+                research.doi or "",
+                date,
+                date[:4] if date[:4].isdigit() else "",
+                contact.source_url,
+                contact.evidence_url if page and contact.evidence_url else contact.source_url,
+                research.excerpt or "",
+                research.keyword or "",
+                "",
+                contact.license_category or "",
+                STATUS[research.status],
+                contact.observed_at.isoformat(),
+            ]
+        )
+    excluded = set()
+    if "affiliations" not in snapshot.optional_contact_fields:
+        excluded.add(5)
+    if "article_title" not in snapshot.optional_contact_fields:
+        excluded.add(6)
+    return [[value for index, value in enumerate(row) if index not in excluded] for row in rows]
+
+
 def outcome_rows(snapshot: ExportSnapshot) -> list[list[str]]:
     include_reuse = any(item.observation_origin == "reused" for item in snapshot.article_outcomes)
     rows = [
@@ -214,6 +301,11 @@ def readme_rows(snapshot: ExportSnapshot) -> list[list[str]]:
         ["Filters", snapshot.filters.model_dump_json()],
         ["Contacts", str(len(snapshot.contacts))],
         ["Article outcomes", str(len(snapshot.article_outcomes))],
+        *(
+            [["Layout", "Research columns (document 93 section 7); Subject field not recorded"]]
+            if snapshot.layout == "research"
+            else []
+        ),
         ["Use state", "Observed research records; no mailbox validation or outreach approval"],
         ["Identity", "Article-local unresolved identity; no global person registry"],
         [
@@ -355,7 +447,7 @@ def xlsx_bytes(tables: list[tuple[str, list[list[str]]]]) -> bytes:
 def render(snapshot: ExportSnapshot) -> Artifact:
     if len(snapshot.model_dump_json().encode()) > MAX_INPUT:
         raise RenderDenied("render_limit")
-    contacts = contact_rows(snapshot)
+    contacts = research_rows(snapshot) if snapshot.layout == "research" else contact_rows(snapshot)
     outcomes = outcome_rows(snapshot)
     readme = readme_rows(snapshot)
     if snapshot.format == "xlsx":

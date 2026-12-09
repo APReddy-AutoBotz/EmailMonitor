@@ -32,6 +32,11 @@ describe('connected source selector requests', () => {
     expect(html).toContain('Preview eligible export counts')
     expect(html).not.toContain('Create asynchronous export')
   })
+  it('offers the research column layout and defaults to the standard one', () => {
+    const html = renderToStaticMarkup(<Exports context={context()} />)
+    expect(html).toContain('Research contacts (name, email, journal, DOI, status)')
+    expect(html).toContain('<option value="standard" selected="">')
+  })
   it('uses a catalog-backed source control while missing approval still prevents planning', () => {
     const html = renderToStaticMarkup(<Wizard context={context()} />)
     expect(observed.paths).toContain('/sources')

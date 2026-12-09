@@ -229,6 +229,8 @@ class ExportInput(ArticleSelection):
     author_target: Literal["all", "first", "corresponding"] = "all"
     # WP-3.2 (NR-F10): leave out addresses already in an earlier export of this tenant.
     new_contacts_only: bool = Field(default=False, strict=True)
+    # WP-3.2 (NR-F12): "research" gives the document 93 section 7 columns.
+    layout: Literal["standard", "research"] = "standard"
     query: str = Field(default="", max_length=100, strict=True)
 
     ttl_seconds: int = Field(default=86400, ge=1, le=86400, strict=True)
@@ -308,6 +310,19 @@ class ArticleFilterBinding(Record):
     fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
+class ResearchRow(Record):
+    """Per-contact values of the research layout, in the snapshot's contact order."""
+
+    association_id: UUID
+    batch_id: UUID
+    journal: str | None = Field(max_length=1000)
+    doi: str | None = Field(max_length=1000)
+    publication_date: str | None = Field(max_length=100)
+    keyword: str | None = Field(max_length=2048)
+    excerpt: str | None = Field(max_length=1000)
+    status: Literal["new", "already_exported"]
+
+
 class ExportSnapshot(Record):
     schema_version: Literal["1.0"] = "1.0"
     organization_id: UUID
@@ -325,6 +340,11 @@ class ExportSnapshot(Record):
     article_filter_bindings: tuple[ArticleFilterBinding, ...] = Field(default=(), max_length=2001)
     contacts: tuple[Contact, ...] = Field(max_length=2000)
     article_outcomes: tuple[ArticleOutcome, ...] = Field(max_length=2000)
+    # WP-3.2 (NR-F12): present only for research-layout exports.
+    layout: Literal["research"] | None = Field(default=None, exclude_if=lambda v: v is None)
+    research_rows: tuple[ResearchRow, ...] | None = Field(
+        default=None, max_length=2000, exclude_if=lambda v: v is None
+    )
     created_at: datetime
     expires_at: datetime
     synthetic: Literal[True] = True
