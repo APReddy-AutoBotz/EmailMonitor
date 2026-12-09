@@ -7,6 +7,10 @@
 - Migration `0033_article_page_observations`: one record per live article of the landing page that was looked at, kept only from the article's own work lease, on a host approved for that tenant, with each address inside its evidence excerpt. Records cannot be changed and expire with the article. Not yet written by jobs; nothing is fetched.
 - The packaging check now allows up to 128 migrations in the chain (it stopped at 32).
 
+## Landing pages parsed in the sandbox (WP-2.3, document 98 work package 2)
+
+- Publisher landing pages are now parsed by the same network-none parser container as JATS (`parse-spool`), not in the worker. The worker sends the page bytes with its URL and digest and accepts only a matching answer. Not yet called by jobs; nothing is fetched.
+
 ## Publisher page gateway (WP-2.3 follow-up)
 
 - The landing-page step can now be built for one tenant: only hosts approved for that tenant and on the owner-approved proxy list, with robots.txt, the per-host pace and the stop rules, through the egress proxy with no redirects followed. Tested with replayed replies; not yet used by jobs.
