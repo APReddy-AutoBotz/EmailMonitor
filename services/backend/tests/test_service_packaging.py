@@ -128,3 +128,13 @@ def test_source_inventory_is_bound_to_git_tree_not_ignore_filtered_worktree(tmp_
     }
     with pytest.raises(PackagingRefused, match="service_source_inventory_refused"):
         tracked_service_sources(tmp_path, "HEAD")
+
+
+def test_service_package_cap_leaves_room_and_keeps_byte_cap() -> None:
+    from artifacts import MAX_BYTES, MAX_FILES
+
+    assert SERVICE_MAX_FILES == 512
+    assert MAX_FILES == 256
+    assert MAX_BYTES == 16 * 1024 * 1024
+    source = list((ROOT / "services/backend/src/emailmonitor").rglob("*.py"))
+    assert len(source) + 64 < SERVICE_MAX_FILES

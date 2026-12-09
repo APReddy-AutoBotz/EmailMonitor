@@ -1,3 +1,7 @@
+## Service package file cap raised to 512 (proposed, owner decision pending)
+
+- The deployed service package holds 383 of its 384 allowed files, so the next modules (Outlook and Gmail sign-in, the scheduler) would be refused when packaged. The cap goes up to 512. The 16 MB size cap and the file-by-file checks are unchanged. Document 19 records it as waiting for the owner.
+
 ## Owner decisions D5 to D7 laid out (WP-7.3)
 
 - Document 101 sets out the three open owner decisions (Gmail for the hosted offer, legal review of outreach and the customer contract, and the software licence), the safe default the code keeps until each is decided, and what each answer would start. A new script lists third-party licences for the self-host package. Nothing was decided.
