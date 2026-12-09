@@ -28,4 +28,11 @@ describe('saved searches', () => {
     expect(renderToStaticMarkup(<SavedSearches context={setup().context} current={() => ({})} />)).toContain('Save this search')
     expect(renderToStaticMarkup(<SavedSearches context={setup([]).context} />)).not.toContain('Save this search')
   })
+  it('makes no request until the list is opened', () => {
+    const s = setup(), read = vi.spyOn(s.context.scope, 'request')
+    const html = renderToStaticMarkup(<SavedSearches context={s.context} current={() => ({})} />)
+    expect(html).toContain('Show saved searches')
+    expect(html).not.toContain('<table')
+    expect(read).not.toHaveBeenCalled()
+  })
 })
