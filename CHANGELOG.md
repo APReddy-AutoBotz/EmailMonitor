@@ -1,3 +1,8 @@
+## Microsoft 365 and Gmail sign-in for mailboxes, ready but not connected (WP-4.1 part 2, document 106)
+
+- Microsoft 365 (Outlook) and Gmail mailboxes can be connected by signing in with the provider instead of storing a password. Each organization registers its own app with Microsoft or Google. The sign-in only works for the person who started it, expires after 10 minutes, and must be done with the mailbox's own account. Tokens are stored encrypted and never shown.
+- Sending through the Microsoft and Google mail APIs is built and tested against mock providers. Nothing can reach Microsoft or Google until the owner approves those hosts and registers the apps.
+
 ## Automatic "we received your message" replies, off by default (WP-5.4b, document 105)
 
 - A journal can send a short, fixed acknowledgement to replies the classifier is very sure about: submissions, interest, review accept or decline, and questions. Each category is enabled separately, and only after it has been measured at 97% precision or better. Unsubscribes, complaints, spam, bounces and automatic replies are never answered.

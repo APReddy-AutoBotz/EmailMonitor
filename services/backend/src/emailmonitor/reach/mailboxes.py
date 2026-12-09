@@ -8,7 +8,9 @@ validation error can never echo the secret. SQL repeats the role, tenant and
 immutability rules (``guard_mailbox`` trigger, row-level security).
 
 Only IMAP/SMTP mailboxes take a password here. Microsoft Graph and Gmail mailboxes
-can be added, and wait for their OAuth sign-in (WP-4.1 part 2). Nothing here sends.
+connect with OAuth sign-in (``reach/oauth.py``, WP-4.1 part 2); their setup check
+refreshes the stored token and confirms the signed-in account is the mailbox's own
+address. Nothing here sends.
 """
 
 from __future__ import annotations
@@ -32,6 +34,8 @@ from emailmonitor.reach.checks import (
     domain_warnings,
     is_ip_literal,
 )
+from emailmonitor.reach.oauth import OAuthHTTP, load_client, refresh_token_of
+from emailmonitor.reach.oauth import check as oauth_check
 from emailmonitor.reach.secrets import Sealed, SecretBox, SecretUnavailable
 
 Connector = Literal["imap_smtp", "microsoft_graph", "gmail"]
@@ -202,6 +206,7 @@ def mailbox_router(
     secrets: SecretBox | None = None,
     login: LoginProbe | None = None,
     dns: TxtLookup | None = None,
+    oauth_http: OAuthHTTP | None = None,
 ) -> APIRouter:
     router = APIRouter()
     journals = "/organizations/{organization_id}/journals"
@@ -394,9 +399,42 @@ WHERE organization_id=:org AND mailbox_id=:id"""),
                 .mappings()
                 .first()
             )
+            client = None
+            if mailbox.connector != "imap_smtp" and secrets is not None:
+                try:
+                    client = load_client(c, secrets, organization_id, mailbox.connector)
+                except SecretUnavailable:
+                    client = None
         result: dict[str, object] = {}
-        if mailbox.connector != "imap_smtp":
+        if mailbox.connector != "imap_smtp" and stored is None:
             result["login"] = "oauth_sign_in_required"
+        elif mailbox.connector != "imap_smtp" and stored is not None:
+            if secrets is None:
+                result["login"] = "secret_storage_not_configured"
+            elif oauth_http is None or client is None:
+                result["login"] = "oauth_not_configured"
+            else:
+                try:
+                    refresh_token = refresh_token_of(
+                        secrets.open(
+                            organization_id,
+                            mailbox_id,
+                            Sealed(
+                                int(stored["key_version"]),
+                                bytes(stored["nonce"]),
+                                bytes(stored["ciphertext"]),
+                            ),
+                        )
+                    )
+                except SecretUnavailable as error:
+                    result["login"] = str(error)
+                else:
+                    result["login"] = (
+                        "oauth_sign_in_required"
+                        if refresh_token is None
+                        else oauth_check(oauth_http, client, refresh_token, mailbox.address)
+                    )
+                    del refresh_token
         elif stored is None:
             result["login"] = "secret_missing"
         elif secrets is None:

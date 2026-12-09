@@ -47,6 +47,7 @@ from emailmonitor.progress.api import progress_router
 from emailmonitor.reach.campaigns import Sender, campaign_router
 from emailmonitor.reach.checks import LoginProbe, TxtLookup
 from emailmonitor.reach.mailboxes import mailbox_router
+from emailmonitor.reach.oauth import OAuthHTTP, oauth_router
 from emailmonitor.reach.secrets import SecretBox
 from emailmonitor.reach.templates import template_router
 from emailmonitor.results.api import result_router
@@ -119,6 +120,10 @@ class Foundation:
     decision_daily_cost_cap: float | None = None
     # WP-5.4b: automatic acknowledgements; off until the owner switches them on.
     auto_acknowledgements: bool = False
+    # WP-4.1 part 2: OAuth provider calls and the registered callback address; none
+    # until the owner approves the provider hosts (document 106).
+    oauth_http: OAuthHTTP | None = None
+    oauth_redirect_uri: str | None = None
 
     def router(self, settings: Settings) -> APIRouter:
         from emailmonitor.identity.issuer import ConfidentialExchange
@@ -564,6 +569,18 @@ AND identity_id=:actor
                 self.mailbox_secrets,
                 self.mailbox_login,
                 self.mailbox_dns,
+                self.oauth_http,
+            )
+        )
+        router.include_router(
+            oauth_router(
+                self.database,
+                token,
+                csrf,
+                audit,
+                self.mailbox_secrets,
+                self.oauth_http,
+                self.oauth_redirect_uri,
             )
         )
         router.include_router(
