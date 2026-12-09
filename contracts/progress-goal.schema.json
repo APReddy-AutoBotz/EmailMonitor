@@ -1,0 +1,168 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "view_version": {
+      "const": "goal-progress-v1",
+      "default": "goal-progress-v1",
+      "title": "View Version",
+      "type": "string"
+    },
+    "organization_id": {
+      "format": "uuid",
+      "title": "Organization Id",
+      "type": "string"
+    },
+    "job_id": {
+      "format": "uuid",
+      "title": "Job Id",
+      "type": "string"
+    },
+    "state": {
+      "enum": [
+        "draft",
+        "awaiting_approval",
+        "ready",
+        "queued",
+        "running",
+        "pausing",
+        "paused",
+        "cancelling",
+        "cancelled",
+        "completed",
+        "completed_partial",
+        "failed"
+      ],
+      "title": "State",
+      "type": "string"
+    },
+    "revision": {
+      "minimum": 1,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "generation": {
+      "minimum": 1,
+      "title": "Generation",
+      "type": "integer"
+    },
+    "target_contacts": {
+      "anyOf": [
+        {
+          "maximum": 10000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Target Contacts"
+    },
+    "time_budget_minutes": {
+      "anyOf": [
+        {
+          "maximum": 1440,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Time Budget Minutes"
+    },
+    "contacts_found": {
+      "maximum": 5000000,
+      "minimum": 0,
+      "title": "Contacts Found",
+      "type": "integer"
+    },
+    "articles_examined": {
+      "maximum": 10000,
+      "minimum": 0,
+      "title": "Articles Examined",
+      "type": "integer"
+    },
+    "yield_percent": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Yield Percent"
+    },
+    "elapsed_seconds": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Elapsed Seconds"
+    },
+    "eta_seconds": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Eta Seconds"
+    },
+    "stop_reason": {
+      "anyOf": [
+        {
+          "enum": [
+            "quota_exhausted",
+            "target_reached",
+            "time_budget_reached"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Stop Reason"
+    },
+    "contacts_basis": {
+      "const": "accepted_and_review_needed_associations",
+      "default": "accepted_and_review_needed_associations",
+      "title": "Contacts Basis",
+      "type": "string"
+    },
+    "elapsed_includes_pauses": {
+      "const": true,
+      "default": true,
+      "title": "Elapsed Includes Pauses",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "organization_id",
+    "job_id",
+    "state",
+    "revision",
+    "generation",
+    "contacts_found",
+    "articles_examined"
+  ],
+  "title": "GoalProgress",
+  "type": "object"
+}

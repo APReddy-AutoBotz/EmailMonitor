@@ -1,0 +1,18 @@
+{
+  "view_version": "goal-progress-v1",
+  "organization_id": "00000000-0000-4000-8000-000000000001",
+  "job_id": "00000000-0000-4000-8000-000000000002",
+  "state": "running",
+  "revision": 4,
+  "generation": 1,
+  "target_contacts": 100,
+  "time_budget_minutes": 30,
+  "contacts_found": 25,
+  "articles_examined": 40,
+  "yield_percent": 62,
+  "elapsed_seconds": 300.0,
+  "eta_seconds": 900.0,
+  "stop_reason": null,
+  "contacts_basis": "accepted_and_review_needed_associations",
+  "elapsed_includes_pauses": true
+}

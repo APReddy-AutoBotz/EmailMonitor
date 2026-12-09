@@ -19,6 +19,7 @@ from emailmonitor.fetching.safety import FetchDenied
 from emailmonitor.jobs.ledger import Ledger
 from emailmonitor.organizations.database import AuthorizationDenied, Database, RevisionConflict
 from emailmonitor.organizations.roles import Capability
+from emailmonitor.progress.goal import GoalProgress
 from emailmonitor.progress.models import Item, Snapshot
 from emailmonitor.progress.service import Progress
 from emailmonitor.progress.state import parse_cursor
@@ -78,6 +79,10 @@ def progress_router(
     )
     def items(request: Request, organization_id: UUID, job_id: UUID) -> list[Item]:
         return service(request).items(organization_id, job_id)
+
+    @router.get("/organizations/{organization_id}/jobs/{job_id}/goal", response_model=GoalProgress)
+    def goal(request: Request, organization_id: UUID, job_id: UUID) -> GoalProgress:
+        return service(request).goal(organization_id, job_id)
 
     @router.get("/organizations/{organization_id}/jobs/{job_id}/timing", response_model=JobTiming)
     def timing(request: Request, organization_id: UUID, job_id: UUID) -> JobTiming:

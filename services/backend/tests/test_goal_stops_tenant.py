@@ -6,6 +6,7 @@ import pytest
 from emailmonitor.discovery.service import Discovery
 from emailmonitor.jobs.ledger import Ledger
 from emailmonitor.jobs.models import JobRequest
+from emailmonitor.organizations.database import AuthorizationDenied
 from emailmonitor.progress.service import Progress
 from pydantic import ValidationError
 from sqlalchemy import create_engine, text
@@ -88,6 +89,15 @@ def test_target_reached_stops_the_job_and_tenant_b_is_untouched(scenario: Scenar
         "target_reached"
     )
     assert all(row["job_id"] != b_job for row in progress.pending(org))
+    view = progress.goal(org, job)
+    assert (view.stop_reason, view.target_contacts, view.eta_seconds) == ("target_reached", 1, None)
+    assert view.contacts_found >= 1 and view.articles_examined >= 1
+    assert view.elapsed_seconds is not None and view.yield_percent is not None
+    unlimited_view = progress.goal(org, unlimited)
+    assert unlimited_view.target_contacts is None and unlimited_view.stop_reason is None
+    assert unlimited_view.contacts_found == found
+    with pytest.raises(AuthorizationDenied):
+        b_progress.goal(org, job)
 
 
 def test_time_budget_reached_stops_the_job(scenario: Scenario) -> None:
@@ -113,3 +123,6 @@ SET created_at=created_at-interval '2 minutes' WHERE organization_id=:org AND jo
     assert state.discovery_stop_reason == "time_budget_reached"
     assert state.accepted_associations + state.review_needed_associations == 0
     assert set(reasons(progress, org, job).values()) >= {"time_budget_reached"}
+    view = progress.goal(org, job)
+    assert view.stop_reason == "time_budget_reached" and view.time_budget_minutes == 1
+    assert view.elapsed_seconds is not None and view.elapsed_seconds >= 120
