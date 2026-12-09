@@ -33,7 +33,9 @@ x-app: &app
   build:
     context: ../..
     dockerfile: deploy/compose/app.Dockerfile
-  image: emailmonitor-app:local
+    args:
+      EM_VERSION: ${EM_VERSION:-local}
+  image: emailmonitor-app:${EM_VERSION:-local}
   read_only: true
   tmpfs:
     - /tmp:size=64m

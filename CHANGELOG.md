@@ -1,3 +1,7 @@
+## Self-host package (WP-7.1)
+
+- Images now carry a release version (`EM_VERSION`), the API container has a health check, and `scripts/selfhost/ops.py` builds a release and takes, checks and restores backups and runs upgrades (backup first, then forward migrations, then a health check). Document 99 is the install guide for a publisher's own server. The commands have not yet run on an installed stack.
+
 ## Manager digest, off by default (WP-6.2)
 
 - Owners and admins can set up a daily or hourly digest email with the dashboard's headline numbers and the oldest replies still waiting, preview it, and send it now. Until sending goes live it reaches only the owner's seed addresses, each period is sent at most once, and no deployment can send yet. The schedule and a settings screen come later.
