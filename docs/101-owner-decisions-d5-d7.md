@@ -1,0 +1,60 @@
+# 101 — Owner decisions D5 to D7: options, safe defaults and what each changes (WP-7.3)
+
+**Status:** WP-7.3 of [document 94](94-build-plan-claude-code.md), 2026-12-09. The decisions themselves stay **open**: they are the owner's ([document 93](93-revised-scope-and-requirements.md) section 10). This document sets out each decision, the default the code enforces until the owner decides, and the work each answer would start. It is not legal advice. D6 and D7 need a lawyer.
+
+## D5 — Gmail for the hosted offer
+
+**Facts (document 93 section 9, re-check before deciding).** Reading Gmail (`gmail.readonly`, `gmail.modify`) uses Google's *restricted* scopes. An app that handles that data on its own servers needs Google's app verification and a yearly third-party security assessment (CASA). `gmail.send` is a *sensitive* scope, not a restricted one.
+
+| Option | What it means | Work it starts |
+|---|---|---|
+| A. Own app per publisher (default) | Each publisher registers its own Google Cloud app and OAuth client and enters it in its own deployment or tenant. Google treats each as that publisher's internal or own app. | A Gmail connector that reads the client from the tenant's secret store (WP-4.1 part 2). Install guide steps for the publisher's Google Cloud project. |
+| B. One verified app for the hosted service | The owner's company registers one app, passes verification and CASA every year, and publishes a privacy policy and limited-use statement. | The same connector, plus the yearly assessment, a security programme and incident process, and a budget for the assessor. |
+| C. No Gmail in hosted mode | Hosted customers use Microsoft 365 (Graph) or IMAP/SMTP with an app password. | None beyond the Graph connector. |
+
+**Enforced now:** no code asks for any Gmail scope. Sign-in asks only for `openid`, a check in `tests/test_owner_decision_defaults.py`. A `gmail` mailbox can be recorded but cannot be checked or read. "Check now" refuses until it is ready, and no deployment has a mail source.
+
+## D6 — Legal review of cold outreach and the customer contract
+
+**What counsel should confirm, per target country.** This is a starting list, not advice:
+
+* **United States (CAN-SPAM, FTC).** Headers and subject lines are not misleading. The sender's valid physical postal address appears in every message. Every message has a clear opt-out, honoured within 10 business days. The customer stays responsible for mail sent on its behalf.
+* **European Union and United Kingdom (GDPR; ePrivacy, and PECR in the UK).** There is a lawful basis for using a published author's address. Legitimate interest needs a documented balancing test. Authors are told within one month where their address came from (GDPR article 14, see the "Email found at" evidence). Electronic-marketing consent rules may apply to individuals. Objection and opt-out must be easy. Retention limits apply.
+* **India (Digital Personal Data Protection Act 2023, Rules notified November 2025 with a staged start over about 18 months).** Whether publicly available personal data used this way is exempt. Notice and consent requirements. The role of consent managers. Grievance contact.
+* **Customer contract.** The publisher is the controller for its outreach and EmailMonitor the processor, under a data processing agreement. The contract covers the permitted uses (scholarly invitations only), the customer's warranties about lawful use, sub-processors (hosting; the decision provider if switched on), breach notification, retention and deletion, and liability.
+
+**Enforced now (NR-R10):** sending goes only to the owner's seed addresses. SQL refuses any other address for campaigns and for the digest. Every message carries a visible opt-out line and a `List-Unsubscribe` header. Unsubscribe replies and complaints are suppressed automatically (WP-5.4), and suppression is checked again just before each send.
+
+**Work a "go" answer starts:**
+* A per-tenant legal footer: the sender's postal address and the organisation name, required before a campaign can be approved.
+* HTTPS one-click unsubscribe, required above 5,000 messages a day to Gmail.
+* The article 14 notice text.
+* Per-country send rules.
+* Lifting the seed-only rule for that tenant, with the owner's explicit go-live.
+
+## D7 — Software licence for code sold to publishers
+
+**Facts.** No project licence is chosen ([NOTICE.md](../NOTICE.md)). The repository's own code is the owner's. Third-party parts keep their licences:
+
+* **Python and web libraries.** These are mostly permissive (MIT, BSD, Apache-2.0). List them with `python scripts/selfhost/notices.py --web apps/web/node_modules`, run inside the application image for the set that actually ships. It flags anything without a declared licence. With pnpm, `node_modules` lists direct dependencies only. The full web tree is in `pnpm-lock.yaml`.
+* **Service images, used unmodified from upstream.** PostgreSQL (PostgreSQL License), RabbitMQ (MPL-2.0) and Squid (GPL-2.0-or-later). The self-host package pulls these images by digest rather than redistributing modified copies. Whether the package "conveys" them, and so what source-offer duties follow, is a question for counsel.
+
+| Option | What it means |
+|---|---|
+| A. Proprietary commercial licence (default direction) | The customer gets a non-exclusive licence to run the software for its own journals, with no redistribution, under an EULA or order form. Source access is optional (for audits). |
+| B. Source-available | Customers can read and change the code for their own use but cannot offer it as a service to others. |
+| C. Open source | Choose a licence such as AGPL-3.0 (copyleft for network use) or Apache-2.0. Revenue then comes from hosting and support. |
+
+**Enforced now:** no distribution. No `LICENSE` file is added. Images are built from source by the customer (document 99), and no registry is published.
+
+**Work an answer starts:**
+* A `LICENSE` or EULA file and headers.
+* The notices inventory shipped in the image as `/opt/emailmonitor/THIRD-PARTY-NOTICES.md`.
+* For C, a contributor agreement policy.
+* A release checklist entry.
+
+## Where these defaults are checked
+
+* `tests/test_owner_decision_defaults.py`: no Gmail scope anywhere in the backend or web source; sign-in asks only for `openid`; the API reports outbound email and external AI as off; no `LICENSE` file is present.
+* `tests/test_selfhost_ops.py` and `tests/test_selfhost_notices.py`: the notices inventory and the package commands.
+* The seed-only and suppression rules are tested in `test_campaigns_tenant.py`, `test_attention_tenant.py` and `test_manager_digest_tenant.py`.

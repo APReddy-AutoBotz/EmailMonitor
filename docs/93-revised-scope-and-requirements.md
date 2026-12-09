@@ -126,3 +126,5 @@ Sources: [NCBI E-utilities](https://www.ncbi.nlm.nih.gov/books/NBK25497/); [Unpa
 | D5 | Hosted Gmail: go through Google verification + CASA, or require each publisher to register its own Google app | Self-hosted / own-app only |
 | D6 | Legal review of cold outreach for target countries (GDPR, CAN-SPAM, India DPDP Act) and the customer contract template | Sending limited to seed addresses (NR-R10) |
 | D7 | Software licence for code sold to publishers (EM-018) | No distribution |
+
+Options and the work each answer starts for D5 to D7: [document 101](101-owner-decisions-d5-d7.md).

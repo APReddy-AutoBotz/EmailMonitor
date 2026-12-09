@@ -1,3 +1,7 @@
+## Owner decisions D5 to D7 laid out (WP-7.3)
+
+- Document 101 sets out the three open owner decisions (Gmail for the hosted offer, legal review of outreach and the customer contract, and the software licence), the safe default the code keeps until each is decided, and what each answer would start. A new script lists third-party licences for the self-host package. Nothing was decided.
+
 ## Monthly usage statement for hosted customers (WP-7.2)
 
 - Owners and admins can download a monthly usage statement (Find jobs and resolution units, emails and digests sent, inbound messages, external decisions with tokens and cost, mailboxes and members) as JSON or CSV, as the basis for monthly pricing. Document 100 describes onboarding, support access and offboarding for hosted customers.
