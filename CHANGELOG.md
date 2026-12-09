@@ -3,10 +3,11 @@
 - Document 107 proposes how automatic inbox checks, digests and saved searches would run without a person. Each organization would get its own narrow "scheduler" identity, so the audit log never says a person did what the system did. Nothing runs on a schedule yet, because the owner needs to review this first.
 - The timing logic is built and tested: daily and weekly times stay at local time across daylight-saving changes, missed runs are caught up once instead of all at once, and a busy organization cannot hold up the others.
 
-## Microsoft 365 and Gmail sign-in for mailboxes, ready but not connected (WP-4.1 part 2, document 106)
+## Microsoft 365 sign-in for mailboxes, ready but not connected (WP-4.1 part 2, document 106)
 
-- Microsoft 365 (Outlook) and Gmail mailboxes can be connected by signing in with the provider instead of storing a password. Each organization registers its own app with Microsoft or Google. The sign-in only works for the person who started it, expires after 10 minutes, and must be done with the mailbox's own account. Tokens are stored encrypted and never shown.
-- Sending through the Microsoft and Google mail APIs is built and tested against mock providers. Nothing can reach Microsoft or Google until the owner approves those hosts and registers the apps.
+- Microsoft 365 (Outlook) mailboxes can be connected by signing in with Microsoft instead of storing a password. Each organization registers its own app with Microsoft. The sign-in only works for the person who started it, expires after 10 minutes, and must be done with the mailbox's own account. Tokens are stored encrypted and never shown.
+- Sending through the Microsoft mail API is built and tested against a mock provider. Nothing can reach Microsoft until the owner approves its hosts and registers the app.
+- Gmail sign-in is not built. It waits for the owner's decision on Gmail (D5).
 
 ## Automatic "we received your message" replies, off by default (WP-5.4b, document 105)
 

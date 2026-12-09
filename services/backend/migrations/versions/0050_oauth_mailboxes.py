@@ -1,4 +1,4 @@
-"""OAuth sign-in for Microsoft 365 and Gmail mailboxes (WP-4.1 part 2)."""
+"""OAuth sign-in for Microsoft 365 (Graph) mailboxes (WP-4.1 part 2)."""
 
 from pathlib import Path
 

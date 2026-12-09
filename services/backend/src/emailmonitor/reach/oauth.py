@@ -1,4 +1,8 @@
-"""OAuth sign-in for Microsoft 365 (Graph) and Gmail mailboxes (WP-4.1 part 2; migration 0050).
+"""OAuth sign-in for Microsoft 365 (Graph) mailboxes (WP-4.1 part 2; migration 0050).
+
+Gmail sign-in is not built yet: it waits for owner decision D5 (document 101), and
+until then no Gmail scope appears in source (``tests/test_owner_decision_defaults.py``).
+A Gmail mailbox can be added but cannot start a sign-in.
 
 Each tenant registers its own OAuth app per provider (D5, document 101) and stores
 the client ID and secret here. The secret is sealed with the tenant's key and is
@@ -37,7 +41,7 @@ from emailmonitor.organizations.database import Database, TenantContext
 from emailmonitor.organizations.roles import Capability
 from emailmonitor.reach.secrets import Sealed, SecretBox, SecretUnavailable
 
-Provider = Literal["microsoft_graph", "gmail"]
+Provider = Literal["microsoft_graph"]
 STATE_TTL_MINUTES = 10
 MAX_REPLY_BYTES = 64 * 1024
 _CODE = re.compile(r"[a-z0-9_]{1,64}")
@@ -72,19 +76,6 @@ SPECS: dict[str, Spec] = {
         required=frozenset({"mail.send", "mail.read"}),
         extra={"response_mode": "query"},
         hosts=frozenset({"login.microsoftonline.com", "graph.microsoft.com"}),
-    ),
-    "gmail": Spec(
-        authorize="https://accounts.google.com/o/oauth2/v2/auth",
-        token="https://oauth2.googleapis.com/token",
-        profile="https://gmail.googleapis.com/gmail/v1/users/me/profile",
-        send="https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
-        scopes=(
-            "https://www.googleapis.com/auth/gmail.send",
-            "https://www.googleapis.com/auth/gmail.readonly",
-        ),
-        required=frozenset({"gmail.send", "gmail.readonly"}),
-        extra={"access_type": "offline", "prompt": "consent"},
-        hosts=frozenset({"accounts.google.com", "oauth2.googleapis.com", "gmail.googleapis.com"}),
     ),
 }
 
@@ -270,8 +261,7 @@ def account_address(http: OAuthHTTP, provider: str, access_token: str) -> str:
     if status != 200:
         raise OAuthRefused("profile_refused")
     body = _json(reply)
-    keys = ("mail", "userPrincipalName") if provider == "microsoft_graph" else ("emailAddress",)
-    for key in keys:
+    for key in ("mail", "userPrincipalName"):
         value = body.get(key)
         if isinstance(value, str) and "@" in value and len(value) <= 320:
             return value.strip().lower()
@@ -282,16 +272,9 @@ def send_message(http: OAuthHTTP, provider: str, access_token: str, message: Ema
     """Sends one prepared MIME message through the provider's own API."""
     spec = SPECS[provider]
     raw = message.as_bytes()
-    if provider == "microsoft_graph":
-        headers = {"Authorization": "Bearer " + access_token, "Content-Type": "text/plain"}
-        body = base64.b64encode(raw)
-        expected = 202
-    else:
-        headers = {"Authorization": "Bearer " + access_token, "Content-Type": "application/json"}
-        body = json.dumps({"raw": base64.urlsafe_b64encode(raw).decode("ascii")}).encode()
-        expected = 200
-    status, _ = _call(http, spec, "POST", spec.send, headers, body)
-    if status == expected:
+    headers = {"Authorization": "Bearer " + access_token, "Content-Type": "text/plain"}
+    status, _ = _call(http, spec, "POST", spec.send, headers, base64.b64encode(raw))
+    if status == 202:
         return
     codes = {401: "auth_failed", 403: "send_forbidden", 429: "rate_limited"}
     raise OAuthRefused(
@@ -424,8 +407,6 @@ FROM emailmonitor.oauth_clients WHERE organization_id=:org ORDER BY provider""")
                 "Send provider, client_id, client_secret (8 to 1000 characters), "
                 "directory and expected_revision",
             ) from None
-        if body.provider == "gmail":
-            body.directory = "common"
         box = secrets
         if box is None:
             raise HTTPException(503, "Mailbox secret storage is not configured")

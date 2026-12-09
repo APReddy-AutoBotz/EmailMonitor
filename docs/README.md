@@ -98,5 +98,5 @@ Versioning: documents use Git history; public API uses `/api/v1`; event/schema r
 - [103 — Jev over the egress proxy: transport, limits and how to switch it on](103-jev-transport-and-switch-on.md)
 - [104 — Reply decision accuracy: evaluation set, harness and thresholds](104-reply-decision-evaluation.md)
 - [105 — Automatic acknowledgements of replies](105-automatic-acknowledgements.md)
-- [106 — OAuth sign-in for Microsoft 365 and Gmail mailboxes](106-oauth-mailboxes.md)
+- [106 — OAuth sign-in for Microsoft 365 mailboxes](106-oauth-mailboxes.md)
 - [107 — Scheduler and its service identity: design for owner review](107-scheduler-service-identity.md)

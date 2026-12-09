@@ -7,10 +7,10 @@ only whether one is stored. The request body of that route is read by hand, so a
 validation error can never echo the secret. SQL repeats the role, tenant and
 immutability rules (``guard_mailbox`` trigger, row-level security).
 
-Only IMAP/SMTP mailboxes take a password here. Microsoft Graph and Gmail mailboxes
-connect with OAuth sign-in (``reach/oauth.py``, WP-4.1 part 2); their setup check
-refreshes the stored token and confirms the signed-in account is the mailbox's own
-address. Nothing here sends.
+Only IMAP/SMTP mailboxes take a password here. Microsoft Graph mailboxes connect
+with OAuth sign-in (``reach/oauth.py``, WP-4.1 part 2); their setup check refreshes
+the stored token and confirms the signed-in account is the mailbox's own address.
+Gmail mailboxes can be added but wait for owner decision D5. Nothing here sends.
 """
 
 from __future__ import annotations

@@ -1,6 +1,7 @@
-"""OAuth sign-in for Microsoft 365 and Gmail mailboxes (WP-4.1 part 2; migration 0050).
+"""OAuth sign-in for Microsoft 365 mailboxes (WP-4.1 part 2; migration 0050).
 
-The providers are in-process mock servers that speak the documented token, profile
+Gmail waits for owner decision D5, so a Gmail app and a Gmail sign-in are refused.
+The provider is an in-process mock server that speak the documented token, profile
 and send shapes. Every client ID, secret, code, token and address is synthetic, and
 nothing leaves the process.
 """
@@ -36,7 +37,8 @@ from test_durable_jobs import SETTINGS
 from test_tenant_foundation import ORIGIN, Scenario
 from test_tenant_foundation import scenario as scenario
 
-GMAIL_BOX = "office@journal.example"
+OFFICE_BOX = "office@journal.example"
+GMAIL_BOX = "inbox@journal.example"
 GRAPH_BOX = "editor@journal.example"
 CLIENT_SECRET = "synthetic-client-secret-value"
 REDIRECT = "https://emailmonitor.example/api/v1/oauth/callback"
@@ -44,10 +46,10 @@ REDIRECT = "https://emailmonitor.example/api/v1/oauth/callback"
 
 @dataclasses.dataclass
 class MockProvider:
-    """Answers token, profile and send calls like Google and Microsoft do."""
+    """Answers token, profile and send calls like Microsoft does."""
 
     accounts: dict[str, str] = dataclasses.field(default_factory=dict)  # code -> address
-    scope: dict[str, str] = dataclasses.field(default_factory=dict)  # provider -> granted
+    scope: str | None = None  # granted scopes, when not the requested ones
     refresh_ok: bool = True
     send_status: int | None = None
     calls: list[tuple[str, str, Mapping[str, str], bytes | None]] = dataclasses.field(
@@ -60,7 +62,6 @@ class MockProvider:
     ) -> tuple[int, bytes]:
         self.calls.append((method, url, dict(headers), body))
         parts = urlsplit(url)
-        provider = "microsoft_graph" if "microsoft" in (parts.hostname or "") else "gmail"
         if parts.path.endswith("/token"):
             form = {k: v[0] for k, v in parse_qs((body or b"").decode()).items()}
             assert headers["Content-Type"] == "application/x-www-form-urlencoded"
@@ -77,7 +78,7 @@ class MockProvider:
                     {
                         "access_token": token,
                         "refresh_token": "rt-" + form["code"],
-                        "scope": self.scope.get(provider, " ".join(oauth.SPECS[provider].scopes)),
+                        "scope": self.scope or " ".join(oauth.SPECS["microsoft_graph"].scopes),
                         "token_type": "Bearer",
                     }
                 ).encode()
@@ -89,14 +90,12 @@ class MockProvider:
         address = self.accounts.get(bearer)
         if address is None:
             return 401, b"{}"
-        if method == "GET" and provider == "gmail":
-            return 200, json.dumps({"emailAddress": address, "messagesTotal": 3}).encode()
         if method == "GET":
             return 200, json.dumps({"mail": None, "userPrincipalName": address}).encode()
         self.sent.append(body or b"")
         if self.send_status is not None:
             return self.send_status, b"{}"
-        return (202, b"") if provider == "microsoft_graph" else (200, b'{"id":"m1"}')
+        return 202, b""
 
 
 def _p(org: UUID, suffix: str) -> str:
@@ -125,10 +124,8 @@ def test_authorize_url_uses_pkce_and_fixed_scopes() -> None:
     assert query["scope"].split() == list(oauth.SPECS["microsoft_graph"].scopes)
     assert (query["redirect_uri"], query["login_hint"]) == (REDIRECT, GRAPH_BOX)
     assert "client_secret" not in query and "s" * 10 not in url.query
-    gmail = Client("gmail", "client-id-2", "common", "s" * 10)
-    extra = parse_qs(urlsplit(authorize_url(gmail, REDIRECT, "st", challenge, GMAIL_BOX)).query)
-    assert extra["access_type"] == ["offline"] and extra["prompt"] == ["consent"]
-    assert "s" * 10 not in repr(gmail)
+    assert query["response_mode"] == "query" and "s" * 10 not in repr(graph)
+    assert set(oauth.SPECS) == {"microsoft_graph"}  # Gmail waits for owner decision D5
     org = uuid4()
     assert state_organization(oauth.new_state(org)) == org
     for bad in ("", "x.y", f"{org}.short", f"{org}.{'a' * 43}.extra"):
@@ -136,15 +133,15 @@ def test_authorize_url_uses_pkce_and_fixed_scopes() -> None:
 
 
 def test_token_exchange_refuses_and_never_relays_provider_text() -> None:
-    mock = MockProvider(accounts={"c1": GMAIL_BOX})
-    client = Client("gmail", "client-id-2", "common", CLIENT_SECRET)
+    mock = MockProvider(accounts={"c1": OFFICE_BOX})
+    client = Client("microsoft_graph", "client-id-2", "organizations", CLIENT_SECRET)
     verifier, _ = pkce()
     tokens = exchange_code(mock, client, "c1", verifier, REDIRECT)
     assert tokens.refresh_token == "rt-c1" and "rt-c1" not in repr(tokens)
     with pytest.raises(OAuthRefused) as refused:
         exchange_code(mock, client, "unknown", verifier, REDIRECT)
     assert refused.value.code == "invalid_grant" and "Ignore" not in str(refused.value)
-    mock.scope["gmail"] = "https://www.googleapis.com/auth/gmail.send"
+    mock.scope = "offline_access https://graph.microsoft.com/Mail.Send"
     with pytest.raises(OAuthRefused, match="scope_missing"):
         exchange_code(mock, client, "c1", verifier, REDIRECT)
     wrong = dataclasses.replace(client, secret="not-the-secret")
@@ -160,7 +157,7 @@ def test_token_exchange_refuses_and_never_relays_provider_text() -> None:
 
     class NoRefresh:
         def request(self, *args: Any) -> tuple[int, bytes]:
-            return 200, json.dumps({"access_token": "a", "scope": "gmail.send"}).encode()
+            return 200, json.dumps({"access_token": "a", "scope": "Mail.Send Mail.Read"}).encode()
 
     with pytest.raises(OAuthRefused, match="no_refresh_token"):
         exchange_code(NoRefresh(), client, "c1", verifier, REDIRECT)
@@ -169,10 +166,12 @@ def test_token_exchange_refuses_and_never_relays_provider_text() -> None:
 
 def test_only_fixed_https_provider_hosts_are_called() -> None:
     mock = MockProvider()
-    spec = dataclasses.replace(oauth.SPECS["gmail"], profile="https://evil.example/profile")
+    spec = dataclasses.replace(
+        oauth.SPECS["microsoft_graph"], profile="https://evil.example/profile"
+    )
     for url in (
-        "http://oauth2.googleapis.com/token",
-        "https://oauth2.googleapis.com:8443/token",
+        "http://graph.microsoft.com/v1.0/me",
+        "https://graph.microsoft.com:8443/v1.0/me",
         "https://169.254.169.254/latest",
         "https://evil.example/profile",
     ):
@@ -181,16 +180,11 @@ def test_only_fixed_https_provider_hosts_are_called() -> None:
     assert mock.calls == []
 
 
-def test_send_message_uses_each_provider_api() -> None:
-    mock = MockProvider(accounts={"g": GMAIL_BOX, "m": GRAPH_BOX})
+def test_send_message_uses_the_graph_api() -> None:
+    mock = MockProvider(accounts={"m": GRAPH_BOX})
     message = EmailMessage()
-    message["From"], message["To"], message["Subject"] = GMAIL_BOX, "seed@x.example", "Hi"
+    message["From"], message["To"], message["Subject"] = GRAPH_BOX, "seed@x.example", "Hi"
     message.set_content("Body")
-    send_message(mock, "gmail", "at-g", message)
-    method, url, headers, body = mock.calls[-1]
-    assert url == "https://gmail.googleapis.com/gmail/v1/users/me/messages/send"
-    raw = base64.urlsafe_b64decode(json.loads(body or b"")["raw"])
-    assert b"Subject: Hi" in raw and headers["Content-Type"] == "application/json"
     send_message(mock, "microsoft_graph", "at-m", message)
     method, url, headers, body = mock.calls[-1]
     assert (method, url) == ("POST", "https://graph.microsoft.com/v1.0/me/sendMail")
@@ -203,14 +197,14 @@ def test_send_message_uses_each_provider_api() -> None:
     ):
         mock.send_status = status
         with pytest.raises(OAuthRefused, match=code):
-            send_message(mock, "gmail", "at-g", message)
+            send_message(mock, "microsoft_graph", "at-m", message)
 
 
 def test_oauth_sign_in_per_tenant_single_use_and_bound_to_the_mailbox(
     scenario: Scenario,
 ) -> None:
     a, b = scenario.organizations
-    mock = MockProvider(accounts={"good": GMAIL_BOX, "graph": GRAPH_BOX, "other": "x@y.example"})
+    mock = MockProvider(accounts={"good": OFFICE_BOX, "graph": GRAPH_BOX, "other": "x@y.example"})
     parts: dict[str, Any] = {
         "mailbox_secrets": SecretBox(bytes(32)),
         "oauth_http": mock,
@@ -238,20 +232,25 @@ def test_oauth_sign_in_per_tenant_single_use_and_bound_to_the_mailbox(
 
         journal = post(owner, _p(a, "/journals"), ow, json={"name": "J"}).json()
         boxes = {}
-        for address, connector in ((GMAIL_BOX, "gmail"), (GRAPH_BOX, "microsoft_graph")):
-            boxes[connector] = post(
+        for key, address, connector in (
+            ("office", OFFICE_BOX, "microsoft_graph"),
+            ("graph", GRAPH_BOX, "microsoft_graph"),
+            ("gmail", GMAIL_BOX, "gmail"),
+        ):
+            boxes[key] = post(
                 owner,
                 _p(a, "/mailboxes"),
                 ow,
                 json={"journal_id": journal["id"], "address": address, "connector": connector},
             ).json()
-            assert boxes[connector]["state"] == "needs_secret", boxes[connector]
-        gmail_id, graph_id = boxes["gmail"]["id"], boxes["microsoft_graph"]["id"]
+            assert boxes[key]["state"] == "needs_secret", boxes[key]
+        office_id, graph_id = boxes["office"]["id"], boxes["graph"]["id"]
+        gmail_id = boxes["gmail"]["id"]
 
         # The OAuth app: owner or admin only, secret never echoed or returned.
         app = {
-            "provider": "gmail",
-            "client_id": "synthetic-gmail-client.apps.example",
+            "provider": "microsoft_graph",
+            "client_id": "00000000-aaaa-bbbb-cccc-000000000001",
             "client_secret": CLIENT_SECRET,
             "expected_revision": 0,
         }
@@ -259,19 +258,18 @@ def test_oauth_sign_in_per_tenant_single_use_and_bound_to_the_mailbox(
         assert post(operator, url, op, json=app).status_code == 404
         bad = post(owner, url, ow, json={**app, "client_secret": "short", "extra": CLIENT_SECRET})
         assert bad.status_code == 422 and CLIENT_SECRET not in bad.text
-        start = _p(a, f"/mailboxes/{gmail_id}/oauth/start")
+        # Gmail waits for owner decision D5: no Gmail app, no Gmail sign-in.
+        gmail_app = post(owner, url, ow, json={**app, "provider": "gmail"})
+        assert gmail_app.status_code == 422 and CLIENT_SECRET not in gmail_app.text
+        start = _p(a, f"/mailboxes/{office_id}/oauth/start")
         assert post(owner, start, ow).status_code == 409  # no app registered yet
         saved = post(owner, url, ow, json=app)
         assert saved.status_code == 200, saved.text
-        assert saved.json()[0]["directory"] == "common" and saved.json()[0]["secret_stored"]
-        graph_app = {
-            **app,
-            "provider": "microsoft_graph",
-            "client_id": "00000000-aaaa-bbbb-cccc-000000000001",
-            "directory": "organizations",
-        }
-        assert post(admin, url, ad, json=graph_app).status_code == 200
+        assert saved.json()[0]["directory"] == "organizations" and saved.json()[0]["secret_stored"]
+        renamed = {**app, "directory": "contoso.example", "expected_revision": 1}
+        assert post(admin, url, ad, json=renamed).status_code == 200
         assert post(owner, url, ow, json=app).status_code == 409  # stale revision
+        assert post(owner, _p(a, f"/mailboxes/{gmail_id}/oauth/start"), ow).status_code == 409
         assert owner_b.get(_p(b, "/oauth-clients")).json() == []
         assert owner_b.get(url).status_code == 404
         assert post(owner_b, url, ob, json=app).status_code == 404
@@ -293,31 +291,31 @@ def test_oauth_sign_in_per_tenant_single_use_and_bound_to_the_mailbox(
             return response
 
         # Wrong account: nothing stored; the state is used up.
-        state = begin(owner, ow, gmail_id)
+        state = begin(owner, ow, office_id)
         mismatch = back(owner, state, "other")
         assert (mismatch.status_code, mismatch.json()["detail"]) == (400, "account_mismatch")
         assert back(owner, state, "good").json()["detail"] == "oauth_state_invalid"
         # Refused consent, a forged state, another member's state, another tenant.
         assert (
-            back(owner, begin(owner, ow, gmail_id), error="access_denied").json()["detail"]
+            back(owner, begin(owner, ow, office_id), error="access_denied").json()["detail"]
             == "oauth_denied"
         )
         assert back(owner, f"{a}.{'A' * 43}", "good").json()["detail"] == "oauth_state_invalid"
-        admins = begin(admin, ad, gmail_id)
+        admins = begin(admin, ad, office_id)
         assert back(owner, admins, "good").json()["detail"] == "oauth_state_invalid"
-        assert back(owner_b, begin(owner, ow, gmail_id), "good").status_code == 404
+        assert back(owner_b, begin(owner, ow, office_id), "good").status_code == 404
         assert back(operator, admins, "good").status_code == 404
         listed = {m["id"]: m for m in owner.get(_p(a, "/mailboxes")).json()}
-        assert listed[gmail_id]["state"] == "needs_secret"
+        assert listed[office_id]["state"] == "needs_secret"
 
         # The real sign-in: connected, then the setup check makes it ready.
-        connected = back(owner, begin(owner, ow, gmail_id), "good")
+        connected = back(owner, begin(owner, ow, office_id), "good")
         assert connected.status_code == 200, connected.text
-        assert connected.json() == {"mailbox_id": gmail_id, "outcome": "connected"}
+        assert connected.json() == {"mailbox_id": office_id, "outcome": "connected"}
         token_call = next(c for c in mock.calls if c[1].endswith("/token"))
         assert b"code_verifier=" in (token_call[3] or b"")
         checked = post(
-            owner, _p(a, f"/mailboxes/{gmail_id}/check"), ow, json={"expected_revision": 2}
+            owner, _p(a, f"/mailboxes/{office_id}/check"), ow, json={"expected_revision": 2}
         )
         assert checked.status_code == 200, checked.text
         assert (checked.json()["state"], checked.json()["last_check"]["login"]) == ("ready", "ok")
@@ -334,7 +332,7 @@ def test_oauth_sign_in_per_tenant_single_use_and_bound_to_the_mailbox(
         # A password cannot be stored for an OAuth mailbox.
         refused = post(
             owner,
-            _p(a, f"/mailboxes/{gmail_id}/secret"),
+            _p(a, f"/mailboxes/{office_id}/secret"),
             ow,
             json={"secret": "pw", "expected_revision": 3},
         )
@@ -371,7 +369,7 @@ def test_oauth_sign_in_per_tenant_single_use_and_bound_to_the_mailbox(
 
 def test_expired_state_is_refused(scenario: Scenario) -> None:
     a = scenario.organizations[0]
-    mock = MockProvider(accounts={"good": GMAIL_BOX})
+    mock = MockProvider(accounts={"good": OFFICE_BOX})
     parts: dict[str, Any] = {
         "mailbox_secrets": SecretBox(bytes(32)),
         "oauth_http": mock,
@@ -382,14 +380,18 @@ def test_expired_state_is_refused(scenario: Scenario) -> None:
         journal = owner.post(_p(a, "/journals"), json={"name": "J"}, headers=ow).json()
         box = owner.post(
             _p(a, "/mailboxes"),
-            json={"journal_id": journal["id"], "address": GMAIL_BOX, "connector": "gmail"},
+            json={
+                "journal_id": journal["id"],
+                "address": OFFICE_BOX,
+                "connector": "microsoft_graph",
+            },
             headers=ow,
         ).json()
         owner.post(
             _p(a, "/oauth-clients"),
             json={
-                "provider": "gmail",
-                "client_id": "synthetic-gmail-client.apps.example",
+                "provider": "microsoft_graph",
+                "client_id": "00000000-aaaa-bbbb-cccc-000000000001",
                 "client_secret": CLIENT_SECRET,
                 "expected_revision": 0,
             },
