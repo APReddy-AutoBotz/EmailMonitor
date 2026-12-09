@@ -128,6 +128,17 @@ class Contact(Record):
     # Article licence class, recorded for Open Access JATS rows only (OA-029;
     # owner decision 2026-11-19 "allow but flag"). Absent for every other route.
     license_category: LicenseCategory | None = Field(default=None, exclude_if=lambda v: v is None)
+    # Document 98 WP4: set only when the address was found on the article's landing
+    # page; evidence_url is that page. Absent for every other contact.
+    evidence_source: Literal["landing_page"] | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
+    evidence_url: str | None = Field(
+        default=None,
+        max_length=2048,
+        pattern=r"^https://[!-~]+$",
+        exclude_if=lambda v: v is None,
+    )
     technical_status: Literal["not_checked"] = "not_checked"
     delivery_status: Literal["unverified"] = "unverified"
     outreach_eligibility: Literal["not_assessed"] = "not_assessed"
@@ -149,6 +160,8 @@ class Contact(Record):
             or self.evidence_strength not in {"explicit", "supported"}
         ):
             raise ValueError("Accepted correspondence requires observed author/address evidence")
+        if (self.evidence_source is None) != (self.evidence_url is None):
+            raise ValueError("A landing-page source names its page URL")
         return self
 
 

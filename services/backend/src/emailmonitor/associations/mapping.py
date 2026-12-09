@@ -2,11 +2,13 @@
 
 import json
 from collections import defaultdict
+from typing import Literal
 from uuid import UUID, uuid5
 
 from emailmonitor.associations.models import Association, Author, Bundle, Candidate, Evidence
 from emailmonitor.associations.normalization import normalize
 from emailmonitor.config import Settings
+from emailmonitor.extraction.citation_meta import PageCandidate, PageEvidence, PageObservation
 from emailmonitor.extraction.html import ArticleObservation, CandidateFact
 from emailmonitor.extraction.jats_retained import RetainedJats
 from emailmonitor.extraction.pdf import PdfCandidate, PdfObservation
@@ -14,6 +16,13 @@ from emailmonitor.extraction.xml_retained import RetainedXml, RetainedXmlCandida
 from emailmonitor.fetching.fixture import require_fixture_or_live
 
 NAMESPACE = UUID("a42e0727-8da5-4214-b8c3-ff41a8246800")
+# Evidence taken from the article's landing page (document 98 WP4) carries this
+# locator prefix; results read it to name the evidence source and its page URL.
+PAGE_LOCATOR_PREFIX = "landing_page:"
+PAGE_METHODS: dict[str, Literal["structured_metadata", "mailto"]] = {
+    "citation_meta": "structured_metadata",
+    "correspondence_mailto": "mailto",
+}
 
 
 def identifier(org: UUID, kind: str, *parts: object) -> UUID:
@@ -24,15 +33,48 @@ def map_observation(
     settings: Settings,
     org: UUID,
     value: ArticleObservation | PdfObservation | RetainedXml | RetainedJats,
+    page: PageObservation | None = None,
 ) -> Bundle:
+    """``page``: the article's landing-page observation (live JATS only, doc 98 WP4).
+
+    Page candidates join the article's candidates with their own evidence. A page
+    address is linked to an author only when the page names that author with
+    exactly one JATS author's display name; an address the JATS already has keeps
+    the JATS link and only gains the page evidence. Nothing is auto-accepted.
+    """
     require_fixture_or_live(settings)
+    if page is not None and not isinstance(value, RetainedJats):
+        raise ValueError("Landing-page evidence joins live JATS observations only")
     if type(org) is not UUID or value.content_digest is None:
         raise ValueError("Tenant context and bounded observed content digest required")
     # Revalidate the trusted-worker model: construction/copy are not proof.
     value = type(value).model_validate_json(value.model_dump_json())
     if value.content_digest is None:
         raise ValueError("Observed content digest required")
-    source_candidates: list[CandidateFact | PdfCandidate] = [*value.candidates]
+    source_candidates: list[CandidateFact | PdfCandidate | PageCandidate] = [*value.candidates]
+    if page is not None:
+        page = PageObservation.model_validate_json(page.model_dump_json())
+        if page.page_url is None:
+            raise ValueError("Landing-page URL required")
+        jats_keys = {normalize(c.raw_address).comparison_key for c in value.candidates}
+        names: dict[str, list[int]] = defaultdict(list)
+        for a in value.authors:
+            names[a.display_name.casefold()].append(a.position)
+        page_names = {a.position: a.display_name.casefold() for a in page.authors}
+        for page_fact in page.candidates:
+            if len(PAGE_LOCATOR_PREFIX + page_fact.evidence.locator) > 512:
+                continue  # not representable with its locator; never kept without one
+            if page_fact.raw_address not in page_fact.evidence.excerpt:
+                raise ValueError("Observed address must be retained literally in its evidence")
+            linked: list[int] = []
+            if normalize(page_fact.raw_address).comparison_key not in jats_keys:
+                for page_position in page_fact.author_positions:
+                    matches = names.get(page_names.get(page_position, ""), [])
+                    if len(matches) == 1:
+                        linked.append(matches[0])
+            source_candidates.append(
+                page_fact.model_copy(update={"author_positions": tuple(linked)})
+            )
     source_url = value.url
     article = identifier(org, "article", source_url)
     prefix = (value.url, value.content_digest, value.parser_version)
@@ -42,6 +84,18 @@ def map_observation(
         from emailmonitor.extraction.html import Evidence as HtmlEvidence
         from emailmonitor.extraction.pdf import PdfEvidence
 
+        if isinstance(fact, PageEvidence):
+            assert page is not None
+            identity = identifier(
+                org, "evidence", *prefix, page.content_digest, fact.model_dump(mode="json")
+            )
+            evidence[identity] = Evidence(
+                id=identity,
+                locator=PAGE_LOCATOR_PREFIX + fact.locator,
+                excerpt=fact.excerpt,
+                method=PAGE_METHODS[fact.kind],
+            )
+            return identity
         if not isinstance(fact, (HtmlEvidence, PdfEvidence)):
             raise ValueError("Observed parser evidence required")
         identity = identifier(org, "evidence", *prefix, fact.model_dump(mode="json"))

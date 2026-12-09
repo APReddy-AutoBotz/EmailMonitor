@@ -130,6 +130,13 @@ def contact_rows(snapshot: ExportSnapshot) -> list[list[str]]:
         rows[0].append("Article licence")
         for row, contact in zip(rows[1:], snapshot.contacts, strict=True):
             row.append(contact.license_category or "Not recorded")
+    if any(contact.evidence_source is not None for contact in snapshot.contacts):
+        # Document 98 WP4: only exports with a landing-page contact gain these
+        # columns, so every earlier export keeps its exact layout.
+        rows[0].extend(["Evidence source", "Evidence URL"])
+        for row, contact in zip(rows[1:], snapshot.contacts, strict=True):
+            page = contact.evidence_source == "landing_page"
+            row.extend(["Landing page" if page else "Article", contact.evidence_url or ""])
     excluded = set()
     if "affiliations" not in snapshot.optional_contact_fields:
         excluded.add(6)
