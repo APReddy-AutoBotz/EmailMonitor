@@ -2,6 +2,8 @@
 with the reviewed confidential issuer adapter (document 96, WP-1.5c)."""
 
 import secrets
+from collections.abc import Callable
+from datetime import UTC, datetime
 from dataclasses import dataclass
 from hmac import compare_digest
 from typing import Literal
@@ -35,6 +37,7 @@ from emailmonitor.organizations.roles import (
     Role,
 )
 from emailmonitor.progress.api import progress_router
+from emailmonitor.reach.campaigns import Sender, campaign_router
 from emailmonitor.reach.checks import LoginProbe, TxtLookup
 from emailmonitor.reach.mailboxes import mailbox_router
 from emailmonitor.reach.secrets import SecretBox
@@ -96,6 +99,10 @@ class Foundation:
     mailbox_secrets: SecretBox | None = None
     mailbox_login: LoginProbe | None = None
     mailbox_dns: TxtLookup | None = None
+    # WP-4.3: the message sender (none until the owner switches sending on) and a
+    # clock for pacing, replaced in tests.
+    mail_sender: Sender | None = None
+    reach_clock: Callable[[], datetime] | None = None
 
     def router(self, settings: Settings) -> APIRouter:
         from emailmonitor.identity.issuer import ConfidentialExchange
@@ -541,6 +548,18 @@ AND identity_id=:actor
                 self.mailbox_secrets,
                 self.mailbox_login,
                 self.mailbox_dns,
+            )
+        )
+        router.include_router(
+            campaign_router(
+                self.database,
+                token,
+                csrf,
+                settings,
+                audit,
+                self.service_bindings,
+                self.mail_sender,
+                self.reach_clock or (lambda: datetime.now(UTC)),
             )
         )
         router.include_router(

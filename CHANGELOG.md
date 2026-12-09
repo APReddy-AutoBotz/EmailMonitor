@@ -1,3 +1,7 @@
+## Campaigns, test-only (WP-4.3)
+
+- Campaigns join a template version, a checked mailbox and accepted contacts. They send nothing until an owner or admin approves them, and until go-live every message may go only to the owner's seed addresses. Each send respects the mailbox's daily cap, the minimum gap and the sending window, re-checks suppression just before it goes, and records the Message-ID. No deployment has a sender yet, so nothing can be sent outside tests.
+
 ## Journals and mailboxes (WP-4.1, part 1)
 
 - Settings has a Journals and mailboxes section. Owners and admins add a journal, add its mailboxes (IMAP and SMTP now; Microsoft 365 and Google sign-in come later), store the password once (encrypted per organization, never shown again) and run a check that logs in without sending and looks up SPF, DKIM and DMARC. The real login test and DNS lookup are switched on in a deployment only after the owner approves those outbound connections.

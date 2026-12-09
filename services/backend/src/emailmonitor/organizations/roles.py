@@ -22,6 +22,9 @@ class Capability(StrEnum):
     APPROVE_PUBLISHER_HOST = "publisher_host.approve"
     MANAGE_TEMPLATES = "template.manage"
     MANAGE_MAILBOXES = "mailbox.manage"
+    RUN_CAMPAIGNS = "campaign.run"
+    APPROVE_CAMPAIGNS = "campaign.approve"
+    MANAGE_SEED_ADDRESSES = "seed_address.manage"
 
 
 ROLE_CAPABILITIES: dict[Role, frozenset[Capability]] = {
@@ -44,6 +47,14 @@ for permitted_role in (Role.OWNER, Role.ADMIN):
 # WP-4.1: owner and admin connect journals' mailboxes and store their secrets.
 for permitted_role in (Role.OWNER, Role.ADMIN):
     ROLE_CAPABILITIES[permitted_role] |= {Capability.MANAGE_MAILBOXES}
+
+# WP-4.3: owner, admin and operator prepare and dispatch campaigns; owner and admin
+# (the Manager role of document 93) approve them; only the owner keeps the seed list.
+for permitted_role in (Role.OWNER, Role.ADMIN, Role.OPERATOR):
+    ROLE_CAPABILITIES[permitted_role] |= {Capability.RUN_CAMPAIGNS}
+for permitted_role in (Role.OWNER, Role.ADMIN):
+    ROLE_CAPABILITIES[permitted_role] |= {Capability.APPROVE_CAMPAIGNS}
+ROLE_CAPABILITIES[Role.OWNER] |= {Capability.MANAGE_SEED_ADDRESSES}
 
 # WP-4.2: owner, admin and operator write message templates; every member reads them.
 for permitted_role in (Role.OWNER, Role.ADMIN, Role.OPERATOR):
