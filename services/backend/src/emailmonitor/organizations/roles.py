@@ -25,6 +25,7 @@ class Capability(StrEnum):
     RUN_CAMPAIGNS = "campaign.run"
     APPROVE_CAMPAIGNS = "campaign.approve"
     MANAGE_SEED_ADDRESSES = "seed_address.manage"
+    CHECK_INBOX = "inbox.check"
 
 
 ROLE_CAPABILITIES: dict[Role, frozenset[Capability]] = {
@@ -55,6 +56,10 @@ for permitted_role in (Role.OWNER, Role.ADMIN, Role.OPERATOR):
 for permitted_role in (Role.OWNER, Role.ADMIN):
     ROLE_CAPABILITIES[permitted_role] |= {Capability.APPROVE_CAMPAIGNS}
 ROLE_CAPABILITIES[Role.OWNER] |= {Capability.MANAGE_SEED_ADDRESSES}
+
+# WP-5.1: owner, admin and operator read new mail into the store ("check now").
+for permitted_role in (Role.OWNER, Role.ADMIN, Role.OPERATOR):
+    ROLE_CAPABILITIES[permitted_role] |= {Capability.CHECK_INBOX}
 
 # WP-4.2: owner, admin and operator write message templates; every member reads them.
 for permitted_role in (Role.OWNER, Role.ADMIN, Role.OPERATOR):

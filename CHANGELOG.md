@@ -1,3 +1,7 @@
+## Inbox ingestion, test-only (WP-5.1)
+
+- Each mailbox can now be checked for new mail with "check now". Every message is stored once by its Message-ID. Rules (no AI) mark bounces, auto-replies and real attachments, and link a reply to the campaign message it answers. A hard bounce of an address the organization sent to adds that address to the suppression list. No deployment reads a real mailbox yet; that needs the owner's sign-in and approval.
+
 ## Campaigns, test-only (WP-4.3)
 
 - Campaigns join a template version, a checked mailbox and accepted contacts. They send nothing until an owner or admin approves them, and until go-live every message may go only to the owner's seed addresses. Each send respects the mailbox's daily cap, the minimum gap and the sending window, re-checks suppression just before it goes, and records the Message-ID. No deployment has a sender yet, so nothing can be sent outside tests.
