@@ -32,7 +32,9 @@ export function revokeHost(c: Context, row: PublisherHost) {
 }
 
 export function PublisherHosts({ context: c }: { context: Context }) {
-  const hosts = useResource<PublisherHost[]>(c.scope, '/publisher-hosts', c.revision)
+  // The list loads only when asked for, so the Sources screen makes no extra request.
+  const [open, setOpen] = useState(false)
+  const hosts = useResource<PublisherHost[]>(c.scope, open ? '/publisher-hosts' : null, c.revision)
   const [host, setHost] = useState(''), [references, setReferences] = useState<Record<string, string>>({}), [problem, setProblem] = useState('')
   const approver = c.can('publisher_host.approve'), requester = c.can('source.acquire')
   const guarded = (work: () => unknown) => { setProblem(''); try { void work() } catch (error) { setProblem(error instanceof Error ? error.message : String(error)) } }
@@ -41,10 +43,11 @@ export function PublisherHosts({ context: c }: { context: Context }) {
     {problem && <p role="alert" className="error">{problem}</p>}
     {requester ? <form onSubmit={event => { event.preventDefault(); guarded(() => requestHost(c, host)) }}><label>Host name<input value={host} maxLength={253} placeholder="bg.copernicus.org" onChange={event => setHost(event.target.value)} /></label><button type="submit">Request host</button></form>
       : <p className="notice">Your role cannot request publisher hosts.</p>}
-    <Load resource={hosts}>{rows => rows.length ? <table><caption>Publisher host approvals for this organization</caption><thead><tr><th>Host</th><th>State</th><th>Requested</th><th>Reference</th><th>Action</th></tr></thead><tbody>{rows.map(row => <tr key={row.id}>
+    <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide publisher hosts' : 'Show publisher hosts'}</button>
+    {open && <Load resource={hosts}>{rows => rows.length ? <table><caption>Publisher host approvals for this organization</caption><thead><tr><th>Host</th><th>State</th><th>Requested</th><th>Reference</th><th>Action</th></tr></thead><tbody>{rows.map(row => <tr key={row.id}>
       <td>{row.host}</td><td><Status value={row.state} /></td><td><Time value={row.requested_at} zone={c.zone} /></td><td>{row.approval_reference ?? '—'}</td>
       <td>{approver && row.state === 'requested' && <form onSubmit={event => { event.preventDefault(); guarded(() => approveHost(c, row, references[row.id] ?? '')) }}><label>Approval reference<input value={references[row.id] ?? ''} maxLength={100} onChange={event => setReferences(previous => ({ ...previous, [row.id]: event.target.value }))} /></label><button type="submit">Approve</button></form>}
         {approver && row.state !== 'revoked' && <button className="danger" onClick={() => guarded(() => revokeHost(c, row))}>Revoke</button>}</td>
-    </tr>)}</tbody></table> : <Empty>No publisher hosts requested for this organization.</Empty>}</Load>
+    </tr>)}</tbody></table> : <Empty>No publisher hosts requested for this organization.</Empty>}</Load>}
   </section>
 }

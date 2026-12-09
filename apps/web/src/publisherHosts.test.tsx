@@ -46,4 +46,10 @@ describe('publisher host approvals screen', () => {
     expect(html).toContain('cannot request publisher hosts'); expect(html).not.toContain('Request host')
     expect(html).toContain('never changes that list')
   })
+  it('makes no request until the list is opened', () => {
+    const s = setup(), read = vi.spyOn(s.context.scope, 'request')
+    const html = renderToStaticMarkup(<PublisherHosts context={s.context} />)
+    expect(html).toContain('Show publisher hosts'); expect(html).not.toContain('<table')
+    expect(read).not.toHaveBeenCalled()
+  })
 })
