@@ -1,3 +1,7 @@
+## Message templates (WP-4.2)
+
+- A new Templates screen keeps outreach subjects and bodies with numbered versions. Only the merge fields `{{name}}`, `{{first_name}}`, `{{last_name}}`, `{{article_title}}` and `{{affiliation}}` are allowed; anything else is refused when saving. Preview fills a template from one accepted contact of the organization and sends nothing. Owners, admins and operators write templates; every member reads them.
+
 ## Benchmark harness (WP-3.3)
 
 - `python -m emailmonitor.discovery.benchmark` runs the eight fixed benchmark keywords of document 93 section 6 against live Europe PMC and writes the per-keyword workbooks, a counts-only `benchmark.json` (time to 100 contacts, yield, stop reason) and a 50-row-per-run audit sheet for the manual correctness check.

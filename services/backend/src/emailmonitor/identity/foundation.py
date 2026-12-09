@@ -35,6 +35,7 @@ from emailmonitor.organizations.roles import (
     Role,
 )
 from emailmonitor.progress.api import progress_router
+from emailmonitor.reach.templates import template_router
 from emailmonitor.results.api import result_router
 from emailmonitor.runtime.delegation import ServiceBindings
 from emailmonitor.sources.api import source_router
@@ -524,6 +525,9 @@ AND identity_id=:actor
         router.include_router(job_router(self.database, token, csrf, settings))
         router.include_router(saved_search_router(self.database, token, csrf, settings, audit))
         router.include_router(association_router(self.database, token, csrf, settings))
+        router.include_router(
+            template_router(self.database, token, csrf, settings, audit, self.service_bindings)
+        )
         router.include_router(
             result_router(self.database, token, csrf, settings, self.service_bindings)
         )
