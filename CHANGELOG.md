@@ -1,3 +1,7 @@
+## Saved searches (WP-3.2, part 2)
+
+- A keyword search can be saved from the New extraction form with a name and an optional daily or weekly schedule. "Run now" creates a draft job limited to articles published since the last run, so repeats only look at new work. Migration `0038_saved_searches`. Schedules are recorded with their next run date; running them automatically is not built yet.
+
 ## Export new contacts only (WP-3.2, part 1)
 
 - An export can leave out addresses that are already in an earlier export of the same organization ("Only contacts not in an earlier export" on the Exports screen). Revoked or failed exports do not count, and other organizations' exports never do.

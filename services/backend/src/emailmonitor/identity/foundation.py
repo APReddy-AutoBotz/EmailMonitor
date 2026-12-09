@@ -18,6 +18,7 @@ from emailmonitor.associations.api import association_router
 from emailmonitor.config import Settings
 from emailmonitor.identity.oidc import AuthenticationDenied, OIDCProvider
 from emailmonitor.jobs.api import job_router
+from emailmonitor.jobs.saved_searches import saved_search_router
 from emailmonitor.lifecycle.api import lifecycle_router
 from emailmonitor.operator.api import operator_router
 from emailmonitor.organizations.database import (
@@ -521,6 +522,7 @@ AND identity_id=:actor
             progress_router(self.database, token, csrf, settings, self.service_bindings)
         )
         router.include_router(job_router(self.database, token, csrf, settings))
+        router.include_router(saved_search_router(self.database, token, csrf, settings, audit))
         router.include_router(association_router(self.database, token, csrf, settings))
         router.include_router(
             result_router(self.database, token, csrf, settings, self.service_bindings)

@@ -1,3 +1,4 @@
+import { SavedSearches } from './savedSearches'
 import { CurrentJobGoal, goalOptions } from './goal'
 import { CurrentReviewHistory } from './reviewHistory'
 import { JobDeletion } from './jobDeletion'
@@ -49,14 +50,18 @@ export function Wizard({ context: c }: { context: Context }) {
   const policies = useResource<Policy[]>(c.scope, '/sources/synthetic-publisher/policies', c.revision)
   const replay = useRef<{ payload: string; key: string } | undefined>(undefined)
   const approved = policies.data?.[0]?.state === 'approved' && Date.parse(policies.data[0].valid_until) > Date.now()
-  const create = async () => {
-    setPlan(undefined); setPlanned(undefined)
-    const requestedInput = planInputs.current.begin()
+  const requestBody = () => {
     if (mode === 'keyword' && !sourceReady) throw new Error('Select the existing available fixture source')
     const filters = { ...publicationDateFilters(dateFrom, dateTo, dateType), ...sourceSearchFilters(journal, articleType) }
     const reuseRequest = reuseChoice(reuse, freshSince)
     const input = mode === 'keyword' ? { type: 'keyword', source_id: source, original_query: query, ...(correct ? { effective_query: 'Myocardial Infarction', query_change_confirmed: true } : {}) } : { type: 'url', url }
     const body = { schema_version: '1.0', input, purpose: 'academic_contact_research', options: { ...defaultOptions, max_articles: articles, max_search_pages: pages, author_target: target, allow_browser: allowBrowser, allow_pdf: allowPdf, ...goalOptions(goalContacts, goalMinutes) }, filters, ...(reuseRequest ? { reuse: reuseRequest } : {}) }
+    return body
+  }
+  const create = async () => {
+    setPlan(undefined); setPlanned(undefined)
+    const requestedInput = planInputs.current.begin()
+    const body = requestBody()
     const payload = JSON.stringify(body)
     if (replay.current?.payload !== payload) replay.current = { payload, key: crypto.randomUUID() }
     const created = await c.scope.write<{ id: string }>('/jobs', body, 'POST', replay.current.key)
@@ -114,6 +119,7 @@ export function Wizard({ context: c }: { context: Context }) {
       <p><strong>Full Institutional Affiliations:</strong> Automatically associates authors with their universities or research institutes.</p>
     </div>
   </aside>
+  <SavedSearches context={c} current={mode === 'keyword' ? requestBody : undefined} />
   </form>
 }
 function JobTable({ jobs, context: c }: { jobs: Job[]; context: Context }) {
