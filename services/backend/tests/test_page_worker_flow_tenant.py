@@ -212,7 +212,9 @@ def test_corresponding_jats_contact_makes_no_page_request(
     assert read_pages(progress, org, job) == []
 
 
-def test_unapproved_page_host_is_never_requested(scenario: Scenario, admin: Engine) -> None:
+def test_unapproved_page_host_is_never_requested(
+    scenario: Scenario, admin: Engine, capsys: pytest.CaptureFixture[str]
+) -> None:
     progress, org, job = live_progress(scenario, admin)
     approve_host(scenario, org)
     composition = Composition(
@@ -221,6 +223,15 @@ def test_unapproved_page_host_is_never_requested(scenario: Scenario, admin: Engi
     assert run_article(progress, org, job, composition) == "no_contact"
     assert len(composition.api.urls) == 1 and composition.pages.urls == []
     assert read_pages(progress, org, job) == []
+    # The worker log names the link's host, never its path.
+    lines = [json.loads(x) for x in capsys.readouterr().err.splitlines() if '"landing_link"' in x]
+    assert lines == [
+        {
+            "event": "landing_link",
+            "host": "press.synthetic-publisher.example",
+            "outcome": "host_not_fetchable",
+        }
+    ]
 
 
 def test_hosts_approved_only_for_the_other_tenant_give_no_request(

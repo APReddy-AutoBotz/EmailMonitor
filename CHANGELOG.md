@@ -1,3 +1,19 @@
+## Campaigns, test-only (WP-4.3)
+
+- Campaigns join a template version, a checked mailbox and accepted contacts. They send nothing until an owner or admin approves them, and until go-live every message may go only to the owner's seed addresses. Each send respects the mailbox's daily cap, the minimum gap and the sending window, re-checks suppression just before it goes, and records the Message-ID. No deployment has a sender yet, so nothing can be sent outside tests.
+
+## Journals and mailboxes (WP-4.1, part 1)
+
+- Settings has a Journals and mailboxes section. Owners and admins add a journal, add its mailboxes (IMAP and SMTP now; Microsoft 365 and Google sign-in come later), store the password once (encrypted per organization, never shown again) and run a check that logs in without sending and looks up SPF, DKIM and DMARC. The real login test and DNS lookup are switched on in a deployment only after the owner approves those outbound connections.
+
+## Live run names the landing-link host
+
+- When a Crossref link points to a host that is not approved, the worker log now names that host (host name only), and the live acceptance summary adds `landing_pages_recorded`. The first live run showed no Copernicus links, and this makes the next run show where the articles are hosted.
+
+## Message templates (WP-4.2)
+
+- A new Templates screen keeps outreach subjects and bodies with numbered versions. Only the merge fields `{{name}}`, `{{first_name}}`, `{{last_name}}`, `{{article_title}}` and `{{affiliation}}` are allowed; anything else is refused when saving. Preview fills a template from one accepted contact of the organization and sends nothing. Owners, admins and operators write templates; every member reads them.
+
 ## Benchmark harness (WP-3.3)
 
 - `python -m emailmonitor.discovery.benchmark` runs the eight fixed benchmark keywords of document 93 section 6 against live Europe PMC and writes the per-keyword workbooks, a counts-only `benchmark.json` (time to 100 contacts, yield, stop reason) and a 50-row-per-run audit sheet for the manual correctness check.

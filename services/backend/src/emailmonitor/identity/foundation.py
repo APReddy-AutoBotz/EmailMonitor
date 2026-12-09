@@ -2,7 +2,9 @@
 with the reviewed confidential issuer adapter (document 96, WP-1.5c)."""
 
 import secrets
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from hmac import compare_digest
 from typing import Literal
 from uuid import UUID, uuid4
@@ -35,6 +37,11 @@ from emailmonitor.organizations.roles import (
     Role,
 )
 from emailmonitor.progress.api import progress_router
+from emailmonitor.reach.campaigns import Sender, campaign_router
+from emailmonitor.reach.checks import LoginProbe, TxtLookup
+from emailmonitor.reach.mailboxes import mailbox_router
+from emailmonitor.reach.secrets import SecretBox
+from emailmonitor.reach.templates import template_router
 from emailmonitor.results.api import result_router
 from emailmonitor.runtime.delegation import ServiceBindings
 from emailmonitor.sources.api import source_router
@@ -88,6 +95,14 @@ class Foundation:
     provider: OIDCProvider
     authentication: AuthenticationDatabase
     service_bindings: ServiceBindings | None = None
+    # WP-4.1: mailbox secret encryption, login test and DNS lookup; unset refuses.
+    mailbox_secrets: SecretBox | None = None
+    mailbox_login: LoginProbe | None = None
+    mailbox_dns: TxtLookup | None = None
+    # WP-4.3: the message sender (none until the owner switches sending on) and a
+    # clock for pacing, replaced in tests.
+    mail_sender: Sender | None = None
+    reach_clock: Callable[[], datetime] | None = None
 
     def router(self, settings: Settings) -> APIRouter:
         from emailmonitor.identity.issuer import ConfidentialExchange
@@ -524,6 +539,32 @@ AND identity_id=:actor
         router.include_router(job_router(self.database, token, csrf, settings))
         router.include_router(saved_search_router(self.database, token, csrf, settings, audit))
         router.include_router(association_router(self.database, token, csrf, settings))
+        router.include_router(
+            mailbox_router(
+                self.database,
+                token,
+                csrf,
+                audit,
+                self.mailbox_secrets,
+                self.mailbox_login,
+                self.mailbox_dns,
+            )
+        )
+        router.include_router(
+            campaign_router(
+                self.database,
+                token,
+                csrf,
+                settings,
+                audit,
+                self.service_bindings,
+                self.mail_sender,
+                self.reach_clock or (lambda: datetime.now(UTC)),
+            )
+        )
+        router.include_router(
+            template_router(self.database, token, csrf, settings, audit, self.service_bindings)
+        )
         router.include_router(
             result_router(self.database, token, csrf, settings, self.service_bindings)
         )

@@ -211,7 +211,14 @@ WHERE organization_id=:org AND job_id=:job GROUP BY 1,2 ORDER BY 1,2
     for outcome, host, n in rows:
         outcomes[str(outcome)] = outcomes.get(str(outcome), 0) + int(n)
         hosts[str(host)] = hosts.get(str(host), 0) + int(n)
-    return {"landing_outcomes": outcomes, "landing_hosts": hosts}
+    # Only pages the worker fetched (or was refused on an approved host) are recorded.
+    # Links to hosts that are not approved are logged by the worker as
+    # ``landing_link`` lines with the host name; they are not counted here.
+    return {
+        "landing_pages_recorded": sum(outcomes.values()),
+        "landing_outcomes": outcomes,
+        "landing_hosts": hosts,
+    }
 
 
 def approve_policy(database: Any, token: str, organization: UUID, policy: dict[str, object]) -> int:

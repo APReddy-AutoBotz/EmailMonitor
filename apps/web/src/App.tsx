@@ -7,8 +7,11 @@ import { validatedSession } from './session'
 import type { Membership, Organization, Session, TenantConfiguration } from './models'
 import { Load, useResource, type Context } from './ui'
 import { OpenAccessWorkspace } from './openAccess'
+import { Templates } from './templates'
+import { Campaigns } from './campaigns'
+import { Mailboxes } from './mailboxes'
 import { Dashboard, Wizard, Jobs, Contacts, Exports, Sources, UsageView, AuditView, SettingsView, type ContactFilters } from './views'
-const screens = ['Dashboard', 'Open Access', 'New extraction', 'Jobs', 'Contacts', 'Review queue', 'Exports', 'Sources', 'Usage', 'Audit', 'Settings'] as const
+const screens = ['Dashboard', 'Open Access', 'New extraction', 'Jobs', 'Contacts', 'Review queue', 'Exports', 'Templates', 'Sources', 'Usage', 'Audit', 'Settings'] as const
 export type Screen = typeof screens[number]
 export default function App() {
   const [session, setSession] = useState<Session>(), [error, setError] = useState<string>(), [loading, setLoading] = useState(true), [attempt, setAttempt] = useState(0), [selected, setSelected] = useState('')
@@ -103,9 +106,12 @@ function Workspace(props: WorkspaceProps) {
     {props.screen === 'Jobs' && <Jobs context={context} selected={props.job} select={props.setJob} />}
     {(props.screen === 'Contacts' || props.screen === 'Review queue') && <Contacts key={props.screen} context={context} review={props.screen === 'Review queue'} filters={filters[props.screen === 'Review queue' ? 'review' : 'contacts']} setFilters={value => setFilters(previous => ({ ...previous, [props.screen === 'Review queue' ? 'review' : 'contacts']: value }))} />}
     {props.screen === 'Exports' && <Exports key={JSON.stringify(exportSelection)} context={context} selection={exportSelection} />}
+    {props.screen === 'Templates' && <Templates context={context} />}
+    {props.screen === 'Templates' && <Campaigns context={context} />}
     {props.screen === 'Sources' && <Sources context={context} />}
     {props.screen === 'Usage' && <UsageView context={context} />}
     {props.screen === 'Audit' && <AuditView context={context} />}
     {props.screen === 'Settings' && <SettingsView context={context} organization={organization} />}
+    {props.screen === 'Settings' && <Mailboxes context={context} />}
     {props.children}</main></div>
 }
