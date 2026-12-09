@@ -1,3 +1,7 @@
+## Crossref finds each article's publisher page (WP-2.3, owner decision 2026-12-09)
+
+- `api.crossref.org` is on the egress proxy allow list. The landing-page step reads the publisher's page link from Crossref and fetches it only through the tenant's approved hosts, robots.txt and pace rules. Tested with replayed replies; not yet used by live jobs.
+
 ## Landing pages parsed in the sandbox (WP-2.3, document 98 work package 2)
 
 - Publisher landing pages are now parsed by the same network-none parser container as JATS (`parse-spool`), not in the worker. The worker sends the page bytes with its URL and digest and accepts only a matching answer. Not yet called by jobs; nothing is fetched.
