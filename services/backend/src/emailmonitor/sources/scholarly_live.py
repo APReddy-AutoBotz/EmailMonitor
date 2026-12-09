@@ -50,7 +50,7 @@ from emailmonitor.sources.policy import Operation
 MAX_JSON_BYTES = 5_242_880
 MAX_BACKOFF_SECONDS = 3600.0
 UNPAYWALL_DAILY_CAP = 99_999
-TOOL = "emailmonitor"
+TOOL = "authorrelay"
 
 
 class ScholarlySource(StrEnum):
