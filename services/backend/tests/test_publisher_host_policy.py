@@ -26,7 +26,7 @@ ROBOTS = b"""User-agent: *
 Disallow: /search
 Crawl-delay: 5
 
-User-agent: EmailMonitor
+User-agent: AuthorRelay
 Disallow: /private/
 Disallow: /search
 """
@@ -296,5 +296,5 @@ def test_user_agent_needs_a_configured_contact() -> None:
             user_agent(contact)
     agent = user_agent("https://operator.example.test/contact")
     assert agent == (
-        "EmailMonitor/0.1 (academic contact research; +https://operator.example.test/contact)"
+        "AuthorRelay/0.1 (academic contact research; +https://operator.example.test/contact)"
     )

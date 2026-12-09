@@ -145,7 +145,7 @@ def test_replays_parse_through_the_live_code_path() -> None:
     assert all(
         u.startswith("https://eutils.ncbi.nlm.nih.gov/entrez/eutils/") for u in pubmed_replay.urls
     )
-    assert "api_key=" in pubmed_replay.urls[0] and "tool=emailmonitor" in pubmed_replay.urls[0]
+    assert "api_key=" in pubmed_replay.urls[0] and "tool=authorrelay" in pubmed_replay.urls[0]
 
     openalex = OpenAlex(config(ScholarlySource.OPENALEX), Replay((200, OPENALEX_PAGE, None)))
     [work] = openalex.search("crispr", per_page=10, from_date="2025-01-01")

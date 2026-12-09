@@ -46,7 +46,7 @@ CONNECT_TIMEOUT_SECONDS = 15.0
 MAX_IDLE_SECONDS = 30.0
 # Tunnels open to one host at a time (owner decision 2026-12-05: Europe PMC up to 3).
 MAX_CONNECTIONS_PER_HOST = 3
-USER_AGENT = "EmailMonitor/0.1 (academic contact research; operator-configured contact pending)"
+USER_AGENT = "AuthorRelay/0.1 (academic contact research; operator-configured contact pending)"
 
 # Media types accepted on a 200 response, per operation.
 MEDIA_TYPES: dict[Operation, frozenset[str]] = {

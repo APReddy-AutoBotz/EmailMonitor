@@ -11,6 +11,10 @@
 
 - Publisher landing pages are now parsed by the same network-none parser container as JATS (`parse-spool`), not in the worker. The worker sends the page bytes with its URL and digest and accepts only a matching answer. Not yet called by jobs; nothing is fetched.
 
+## User-Agent names AuthorRelay (document 98, decision L1)
+
+- Outgoing requests now identify the product as AuthorRelay: the publisher and Europe PMC User-Agent, the robots.txt token and the PubMed `tool` value. The operator contact address the owner chose is configured as a secret on the owner's PC and is not in the repository.
+
 ## Publisher page gateway (WP-2.3 follow-up)
 
 - The landing-page step can now be built for one tenant: only hosts approved for that tenant and on the owner-approved proxy list, with robots.txt, the per-host pace and the stop rules, through the egress proxy with no redirects followed. Tested with replayed replies; not yet used by jobs.
