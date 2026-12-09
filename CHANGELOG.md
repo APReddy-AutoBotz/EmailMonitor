@@ -1,3 +1,7 @@
+## Monthly usage statement for hosted customers (WP-7.2)
+
+- Owners and admins can download a monthly usage statement (Find jobs and resolution units, emails and digests sent, inbound messages, external decisions with tokens and cost, mailboxes and members) as JSON or CSV, as the basis for monthly pricing. Document 100 describes onboarding, support access and offboarding for hosted customers.
+
 ## Self-host package (WP-7.1)
 
 - Images now carry a release version (`EM_VERSION`), the API container has a health check, and `scripts/selfhost/ops.py` builds a release and takes, checks and restores backups and runs upgrades (backup first, then forward migrations, then a health check). Document 99 is the install guide for a publisher's own server. The commands have not yet run on an installed stack.
