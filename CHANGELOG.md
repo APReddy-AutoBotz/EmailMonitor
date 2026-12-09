@@ -2,6 +2,21 @@
 
 - The operator screen check sometimes failed with "request cap exceeded". The screen journey now makes 503 to 509 API calls, and the guard stopped at 512, so small timing differences tipped it over. The guard is now one shared budget of 1,024 used by the browser side, the relay and the receipt checks, with a test that keeps it at least twice the measured journey.
 - The parser memory-limit check sometimes failed when Docker lost its own out-of-memory event and showed exit 137 without the out-of-memory flag. The probe now reports the memory limit it runs under and how much it holds. When Docker's flag is missing, the check passes only if the probe ran under exactly 128 MiB, held at least 64 MiB and was killed before it reached the limit. Anything else still fails.
+## Owner decisions D5 to D7 laid out (WP-7.3)
+
+- Document 101 sets out the three open owner decisions (Gmail for the hosted offer, legal review of outreach and the customer contract, and the software licence), the safe default the code keeps until each is decided, and what each answer would start. A new script lists third-party licences for the self-host package. Nothing was decided.
+
+## Monthly usage statement for hosted customers (WP-7.2)
+
+- Owners and admins can download a monthly usage statement (Find jobs and resolution units, emails and digests sent, inbound messages, external decisions with tokens and cost, mailboxes and members) as JSON or CSV, as the basis for monthly pricing. Document 100 describes onboarding, support access and offboarding for hosted customers.
+
+## Self-host package (WP-7.1)
+
+- Images now carry a release version (`EM_VERSION`), the API container has a health check, and `scripts/selfhost/ops.py` builds a release and takes, checks and restores backups and runs upgrades (backup first, then forward migrations, then a health check). Document 99 is the install guide for a publisher's own server. The commands have not yet run on an installed stack.
+
+## Manager digest, off by default (WP-6.2)
+
+- Owners and admins can set up a daily or hourly digest email with the dashboard's headline numbers and the oldest replies still waiting, preview it, and send it now. Until sending goes live it reaches only the owner's seed addresses, each period is sent at most once, and no deployment can send yet. The schedule and a settings screen come later.
 
 ## Reply dashboard (WP-6.1)
 
