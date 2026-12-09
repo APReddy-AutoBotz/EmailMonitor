@@ -49,6 +49,7 @@ from emailmonitor.sources.publisher_hosts import approved_hosts
 from emailmonitor.sources.scholarly_live import Crossref, _doi
 
 _REASON = re.compile(r"[a-z0-9_]{1,64}")
+_HOST = re.compile(r"(?=.{1,253}$)[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})+")
 
 PageParser = Callable[[Settings, bytes, PageExpectation], PageObservation]
 PolicyFactory = Callable[[UUID, frozenset[str]], PublisherHostPolicy]
@@ -126,7 +127,8 @@ class LandingPages:
             return "no_landing_url"
         host = (urlsplit(link.url).hostname or "").lower()
         if host not in hosts:
-            _emit({"event": "landing_link", "outcome": "host_not_fetchable"})
+            # The host name only (never the path): shows where the article really lives.
+            _emit({"event": "landing_link", "outcome": "host_not_fetchable", "host": _host(host)})
             return "host_not_fetchable"
         parsed: list[PageObservation] = []
 
@@ -163,6 +165,10 @@ class LandingPages:
         commit_page(progress, org, job, article_url, record)
         _emit({"event": "landing_page", "outcome": outcome, "requests": result.requests})
         return outcome
+
+
+def _host(value: str) -> str:
+    return value if _HOST.fullmatch(value) else "other"
 
 
 def _code(value: str) -> str:

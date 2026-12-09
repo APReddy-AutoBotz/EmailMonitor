@@ -69,6 +69,6 @@ def test_owner_approves_a_publisher_host_for_its_own_tenant_only(scenario: Scena
             )
         assert list(actions) == ["publisher_host.requested", "publisher_host.approved"]
         counts = live_acceptance.landing_counts(admin, org, UUID(int=0))
-        assert counts == {"landing_outcomes": {}, "landing_hosts": {}}
+        assert counts == {"landing_pages_recorded": 0, "landing_outcomes": {}, "landing_hosts": {}}
     finally:
         admin.dispose()
