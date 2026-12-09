@@ -1,3 +1,7 @@
+## Crossref finds each article's publisher page (WP-2.3, owner decision 2026-12-09)
+
+- `api.crossref.org` is on the egress proxy allow list. The landing-page step reads the publisher's page link from Crossref and fetches it only through the tenant's approved hosts, robots.txt and pace rules. Tested with replayed replies; not yet used by live jobs.
+
 ## Publisher page gateway (WP-2.3 follow-up)
 
 - The landing-page step can now be built for one tenant: only hosts approved for that tenant and on the owner-approved proxy list, with robots.txt, the per-host pace and the stop rules, through the egress proxy with no redirects followed. Tested with replayed replies; not yet used by jobs.

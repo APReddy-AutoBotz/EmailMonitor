@@ -273,3 +273,9 @@ The production API (D8) must reach `accounts.google.com`, `oauth2.googleapis.com
 * **Hosts that block only named AI agents:** the `*` rules apply with the honest User-Agent; an official API is preferred where one exists.
 * **Stop rule:** a redirect to `idp.nature.com` or any identity or login page stops the host with no retry (`publisher_policy.is_identity_redirect`, reason `identity_redirect`).
 * **Live verification** on approved hosts: at most 30 requests per host, counts-only report. `deploy/compose/egress-proxy/approved-publisher-hosts.txt` is updated on the WP-2.4 branch only, after the earlier merges.
+
+### 2026-12-09 — Crossref finds each article's publisher page (owner)
+
+* **Approved:** `api.crossref.org` on the egress proxy (source `crossref` in `approved-sources.json`; host from `fetching/api_grammar.CROSSREF_HOST`). Europe PMC gives the DOI but not the publisher page; the landing-page step reads the page link from the Crossref work record (typed `/works/<doi>` request with `mailto`, WP-2.1 client). Chosen over reading `doi.org` redirects.
+* **Contact address:** the Crossref polite pool needs the operator's contact (D4). The client refuses to run without one; none is invented.
+* **Not enabled by this:** PubMed, OpenAlex and Unpaywall stay off the proxy.
