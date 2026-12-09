@@ -551,6 +551,7 @@ def scholarly_transport(
     on_timing: Callable[[RequestTiming], None] | None = None,
     *,
     deadline_seconds: float = DEFAULT_DEADLINE_SECONDS,
+    user_agent: str = USER_AGENT,
 ) -> EgressProxyTransport:
     """One WP-2.1 scholarly API host through the egress proxy (one connection).
 
@@ -566,6 +567,7 @@ def scholarly_transport(
     return EgressProxyTransport(
         EgressProxy.from_url(proxy_url),
         frozenset({host}),
+        user_agent=user_agent,
         on_timing=on_timing,
         max_connections_per_host=1,
         deadline_seconds=deadline_seconds,

@@ -263,7 +263,10 @@ class ServiceWorker:
     def executor(self, progress: Progress) -> ExecutionDispatcher:
         if self.live is not None:
             return ExecutionDispatcher(
-                progress, live=self.live.gateway(), live_parser=self.live.parser
+                progress,
+                live=self.live.gateway(),
+                live_parser=self.live.parser,
+                landing=self.live.landing,
             )
         if self.channel is None:
             return ExecutionDispatcher(progress)

@@ -19,6 +19,7 @@ from collections.abc import Callable
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from emailmonitor.fetching.egress import RequestTiming, europe_pmc_transport
 from emailmonitor.fetching.safety import FetchDenied
@@ -33,11 +34,18 @@ from emailmonitor.sources.europepmc_live import (
     SourceThrottle,
 )
 
+if TYPE_CHECKING:
+    from emailmonitor.config import Settings
+    from emailmonitor.extraction.citation_meta import PageObservation
+    from emailmonitor.progress.landing import LandingPages
+
 APPROVAL_VALIDITY = timedelta(days=1)
 RENEW_BEFORE = timedelta(hours=1)
 MAX_ARTICLES_PER_JOB = 500
-# One live attempt: at most one request and one parse (WP-1.5d-6).
-LIVE_LEASE_SECONDS = 120
+# One live attempt: at most one request and one parse (WP-1.5d-6), plus, since
+# document 98 WP3 (decision L2), the landing-page step: one Crossref lookup,
+# robots.txt and the page, and one page parse.
+LIVE_LEASE_SECONDS = 180
 # WP-1.5d-7 (owner decision 2026-12-07, "wait longer per request"): in the
 # confirmation run Europe PMC took 10-33 s to its first byte and 4 of 10 requests
 # got none within 45 s. A request may now take 70 s. The isolated parse of the
@@ -49,12 +57,28 @@ PARSER_WAIT_SECONDS = 20.0
 BACKOFF_SECONDS = 10.0
 # Throttle wait, SQL claim and commits, and the spool round trip.
 ATTEMPT_MARGIN_SECONDS = 19.0
+# Landing-page step budget (document 98 section 3.2): Crossref 20 s; robots.txt
+# and the page 12.5 s each (25 s together); the page parse 10 s; a per-host pace
+# wait longer than 5 s is not waited out: the page is refused for this attempt.
+CROSSREF_DEADLINE_SECONDS = 20.0
+CROSSREF_MIN_INTERVAL_SECONDS = 1.0
+CROSSREF_DAILY_BUDGET = 10_000
+PAGE_REQUEST_DEADLINE_SECONDS = 12.5
+PAGE_PARSER_WAIT_SECONDS = 10.0
+PAGE_PACE_WAIT_SECONDS = 5.0
+LANDING_SECONDS = (
+    CROSSREF_DEADLINE_SECONDS
+    + 2 * PAGE_REQUEST_DEADLINE_SECONDS
+    + PAGE_PARSER_WAIT_SECONDS
+    + PAGE_PACE_WAIT_SECONDS
+)
 if (
     REQUEST_DEADLINE_SECONDS
     + PARSER_WAIT_SECONDS
     + BACKOFF_SECONDS
     + ATTEMPT_MARGIN_SECONDS
     + EUROPE_PMC_MIN_INTERVAL_SECONDS
+    + LANDING_SECONDS
     > LIVE_LEASE_SECONDS
 ):  # pragma: no cover - fixed constants
     raise RuntimeError("Live attempt budget exceeds the execution lease")
@@ -111,6 +135,9 @@ class LiveWorkerComposition:
         )
         self._gateway: EuropePmcLiveGateway | None = None
         self.parser = SpoolParser(Path(config.parser_spool), timeout_seconds=PARSER_WAIT_SECONDS)
+        self.landing = (
+            landing_pages(config, clock=clock) if config.operator_contact is not None else None
+        )
 
     def _approval(self, now: datetime) -> LiveSourceApproval:
         return LiveSourceApproval(
@@ -144,3 +171,64 @@ class LiveWorkerComposition:
             )
             self._gateway = current
         return current
+
+
+def landing_pages(
+    config: ProductionServiceConfig, *, clock: Callable[[], float] = time.monotonic
+) -> LandingPages:
+    """The landing-page step for this tenant's live worker (document 98 WP3).
+
+    Built only with the operator contact (decision L1) from the secret configuration.
+    Crossref and the publisher pages go through the same egress proxy; the proxy
+    allow list still decides which hosts exist at all.
+    """
+    from pydantic import SecretStr
+
+    from emailmonitor.fetching.egress import scholarly_transport
+    from emailmonitor.fetching.publisher_gateway import publisher_gateway
+    from emailmonitor.fetching.publisher_policy import user_agent
+    from emailmonitor.parsing.page_protocol import PageExpectation
+    from emailmonitor.progress.landing import LandingPages
+    from emailmonitor.sources.scholarly_live import Crossref, ScholarlyConfig, ScholarlySource
+
+    contact = config.operator_contact
+    if contact is None or config.egress_proxy is None or config.parser_spool is None:
+        raise FetchDenied("landing_pages_unconfigured")
+    mailto = f"mailto:{contact}"
+    crossref = Crossref(
+        ScholarlyConfig(
+            source=ScholarlySource.CROSSREF,
+            daily_budget=CROSSREF_DAILY_BUDGET,
+            min_interval_seconds=CROSSREF_MIN_INTERVAL_SECONDS,
+            contact_email=SecretStr(contact),
+        ),
+        scholarly_transport(
+            config.egress_proxy,
+            "api.crossref.org",
+            log_request,
+            deadline_seconds=CROSSREF_DEADLINE_SECONDS,
+            user_agent=user_agent(mailto),
+        ),
+        clock=clock,
+    )
+    proxy = config.egress_proxy
+    pages = SpoolParser(Path(config.parser_spool), timeout_seconds=PAGE_PARSER_WAIT_SECONDS)
+
+    def parse(settings: Settings, data: bytes, expected: PageExpectation) -> PageObservation:
+        return pages.page(settings, data, expected)
+
+    return LandingPages(
+        crossref=crossref,
+        policy_for=lambda org, hosts: publisher_gateway(
+            org,
+            hosts,
+            config.publisher_hosts,
+            mailto,
+            proxy,
+            on_timing=log_request,
+            deadline_seconds=PAGE_REQUEST_DEADLINE_SECONDS,
+        ),
+        proxy_allowlist=config.publisher_hosts,
+        parser=parse,
+        max_pace_wait_seconds=PAGE_PACE_WAIT_SECONDS,
+    )

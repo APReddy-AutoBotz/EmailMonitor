@@ -24,7 +24,7 @@ def test_actual_migration_chain_has_matching_packaging_companions() -> None:
         for path in versions.iterdir()
         if path.suffix in {".py", ".sql"} and path.name[:4].isdigit()
     }
-    assert migration_head(files) == "0033_article_page_observations"
+    assert migration_head(files) == "0034_live_page_lease"
 
 
 @pytest.fixture

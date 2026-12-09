@@ -146,7 +146,8 @@ def test_live_attempt_fits_inside_its_lease() -> None:
     composed = LiveWorkerComposition(config())
     transport = composed._transport
     assert isinstance(transport, EgressProxyTransport)
-    assert composed.lease_seconds == live_worker.LIVE_LEASE_SECONDS == 120
+    # Document 98 WP3 (decision L2): 180 s, with 60 s for the landing-page step.
+    assert composed.lease_seconds == live_worker.LIVE_LEASE_SECONDS == 180
     assert transport.deadline_seconds == live_worker.REQUEST_DEADLINE_SECONDS
     assert composed.parser.timeout_seconds == live_worker.PARSER_WAIT_SECONDS
     assert (
@@ -155,8 +156,10 @@ def test_live_attempt_fits_inside_its_lease() -> None:
         + live_worker.BACKOFF_SECONDS
         + live_worker.ATTEMPT_MARGIN_SECONDS
         + EUROPE_PMC_MIN_INTERVAL_SECONDS
+        + live_worker.LANDING_SECONDS
         <= composed.lease_seconds
     )
+    assert composed.landing is None  # no operator contact configured
     # The fixture worker's configured lease is unchanged; live uses its own.
     assert config().lease_seconds == 30
     assert transport.on_timing is live_worker.log_request
@@ -278,3 +281,66 @@ def test_live_gateway_waits_out_a_short_backoff_after_503() -> None:
     assert transport.calls == 2
     assert gateway.backoff_waits == 1
     assert gateway.backoff_waited_seconds == pytest.approx(live_worker.BACKOFF_SECONDS)
+
+
+CONTACT = "operator@synthetic-operator.example"
+PUBLISHER = "journal.synthetic-publisher.example"
+
+
+def test_landing_pages_compose_with_the_operator_contact_only() -> None:
+    from emailmonitor.runtime import live_worker
+    from emailmonitor.sources.scholarly_live import ScholarlySource
+
+    composed = LiveWorkerComposition(config(operator_contact=CONTACT, publisher_hosts=[PUBLISHER]))
+    landing = composed.landing
+    assert landing is not None
+    assert landing.proxy_allowlist == frozenset({PUBLISHER})
+    assert landing.max_pace_wait_seconds == live_worker.PAGE_PACE_WAIT_SECONDS
+    crossref = landing.crossref
+    assert crossref.config.source is ScholarlySource.CROSSREF
+    assert crossref.config.contact_email is not None
+    assert crossref.config.contact_email.get_secret_value() == CONTACT
+    transport = crossref._transport
+    assert isinstance(transport, EgressProxyTransport)
+    assert transport.allowed_hosts == frozenset({"api.crossref.org"})
+    assert transport.deadline_seconds == live_worker.CROSSREF_DEADLINE_SECONDS
+    assert transport.user_agent.startswith("AuthorRelay/") and CONTACT in transport.user_agent
+    policy = landing.policy_for(ORGANIZATION, frozenset({PUBLISHER}))
+    assert policy.proxy_allowlist == frozenset({PUBLISHER})
+    # The contact never appears in a repr of the configuration.
+    assert CONTACT not in repr(config(operator_contact=CONTACT))
+    # The dispatcher hands the landing step to the live journey.
+    from types import SimpleNamespace
+
+    from emailmonitor.runtime.worker import ServiceWorker
+
+    owner = SimpleNamespace(live=composed, channel=None)
+    progress = SimpleNamespace(settings=config().settings(), database=object(), token=object())
+    dispatcher = ServiceWorker.executor(owner, progress)  # type: ignore[arg-type]
+    assert dispatcher.live is not None and dispatcher.live.landing is landing
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"operator_contact": "not-an-address"},
+        {"operator_contact": "mailto:" + CONTACT},
+        {"publisher_hosts": [PUBLISHER]},  # hosts without a contact
+        {"operator_contact": CONTACT, "publisher_hosts": ["Journal.Example"]},
+        {"operator_contact": CONTACT, "publisher_hosts": ["*.example.org"]},
+    ],
+)
+def test_landing_configuration_is_refused_when_malformed(changes: dict[str, Any]) -> None:
+    with pytest.raises(ValueError):
+        config(**changes)
+
+
+def test_operator_contact_needs_a_live_worker() -> None:
+    with pytest.raises(ValueError):
+        config(
+            operator_contact=CONTACT,
+            live_sources=[],
+            live_approval_reference=None,
+            egress_proxy=None,
+            parser_spool=None,
+        )

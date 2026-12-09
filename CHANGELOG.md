@@ -1,11 +1,8 @@
-## Crossref finds each article's publisher page (WP-2.3, owner decision 2026-12-09)
+## Landing-page step in live jobs (WP-2.3, document 98 work package 3)
 
-- `api.crossref.org` is on the egress proxy allow list. The landing-page step reads the publisher's page link from Crossref and fetches it only through the tenant's approved hosts, robots.txt and pace rules. Tested with replayed replies; not yet used by live jobs.
-
-## Landing-page record per article (WP-2.3, document 98 work package 1)
-
-- Migration `0033_article_page_observations`: one record per live article of the landing page that was looked at, kept only from the article's own work lease, on a host approved for that tenant, with each address inside its evidence excerpt. Records cannot be changed and expire with the article. Not yet written by jobs; nothing is fetched.
-- The packaging check now allows up to 128 migrations in the chain (it stopped at 32).
+- When a live article's JATS has no corresponding-author address but has a DOI, the worker asks Crossref for the publisher page and, only on a host the tenant approved, fetches robots.txt and the page and parses it in the network-none parser. One page record per article; a retried attempt does not ask again. Off unless the worker configuration names the operator contact and the publisher hosts.
+- Migration `0034_live_page_lease`: live attempts may hold a 180 s lease (owner decision L2); the worker can read its own tenant's approved publisher hosts.
+- Contacts found on the page do not reach review or the export yet (work package 4).
 
 ## Landing pages parsed in the sandbox (WP-2.3, document 98 work package 2)
 
@@ -14,6 +11,15 @@
 ## User-Agent names AuthorRelay (document 98, decision L1)
 
 - Outgoing requests now identify the product as AuthorRelay: the publisher and Europe PMC User-Agent, the robots.txt token and the PubMed `tool` value. The operator contact address the owner chose is configured as a secret on the owner's PC and is not in the repository.
+
+## Landing-page record per article (WP-2.3, document 98 work package 1)
+
+- Migration `0033_article_page_observations`: one record per live article of the landing page that was looked at, kept only from the article's own work lease, on a host approved for that tenant, with each address inside its evidence excerpt. Records cannot be changed and expire with the article. Not yet written by jobs; nothing is fetched.
+- The packaging check now allows up to 128 migrations in the chain (it stopped at 32).
+
+## Crossref finds each article's publisher page (WP-2.3, owner decision 2026-12-09)
+
+- `api.crossref.org` is on the egress proxy allow list. The landing-page step reads the publisher's page link from Crossref and fetches it only through the tenant's approved hosts, robots.txt and pace rules. Tested with replayed replies; not yet used by live jobs.
 
 ## Publisher page gateway (WP-2.3 follow-up)
 
