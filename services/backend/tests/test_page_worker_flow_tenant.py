@@ -6,8 +6,7 @@ page protocol in process, as the network-none parser does. The article is the
 synthetic Open Access JATS fixture PMC887766, which has a DOI and no address, so
 the step runs. Checks:
 
-* the article still ends "no_contact": associations read the page record only from
-  work package 4
+* an article whose page gave a candidate goes to review (work package 4)
 * JATS without a corresponding address: one Crossref lookup, robots.txt and the
   page; the page record is kept with its evidenced contact, inside the lease
 * JATS with a corresponding address: no Crossref request and no page record
@@ -175,7 +174,8 @@ def test_page_step_records_an_evidenced_contact_inside_the_lease(
     progress, org, job = live_progress(scenario, admin)
     approve_host(scenario, org)
     composition = ok_composition()
-    assert run_article(progress, org, job, composition) == "no_contact"
+    # The page gave a candidate, so the article goes to review (document 98 WP4).
+    assert run_article(progress, org, job, composition) == "needs_review"
 
     assert len(composition.api.urls) == 1
     assert composition.api.urls[0].startswith("https://api.crossref.org/works/")
@@ -276,8 +276,8 @@ def test_live_lease_bound_is_180_seconds(scenario: Scenario, admin: Engine) -> N
     work = progress.claim(org, job, item, event, seconds=LIVE_LEASE_SECONDS)
     assert work is not None and work.kind == "discover"
     with admin.connect() as c:
-        remaining = c.exec_driver_sql(
+        remaining: object = c.exec_driver_sql(
             "SELECT extract(epoch FROM lease_until-clock_timestamp()) "
             f"FROM emailmonitor.execution_items WHERE id='{item}'"
         ).scalar_one()
-    assert 170 < float(remaining) <= 180
+    assert 170 < float(str(remaining)) <= 180

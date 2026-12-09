@@ -1,3 +1,8 @@
+## Landing-page contacts reach review and the export (WP-2.3, document 98 work package 4)
+
+- Addresses found on an article's landing page join the article's contacts for review, with their page evidence. A page address is linked to an author only when the page names exactly one JATS author with the same name; nothing is accepted without a reviewer.
+- Migration `0035_page_evidence_results`. An article whose page gave candidates goes to review instead of "no contact". Exports that contain a landing-page contact gain the columns "Evidence source" and "Evidence URL"; other exports keep their exact layout.
+
 ## Landing-page step in live jobs (WP-2.3, document 98 work package 3)
 
 - When a live article's JATS has no corresponding-author address but has a DOI, the worker asks Crossref for the publisher page and, only on a host the tenant approved, fetches robots.txt and the page and parses it in the network-none parser. One page record per article; a retried attempt does not ask again. Off unless the worker configuration names the operator contact and the publisher hosts.

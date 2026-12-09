@@ -222,6 +222,33 @@
           "default": null,
           "title": "License Category"
         },
+        "evidence_source": {
+          "anyOf": [
+            {
+              "const": "landing_page",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence Source"
+        },
+        "evidence_url": {
+          "anyOf": [
+            {
+              "maxLength": 2048,
+              "pattern": "^https://[!-~]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence Url"
+        },
         "technical_status": {
           "const": "not_checked",
           "default": "not_checked",

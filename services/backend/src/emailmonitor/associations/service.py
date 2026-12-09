@@ -21,7 +21,9 @@ from emailmonitor.associations.models import Bundle, Review
 from emailmonitor.associations.quality import ObservationQuality, SourceBinding, project_quality
 from emailmonitor.associations.review import apply_review
 from emailmonitor.config import Settings
+from emailmonitor.discovery.planning import LIVE_SOURCE
 from emailmonitor.discovery.service import Discovery
+from emailmonitor.extraction.citation_meta import PageObservation
 from emailmonitor.extraction.html import ArticleObservation
 from emailmonitor.extraction.jats_retained import RetainedJats
 from emailmonitor.extraction.pdf_retained import RetainedPdf
@@ -52,10 +54,13 @@ def initial_bundle(
     job: UUID,
     observed: ArticleObservation | RetainedPdf | RetainedXml | RetainedJats,
     reused_from: UUID | None,
+    page: PageObservation | None = None,
 ) -> Bundle:
     """Rebuild job-local review for reuse without transferring prior decisions."""
     if reused_from is None:
-        return map_observation(settings, org, observed)
+        return map_observation(settings, org, observed, page)
+    if page is not None:
+        raise AuthorizationDenied()
     if isinstance(observed, RetainedJats):
         # Open Access JATS has no reviewed retained-reuse adapter (document 91).
         raise AuthorizationDenied()
@@ -169,8 +174,23 @@ article_url=:url FOR SHARE
             )
             if observed.route == "browser_dom":
                 self.extraction._scope(c, org, job, url, browser=True)
+            page = None
+            if isinstance(observed, RetainedJats) and source["source_id"] == LIVE_SOURCE:
+                # Document 98 WP4: the article's landing-page record, if one was kept
+                # with an observation (RLS and expiry apply to this read too).
+                recorded = c.execute(
+                    text(
+                        """
+SELECT observation FROM emailmonitor.article_page_observations WHERE organization_id=:org
+AND job_id=:job AND article_url=:url AND outcome='ok' AND expires_at>clock_timestamp()
+                        """
+                    ),
+                    {"org": org, "job": job, "url": url},
+                ).scalar_one_or_none()
+                if recorded is not None:
+                    page = PageObservation.model_validate_json(json.dumps(recorded))
             bundle = initial_bundle(
-                self.settings, org, job, observed, source.get("reused_from_job")
+                self.settings, org, job, observed, source.get("reused_from_job"), page
             )
             payload = bundle.model_dump_json()
             if len(payload.encode()) > 131072:

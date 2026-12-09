@@ -1,6 +1,6 @@
 # 98 — Landing-page step in live jobs: design (WP-2.3)
 
-**Status:** approved by the owner on 2026-12-09 with the recommended choices L2–L4. L1 answered the same day: the owner created a dedicated operator mailbox, kept as a secret on the owner's PC and never committed, and chose the product name AuthorRelay for the User-Agent and the PubMed `tool` value. Work packages 1 to 3 are implemented (PRs #114, #116 and the worker-flow PR); 4 and 5 are not. It builds on [document 96](96-production-service-profile-design.md) section 7 (how live Europe PMC entered the durable path), the publisher host policy (WP-2.4, PR #90; per-tenant approvals in migration `0032_publisher_host_approvals`, PR #110), the publisher page gateway (PR #111) and the Crossref landing-page step (PR #112). Requirements: NR-F05 and NR-F06 ([document 93](93-revised-scope-and-requirements.md)).
+**Status:** approved by the owner on 2026-12-09 with the recommended choices L2–L4. L1 answered the same day: the owner created a dedicated operator mailbox, kept as a secret on the owner's PC and never committed, and chose the product name AuthorRelay for the User-Agent and the PubMed `tool` value. Work packages 1 to 4 are implemented (PRs #114, #116, #117 and the associations PR); 5, the owner live run, is not. It builds on [document 96](96-production-service-profile-design.md) section 7 (how live Europe PMC entered the durable path), the publisher host policy (WP-2.4, PR #90; per-tenant approvals in migration `0032_publisher_host_approvals`, PR #110), the publisher page gateway (PR #111) and the Crossref landing-page step (PR #112). Requirements: NR-F05 and NR-F06 ([document 93](93-revised-scope-and-requirements.md)).
 
 ## 1. Goal
 
@@ -61,7 +61,7 @@ After `isolated_live` commits the JATS record and before `associations.derive`:
 ### 3.4 Associations and export
 
 - `associations.derive` reads the page record as a second evidence source for the same article. A page contact becomes `corresponding` only under the ladder's rules (`from_page`). An address that also appears unconfirmed in JATS keeps the JATS link.
-- The export adds an `evidence_source` column: `jats` or `landing_page`. The evidence URL is the page URL.
+- The export adds an `evidence_source` column: `jats` or `landing_page`. The evidence URL is the page URL. As built (WP4): the columns "Evidence source" ("Landing page" or "Article") and "Evidence URL" appear only in exports that contain a landing-page contact, so earlier export layouts are unchanged.
 
 ## 4. Decisions needed
 
