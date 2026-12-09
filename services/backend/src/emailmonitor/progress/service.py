@@ -201,11 +201,15 @@ job_id=:job AND work_kind='article'
                     {"org": org, "job": job},
                 )
             )
-            quota_stopped: bool = c.execute(
-                text("""SELECT EXISTS(SELECT 1 FROM emailmonitor.execution_items
-WHERE organization_id=:org AND job_id=:job AND reason='quota_exhausted')"""),
+            # A quota stop wins over a goal stop; a target count over a time budget.
+            stopped: str | None = c.execute(
+                text("""SELECT reason FROM emailmonitor.execution_items
+WHERE organization_id=:org AND job_id=:job
+AND reason IN ('quota_exhausted','target_reached','time_budget_reached')
+ORDER BY array_position(ARRAY['quota_exhausted','target_reached','time_budget_reached'],reason)
+LIMIT 1"""),
                 {"org": org, "job": job},
-            ).scalar_one()
+            ).scalar_one_or_none()
             # An unscheduled durable frontier entry is pending, never silently omitted.
             item_counts = counts([durable.get(url, "pending") for url in articles])
             quality: dict[str, int] = row_pairs(
@@ -232,7 +236,7 @@ AND i.job_id=:job AND i.batch_id=a.batch_id)) GROUP BY a.state
                 duplicates=state.duplicates,
                 discovery_complete=state.discovery_complete,
                 completeness=state.completeness,
-                discovery_stop_reason="quota_exhausted" if quota_stopped else state.reason,
+                discovery_stop_reason=stopped or state.reason,
                 counts=item_counts,
                 accepted_associations=quality.get("accepted", 0),
                 review_needed_associations=quality.get("needs_review", 0)

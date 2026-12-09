@@ -103,6 +103,10 @@ class Options(StrictModel):
     allow_browser: bool = True
     allow_ocr: Literal[False] = False
     allow_wider_web: Literal[False] = False
+    # Goal-driven job (WP-3.1): stop once this many contacts are found, or this many
+    # minutes after the job started. Enforced in SQL when the next item is claimed.
+    target_contacts: int | None = Field(default=None, ge=1, le=10000)
+    time_budget_minutes: int | None = Field(default=None, ge=1, le=1440)
 
     @field_validator("allow_ocr", "allow_wider_web", mode="before")
     @classmethod

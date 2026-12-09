@@ -1,3 +1,7 @@
+## Jobs stop at a target number of contacts or a time budget (WP-3.1, part 1)
+
+- A job can ask to stop once it has found a set number of contacts, or after a set number of minutes. The database checks this before each next article is started, skips the remaining articles with the reason "target reached" or "time budget reached", and finishes the job. Jobs without a goal behave as before.
+
 ## Landing-page contacts reach review and the export (WP-2.3, document 98 work package 4)
 
 - Addresses found on an article's landing page join the article's contacts for review, with their page evidence. A page address is linked to an author only when the page names exactly one JATS author with the same name; nothing is accepted without a reviewer.

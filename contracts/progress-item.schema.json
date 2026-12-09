@@ -49,7 +49,9 @@
         "xml_partial",
         "xml_unsupported",
         "pdf_partial",
-        "pdf_unsupported"
+        "pdf_unsupported",
+        "target_reached",
+        "time_budget_reached"
       ],
       "title": "Reason",
       "type": "string"
