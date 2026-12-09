@@ -1,5 +1,5 @@
--- WP-4.1 part 2 (NR-R02, NR-R03): OAuth sign-in for Microsoft 365 (Graph) and Gmail
--- mailboxes. Each tenant registers its own OAuth app per provider (D5, document 101):
+-- WP-4.1 part 2 (NR-R02, NR-R03): OAuth sign-in for Microsoft 365 (Graph) mailboxes.
+-- Gmail waits for owner decision D5 (document 101). Each tenant registers its own OAuth app per provider (D5, document 101):
 -- the client ID is stored as text and the client secret sealed with the tenant's key,
 -- never returned. A sign-in starts with a one-time state (stored only as a SHA-256
 -- hash) and a sealed PKCE verifier, valid for 10 minutes, usable once and only by the
@@ -9,7 +9,7 @@ SET ROLE emailmonitor_owner;
 
 CREATE TABLE emailmonitor.oauth_clients (
  organization_id uuid NOT NULL,
- provider text NOT NULL CHECK(provider IN ('microsoft_graph','gmail')),
+ provider text NOT NULL CHECK(provider='microsoft_graph'),
  client_id text NOT NULL CHECK(client_id ~ '^[A-Za-z0-9._-]{8,200}$'),
  directory text NOT NULL CHECK(directory ~ '^[a-z0-9][a-z0-9.-]{0,63}$'),
  key_version integer NOT NULL CHECK(key_version>=1),
@@ -19,8 +19,7 @@ CREATE TABLE emailmonitor.oauth_clients (
  updated_by uuid NOT NULL,
  updated_at timestamptz NOT NULL DEFAULT now(),
  PRIMARY KEY(organization_id,provider),
- FOREIGN KEY(organization_id,updated_by) REFERENCES emailmonitor.memberships(organization_id,identity_id),
- CHECK(provider='microsoft_graph' OR directory='common')
+ FOREIGN KEY(organization_id,updated_by) REFERENCES emailmonitor.memberships(organization_id,identity_id)
 );
 
 CREATE TABLE emailmonitor.oauth_states (
@@ -77,7 +76,7 @@ BEGIN
    IF NEW.created_by<>actor OR NEW.created_at<>now() OR NEW.used_at IS NOT NULL THEN
      RAISE EXCEPTION 'OAUTH_STATE_INSERT_REQUIRED'; END IF;
    IF NOT EXISTS(SELECT 1 FROM emailmonitor.mailboxes m WHERE m.organization_id=NEW.organization_id
-       AND m.id=NEW.mailbox_id AND m.connector IN ('microsoft_graph','gmail') AND m.state<>'disabled') THEN
+       AND m.id=NEW.mailbox_id AND m.connector='microsoft_graph' AND m.state<>'disabled') THEN
      RAISE EXCEPTION 'OAUTH_MAILBOX_REQUIRED'; END IF;
    RETURN NEW;
  END IF;
