@@ -90,7 +90,7 @@ def migration_head(files: dict[str, bytes]) -> str:
     }
     if python_stems != sql_stems:
         raise PackagingRefused("package_migration_chain_refused")
-    if not chain or len(chain) > 32:
+    if not chain or len(chain) > 128:
         raise PackagingRefused("package_migration_chain_refused")
     heads = set(chain) - {value for value in chain.values() if value is not None}
     if len(heads) != 1:
