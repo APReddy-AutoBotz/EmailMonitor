@@ -1,3 +1,7 @@
+## Backup, restore and upgrade rehearsed automatically (document 99)
+
+- A new automatic check installs the previous release with sample data for two organizations, backs it up, restores it into a brand-new database, and upgrades it to the current release. It then confirms that nothing changed, that the organizations' data is still separated, and that a damaged or too-new backup is refused. It uses the real backup and restore commands from the install guide. Building and starting the full application is still the run on the owner's PC.
+
 ## Owner decisions D5 to D7 laid out (WP-7.3)
 
 - Document 101 sets out the three open owner decisions (Gmail for the hosted offer, legal review of outreach and the customer contract, and the software licence), the safe default the code keeps until each is decided, and what each answer would start. A new script lists third-party licences for the self-host package. Nothing was decided.
