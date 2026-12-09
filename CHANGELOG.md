@@ -1,3 +1,7 @@
+## Export new contacts only (WP-3.2, part 1)
+
+- An export can leave out addresses that are already in an earlier export of the same organization ("Only contacts not in an earlier export" on the Exports screen). Revoked or failed exports do not count, and other organizations' exports never do.
+
 ## Goal progress on the job page (WP-3.1, part 2)
 
 - The New extraction form has two optional fields: stop after a number of contacts, and a time budget in minutes. The job page shows the goal, contacts found, articles examined, yield, elapsed time and an estimate of the time left, and says why a goal job stopped.

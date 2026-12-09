@@ -32,6 +32,11 @@
       "title": "Include Unresolved",
       "type": "boolean"
     },
+    "new_contacts_only": {
+      "default": false,
+      "title": "New Contacts Only",
+      "type": "boolean"
+    },
     "include_article_outcomes": {
       "default": true,
       "title": "Include Article Outcomes",
