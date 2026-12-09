@@ -1,3 +1,7 @@
+## Crossref finds each article's publisher page (WP-2.3, owner decision 2026-12-09)
+
+- `api.crossref.org` is on the egress proxy allow list. The landing-page step reads the publisher's page link from Crossref and fetches it only through the tenant's approved hosts, robots.txt and pace rules. Tested with replayed replies; not yet used by live jobs.
+
 ## User-Agent names AuthorRelay (document 98, decision L1)
 
 - Outgoing requests now identify the product as AuthorRelay: the publisher and Europe PMC User-Agent, the robots.txt token and the PubMed `tool` value. The operator contact address the owner chose is configured as a secret on the owner's PC and is not in the repository.

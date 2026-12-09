@@ -72,8 +72,10 @@ def test_allowlist_is_generated_from_approved_sources() -> None:
     assert (COMPOSE / "egress-proxy" / "allowlist.txt").read_text(
         encoding="utf-8"
     ) == generator.generate()
-    # Europe PMC (approved source) plus the four D2 publisher hosts (owner, 2026-12-06).
+    # Europe PMC and Crossref (approved sources; Crossref owner 2026-12-09) plus the
+    # four D2 publisher hosts (owner, 2026-12-06).
     assert _hosts(COMPOSE / "egress-proxy" / "allowlist.txt") == [
+        "api.crossref.org",
         "bg.copernicus.org",
         "journals.plos.org",
         "www.beilstein-journals.org",

@@ -116,6 +116,8 @@ CROSSREF_WORK = {
         "title": ["Synthetic crossref title"],
         "container-title": ["Synthetic Letters"],
         "issued": {"date-parts": [[2026, 9, 15]]},
+        "URL": "https://doi.org/10.5555/synthetic.0003",
+        "resource": {"primary": {"URL": "https://journal.synthetic-publisher.example/articles/3/"}},
     }
 }
 UNPAYWALL_WORK = {
@@ -154,6 +156,15 @@ def test_replays_parse_through_the_live_code_path() -> None:
     hit = crossref.work("https://doi.org/10.5555/SYNTHETIC.0003")
     assert hit is not None and hit.publication_date == "2026-09-15"
     assert hit.journal == "Synthetic Letters"
+    assert hit.landing_url == "https://journal.synthetic-publisher.example/articles/3/"
+    plain = {
+        "message": {
+            **CROSSREF_WORK["message"],
+            "resource": {"primary": {"URL": "http://x.example/"}},
+        }
+    }
+    insecure = Crossref(config(ScholarlySource.CROSSREF), Replay((200, plain, None)))
+    assert (insecure.work("10.5555/synthetic.0003") or hit).landing_url is None
 
     replay = Replay((200, UNPAYWALL_WORK, None), (404, {}, None))
     unpaywall = Unpaywall(config(ScholarlySource.UNPAYWALL), replay, clock=clock)
@@ -290,4 +301,6 @@ def test_transports_are_single_host_and_the_hosts_are_not_enabled() -> None:
     with pytest.raises(FetchDenied, match="egress_proxy_unconfigured"):
         scholarly_transport(None, "api.crossref.org")
     allowlist = (ROOT / "deploy/compose/egress-proxy/allowlist.txt").read_text()
-    assert not any(host in allowlist for host in API_HOSTS)
+    # Owner decision 2026-12-09: Crossref only (landing pages); the other three stay off.
+    listed = {line for line in allowlist.splitlines() if line and not line.startswith("#")}
+    assert listed & API_HOSTS == {"api.crossref.org"}
