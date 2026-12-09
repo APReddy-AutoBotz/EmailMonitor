@@ -1,0 +1,240 @@
+"""Inbox ingestion and the message store (WP-5.1, NR-M01-M03; migration 0043).
+
+"Check now" reads new messages for one mailbox from the mail source passed in and
+stores each once per Message-ID. Rules mark bounces, automatic replies and real
+attachments; a reply or bounce is linked to the campaign message it answers. A
+failed delivery suppresses the bounced address, but only an address this tenant
+actually sent to, so a forged report cannot reach anything else. The source is
+passed in: tests replay synthetic mailboxes, and no deployment has one until the
+owner approves the outbound connection, so "check now" is refused there.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable
+from datetime import UTC, datetime
+from typing import Literal
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, HTTPException, Query, Request
+from pydantic import BaseModel
+from sqlalchemy import Connection, text
+
+from emailmonitor.monitor.rules import Checked, check
+from emailmonitor.organizations.database import Database, TenantContext
+from emailmonitor.organizations.roles import Capability
+
+# Raw RFC 5322 messages newer than the source's own cursor for this mailbox.
+MailSource = Callable[[UUID], Iterable[bytes]]
+MAX_BATCH = 500
+Kind = Literal["reply", "bounce", "auto_reply", "other"]
+LIST_COLUMNS = (
+    "id,mailbox_id,message_id,received_at,from_address,subject,kind,has_attachments,"
+    "bounce_action,bounced_address,campaign_id,association_id"
+)
+
+
+class InboundSummary(BaseModel):
+    id: UUID
+    mailbox_id: UUID
+    message_id: str
+    received_at: datetime
+    from_address: str | None
+    subject: str
+    kind: Kind
+    has_attachments: bool
+    bounce_action: str | None
+    bounced_address: str | None
+    campaign_id: UUID | None
+    association_id: UUID | None
+
+
+class InboundMessage(InboundSummary):
+    body_text: str
+
+
+class CheckResult(BaseModel):
+    fetched: int
+    stored: int
+    duplicates: int
+    unreadable: int
+    bounces: int
+    auto_replies: int
+    matched: int
+    suppressed: int
+
+
+def _match(c: Connection, org: UUID, checked: Checked) -> tuple[UUID | None, UUID | None]:
+    if not checked.references:
+        return None, None
+    row = c.execute(
+        text("""SELECT campaign_id,association_id FROM emailmonitor.campaign_recipients
+WHERE organization_id=:org AND message_id = ANY(:ids) LIMIT 1"""),
+        {"org": org, "ids": list(checked.references)},
+    ).first()
+    return (None, None) if row is None else (row[0], row[1])
+
+
+def store(
+    c: Connection, ctx: TenantContext, org: UUID, mailbox: UUID, checked: Checked
+) -> tuple[bool, bool, bool]:
+    """Stores one message; returns (stored, matched, suppressed)."""
+    campaign, association = _match(c, org, checked)
+    inserted = c.execute(
+        text("""
+INSERT INTO emailmonitor.inbound_messages(id,organization_id,mailbox_id,message_id,received_at,
+from_address,subject,kind,has_attachments,bounce_action,bounced_address,campaign_id,association_id,
+body_text,stored_by)
+VALUES(:id,:org,:mailbox,:message_id,:received,:sender,:subject,:kind,:attachments,:action,:bounced,
+:campaign,:association,:body,:actor)
+ON CONFLICT(organization_id,mailbox_id,message_id) DO NOTHING
+"""),
+        {
+            "id": uuid4(),
+            "org": org,
+            "mailbox": mailbox,
+            "message_id": checked.message_id,
+            "received": checked.received_at,
+            "sender": checked.from_address,
+            "subject": checked.subject,
+            "kind": checked.kind,
+            "attachments": checked.has_attachments,
+            "action": checked.bounce_action,
+            "bounced": checked.bounced_address,
+            "campaign": campaign,
+            "association": association,
+            "body": checked.body_text,
+            "actor": ctx.identity_id,
+        },
+    ).rowcount
+    suppressed = False
+    if inserted and checked.kind == "bounce" and checked.bounce_action == "failed":
+        address = checked.bounced_address
+        sent_to = (
+            address is not None
+            and c.execute(
+                text("""SELECT EXISTS(SELECT 1 FROM emailmonitor.campaign_recipients
+WHERE organization_id=:org AND address=:address AND state='sent')"""),
+                {"org": org, "address": address},
+            ).scalar_one()
+        )
+        if sent_to:
+            suppressed = bool(
+                c.execute(
+                    text("""
+INSERT INTO emailmonitor.suppressions(organization_id,address,reason,added_by)
+VALUES(:org,:address,'bounce',:actor) ON CONFLICT DO NOTHING
+"""),
+                    {"org": org, "address": address, "actor": ctx.identity_id},
+                ).rowcount
+            )
+    return bool(inserted), campaign is not None, suppressed
+
+
+def inbox_router(
+    database: Database,
+    token: Callable[[Request], str],
+    csrf: Callable[[Request], str],
+    audit: Callable[[Connection, TenantContext, str, UUID], None],
+    source: MailSource | None = None,
+    clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> APIRouter:
+    router = APIRouter()
+    base = "/organizations/{organization_id}"
+
+    @router.post(base + "/mailboxes/{mailbox_id}/check-now")
+    def check_now(request: Request, organization_id: UUID, mailbox_id: UUID) -> CheckResult:
+        session = csrf(request)
+        with database.tenant(session, organization_id, Capability.CHECK_INBOX) as (c, _):
+            state = c.execute(
+                text(
+                    "SELECT state FROM emailmonitor.mailboxes WHERE organization_id=:org AND id=:id"
+                ),
+                {"org": organization_id, "id": mailbox_id},
+            ).scalar()
+        if state is None:
+            raise HTTPException(404, "Mailbox not found")
+        if state != "ready":
+            raise HTTPException(409, "The mailbox has not passed its check")
+        if source is None:
+            raise HTTPException(503, "Reading mail is not switched on for this deployment")
+        result = CheckResult(
+            fetched=0,
+            stored=0,
+            duplicates=0,
+            unreadable=0,
+            bounces=0,
+            auto_replies=0,
+            matched=0,
+            suppressed=0,
+        )
+        checked: list[Checked] = []
+        for raw in source(mailbox_id):
+            result.fetched += 1
+            if result.fetched > MAX_BATCH:
+                break
+            try:
+                checked.append(check(raw, clock()))
+            except (ValueError, TypeError, AssertionError, UnicodeError):
+                result.unreadable += 1
+        with database.tenant(session, organization_id, Capability.CHECK_INBOX) as (c, ctx):
+            for item in checked:
+                stored, matched, suppressed = store(c, ctx, organization_id, mailbox_id, item)
+                if not stored:
+                    result.duplicates += 1
+                    continue
+                result.stored += 1
+                result.bounces += item.kind == "bounce"
+                result.auto_replies += item.kind == "auto_reply"
+                result.matched += matched
+                result.suppressed += suppressed
+            audit(c, ctx, "inbox.checked", mailbox_id)
+        return result
+
+    @router.get(base + "/inbox")
+    def listing(
+        request: Request,
+        organization_id: UUID,
+        mailbox_id: UUID | None = None,
+        kind: Kind | None = None,
+        limit: int = Query(default=100, ge=1, le=200),
+    ) -> list[InboundSummary]:
+        with database.tenant(token(request), organization_id, Capability.READ_ORGANIZATION) as (
+            c,
+            _,
+        ):
+            return [
+                InboundSummary.model_validate(dict(row))
+                for row in c.execute(
+                    text(
+                        f"SELECT {LIST_COLUMNS} FROM emailmonitor.inbound_messages "
+                        "WHERE organization_id=:org AND (CAST(:mailbox AS uuid) IS NULL OR "
+                        "mailbox_id=:mailbox) AND (CAST(:kind AS text) IS NULL OR kind=:kind) "
+                        "ORDER BY received_at DESC LIMIT :limit"
+                    ),
+                    {"org": organization_id, "mailbox": mailbox_id, "kind": kind, "limit": limit},
+                ).mappings()
+            ]
+
+    @router.get(base + "/inbox/{message}")
+    def detail(request: Request, organization_id: UUID, message: UUID) -> InboundMessage:
+        with database.tenant(token(request), organization_id, Capability.READ_ORGANIZATION) as (
+            c,
+            _,
+        ):
+            row = (
+                c.execute(
+                    text(
+                        f"SELECT {LIST_COLUMNS},body_text FROM emailmonitor.inbound_messages "
+                        "WHERE organization_id=:org AND id=:id"
+                    ),
+                    {"org": organization_id, "id": message},
+                )
+                .mappings()
+                .first()
+            )
+        if row is None:
+            raise HTTPException(404, "Message not found")
+        return InboundMessage.model_validate(dict(row))
+
+    return router
