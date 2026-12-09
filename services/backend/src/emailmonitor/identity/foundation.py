@@ -113,6 +113,9 @@ class Foundation:
     mail_source: MailSource | None = None
     # WP-5.2: the external decision provider per tenant; none until the owner approves.
     decision_providers: ProviderFor | None = None
+    # WP-5.2b: a tenant's daily spend on external decisions; reaching it sends replies
+    # to a person. None means no cap, which only tests use.
+    decision_daily_cost_cap: float | None = None
 
     def router(self, settings: Settings) -> APIRouter:
         from emailmonitor.identity.issuer import ConfidentialExchange
@@ -589,6 +592,7 @@ AND identity_id=:actor
                 csrf,
                 audit,
                 self.decision_providers or (lambda organization: None),
+                self.decision_daily_cost_cap,
             )
         )
         router.include_router(attention_router(self.database, token, csrf, audit))

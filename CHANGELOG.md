@@ -1,3 +1,8 @@
+## Jev connection ready but switched off (WP-5.2b, document 103)
+
+- The reply-decision provider (Jev, through OpenRouter) now has a real connection through the egress proxy. Provider errors become short codes. A failed server call is retried once at most, and a "too many requests" answer is never retried. Each organization has a daily spend cap; once it is reached, replies go to a person without calling Jev.
+- It stays off: nothing calls Jev until the owner approves sending reply text out and turns it on. Document 103 lists the steps.
+
 ## Security review of mailboxes, campaigns and the inbox (document 102)
 
 - A mailbox's mail server can no longer be an IP address or a name that points inside the deployment, so the login check can't be used to reach internal services.
