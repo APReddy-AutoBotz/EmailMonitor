@@ -24,6 +24,10 @@ DATABASE_HOSTS = frozenset({"postgres"})
 BROKER_HOSTS = frozenset({"rabbitmq"})
 _NAME = re.compile(r"[a-z_][a-z0-9_]{0,62}")
 _SECRET = re.compile(r"[\x21-\x7e]{1,256}")
+_CONTACT = re.compile(r"[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}")
+_HOST = re.compile(
+    r"(?=.{4,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+"
+)
 
 
 def production_queue(organization: UUID) -> str:
@@ -110,6 +114,13 @@ class ProductionServiceConfig(BaseModel):
     # volume. Fixed values, so a configuration file cannot point either elsewhere.
     egress_proxy: Literal["http://egress-proxy:3128"] | None = None
     parser_spool: Literal["/run/em-parse-spool"] | None = None
+    # Document 98 WP3 (decision L1): the operator's contact address, sent to Crossref
+    # and in the publisher User-Agent. It comes from the secret configuration file,
+    # never from the repository, and is never shown in a repr or a log line.
+    operator_contact: str | None = Field(default=None, repr=False)
+    # The publisher hosts on the owner-approved egress proxy allow list (D2). The
+    # proxy still refuses anything else; a tenant's approval is read from SQL.
+    publisher_hosts: frozenset[str] = frozenset()
 
     @model_validator(mode="after")
     def isolated(self) -> ProductionServiceConfig:
@@ -121,6 +132,16 @@ class ProductionServiceConfig(BaseModel):
             self.parser_spool is not None
         ) != live_worker:
             raise ValueError("A live worker needs exactly the egress proxy and parser spool")
+        if self.operator_contact is not None and (
+            not live_worker or not _CONTACT.fullmatch(self.operator_contact)
+        ):
+            raise ValueError("Operator contact needs a live worker and a plain address")
+        if self.publisher_hosts and (
+            self.operator_contact is None
+            or len(self.publisher_hosts) > 64
+            or not all(_HOST.fullmatch(h) for h in self.publisher_hosts)
+        ):
+            raise ValueError("Publisher hosts need the operator contact and exact host names")
         if self.queue != production_queue(self.organization):
             raise ValueError("Tenant-isolated production queue namespace required")
         _database(self.database_url)

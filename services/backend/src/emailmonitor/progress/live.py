@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from emailmonitor.administration.admission import Admission
 from emailmonitor.discovery.planning import LIVE_SOURCE
@@ -34,6 +34,9 @@ from emailmonitor.progress.binding import bound
 from emailmonitor.progress.service import Progress, Work
 from emailmonitor.sources.europepmc_search import EuropePmcSearchPage, next_page_url
 from emailmonitor.sources.openaccess import PmcIdentifier, open_access_url
+
+if TYPE_CHECKING:
+    from emailmonitor.progress.landing import LandingPages
 
 SEARCH_URL = re.compile(r"https://www\.ebi\.ac\.uk/europepmc/webservices/rest/search\?[^#\s]+")
 # SearchPage.articles holds at most 500 URLs; a planned page holds at most 100 hits.
@@ -78,11 +81,19 @@ def search_page(url: str, page: EuropePmcSearchPage, digest: str) -> SearchPage:
 
 class LiveEuropePmcJourney:
     def __init__(
-        self, progress: Progress, gateway: LiveGateway, *, parser: JatsParser | None = None
+        self,
+        progress: Progress,
+        gateway: LiveGateway,
+        *,
+        parser: JatsParser | None = None,
+        landing: LandingPages | None = None,
     ) -> None:
         if "europe-pmc" not in progress.settings.live_sources:
             raise IsolationUnavailable("live_source_not_configured")
         self.progress, self.gateway, self.parser = progress, gateway, parser
+        # Document 98 WP3: the landing-page step, composed only when the worker is
+        # configured with the operator contact and the publisher proxy hosts.
+        self.landing = landing
         self.oa = OaExtraction(progress.database, progress.token, progress.settings)
 
     def _full_text(self, url: str) -> bytes:
@@ -140,6 +151,9 @@ class LiveEuropePmcJourney:
                 existing = self.oa.isolated_live(
                     org, job, work.url, revision, self._full_text, parser=self.parser
                 )
+            if self.landing is not None:
+                # Same lease: the page record's guard requires this execution item.
+                self.landing.run(self.progress, org, job, work.url, existing)
             if after_observation is not None:
                 after_observation()
             batch = self.progress.associations.derive(

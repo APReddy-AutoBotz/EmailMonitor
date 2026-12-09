@@ -6,8 +6,10 @@ provider binding still independently enforce their current configuration/authori
 registering a factory does not enable live sources or grant a source permission.
 """
 
+from __future__ import annotations
+
 from collections.abc import Callable
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from emailmonitor.extraction.jats_service import JatsParser
 from emailmonitor.extraction.pdf_service import PdfParser
@@ -17,6 +19,9 @@ from emailmonitor.progress.provider import ProviderDispatch, ProviderJourney
 from emailmonitor.progress.service import Progress, Work
 from emailmonitor.progress.tooltip import TOOLTIP_URL, TooltipDispatch, TooltipJourney
 from emailmonitor.sources.provider_documents import URLS
+
+if TYPE_CHECKING:
+    from emailmonitor.progress.landing import LandingPages
 
 
 class Executor(Protocol):
@@ -39,12 +44,15 @@ class ExecutionDispatcher:
         pdf_parser: PdfParser | None = None,
         live: LiveGateway | None = None,
         live_parser: JatsParser | None = None,
+        landing: LandingPages | None = None,
     ) -> None:
         self.progress = progress
         # WP-1.5d: a live gateway is Python composition only (production worker with
         # an approved live source); the journey itself refuses without that config.
         self.live = (
-            LiveEuropePmcJourney(progress, live, parser=live_parser) if live is not None else None
+            LiveEuropePmcJourney(progress, live, parser=live_parser, landing=landing)
+            if live is not None
+            else None
         )
         self.pdf_parser = pdf_parser
         self.tooltip = TooltipJourney(progress, tooltip) if tooltip is not None else None

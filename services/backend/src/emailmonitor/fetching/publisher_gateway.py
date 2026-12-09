@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from typing import Final, Protocol
 from uuid import UUID
 
-from emailmonitor.fetching.egress import publisher_transport
+from emailmonitor.fetching.egress import RequestTiming, publisher_transport
 from emailmonitor.fetching.publisher_policy import (
     FetchResult,
     HostPolicyError,
@@ -98,6 +98,8 @@ def publisher_gateway(
     proxy_url: str | None,
     *,
     transport: PageTransport | None = None,
+    on_timing: Callable[[RequestTiming], None] | None = None,
+    deadline_seconds: float | None = None,
 ) -> PublisherHostPolicy:
     """The policy for one tenant's run. ``transport`` is injected in tests only."""
     agent = user_agent(contact)
@@ -105,7 +107,15 @@ def publisher_gateway(
     if not hosts:
         raise FetchDenied("publisher_hosts_unavailable")
     page_transport = (
-        transport if transport is not None else publisher_transport(proxy_url, hosts, agent)
+        transport
+        if transport is not None
+        else publisher_transport(
+            proxy_url,
+            hosts,
+            agent,
+            on_timing,
+            **({} if deadline_seconds is None else {"deadline_seconds": deadline_seconds}),
+        )
     )
     if not page_transport.allowed_hosts <= hosts:
         raise FetchDenied("publisher_transport_scope_denied")

@@ -1,3 +1,9 @@
+## Landing-page step in live jobs (WP-2.3, document 98 work package 3)
+
+- When a live article's JATS has no corresponding-author address but has a DOI, the worker asks Crossref for the publisher page and, only on a host the tenant approved, fetches robots.txt and the page and parses it in the network-none parser. One page record per article; a retried attempt does not ask again. Off unless the worker configuration names the operator contact and the publisher hosts.
+- Migration `0034_live_page_lease`: live attempts may hold a 180 s lease (owner decision L2); the worker can read its own tenant's approved publisher hosts.
+- Contacts found on the page do not reach review or the export yet (work package 4).
+
 ## Landing pages parsed in the sandbox (WP-2.3, document 98 work package 2)
 
 - Publisher landing pages are now parsed by the same network-none parser container as JATS (`parse-spool`), not in the worker. The worker sends the page bytes with its URL and digest and accepts only a matching answer. Not yet called by jobs; nothing is fetched.
