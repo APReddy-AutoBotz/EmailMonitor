@@ -1,3 +1,8 @@
+## Accuracy check for reply decisions (WP-5.3, document 104)
+
+- A set of 204 made-up replies in five languages, and a tool that scores how often reply decisions are right: per category, per language, and at each threshold. The tool can replay answers recorded from a real Jev run, so the paid run is made once.
+- Measured today without Jev: bounces and automatic replies are all recognised. Every other reply goes to a person. Jev's own numbers wait for the owner's approval to call it. Until then the thresholds stay at 0.90, and no category may be acknowledged automatically.
+
 ## Jev connection ready but switched off (WP-5.2b, document 103)
 
 - The reply-decision provider (Jev, through OpenRouter) now has a real connection through the egress proxy. Provider errors become short codes. A failed server call is retried once at most, and a "too many requests" answer is never retried. Each organization has a daily spend cap; once it is reached, replies go to a person without calling Jev.

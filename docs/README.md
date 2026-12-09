@@ -96,3 +96,4 @@ Versioning: documents use Git history; public API uses `/api/v1`; event/schema r
 - [101 — Owner decisions D5 to D7: options and safe defaults](101-owner-decisions-d5-d7.md)
 - [102 — Security review of the mailbox, campaign and inbox code](102-security-review-reach-monitor.md)
 - [103 — Jev over the egress proxy: transport, limits and how to switch it on](103-jev-transport-and-switch-on.md)
+- [104 — Reply decision accuracy: evaluation set, harness and thresholds](104-reply-decision-evaluation.md)
