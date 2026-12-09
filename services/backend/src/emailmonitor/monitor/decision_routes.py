@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Connection, RowMapping, text
 from sqlalchemy.exc import IntegrityError
 
+from emailmonitor.monitor.actions import apply_actions
 from emailmonitor.monitor.decisions import (
     BUCKETS,
     NOTICE,
@@ -260,7 +261,8 @@ WHERE organization_id=:org
         with database.tenant(session, org, Capability.CHECK_INBOX) as (c, _):
             row = (
                 c.execute(
-                    text("""SELECT kind,subject,body_text FROM emailmonitor.inbound_messages
+                    text("""SELECT kind,subject,body_text,from_address
+FROM emailmonitor.inbound_messages
 WHERE organization_id=:org AND id=:id"""),
                     {"org": org, "id": message},
                 )
@@ -279,6 +281,10 @@ WHERE organization_id=:org AND id=:id"""),
             with database.tenant(session, org, Capability.CHECK_INBOX) as (c, ctx):
                 _store(c, ctx, org, message, decision)
                 audit(c, ctx, "reply.decided", message)
+                sender = row["from_address"]
+                apply_actions(
+                    c, ctx, org, message, None if sender is None else str(sender), decision, audit
+                )
         except IntegrityError as error:
             raise HTTPException(409, "Another decision was stored at the same time") from error
         return decision
