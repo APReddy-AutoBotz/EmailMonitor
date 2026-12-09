@@ -174,3 +174,34 @@ def test_live_plan_needs_process_gate_tenant_row_and_own_policy(
     with pytest.raises(DENIED):
         Discovery(book_b.database, book_b.token, LIVE_SETTINGS).plan(b, job_b, 1)
     assert discovery_row(admin, b, job_b) is None
+
+
+def test_live_date_window_becomes_part_of_the_europe_pmc_query() -> None:
+    from urllib.parse import parse_qs, urlsplit
+
+    body: dict[str, Any] = request_body()
+    body["input"] = {"type": "keyword", "source_id": LIVE_SOURCE, "original_query": "asthma"}
+    body["filters"] = {
+        "publication_from": "2024-01-01",
+        "publication_to": "2024-12-31",
+        "publication_date_type": "published",
+    }
+    plan = plan_input(JobRequest.model_validate(body))
+    assert plan.reason == "live_europe_pmc" and plan.start_url is not None
+    assert SEARCH.fullmatch(plan.start_url)
+    query = parse_qs(urlsplit(plan.start_url).query)["query"][0]
+    assert query.endswith("AND FIRST_PDATE:[2024-01-01 TO 2024-12-31]")
+    # Online and issue dates map to their own fields; an open end uses the bound.
+    body["filters"] = {"publication_from": "2025-06-01", "publication_date_type": "online"}
+    plan = plan_input(JobRequest.model_validate(body))
+    assert plan.start_url is not None
+    query = parse_qs(urlsplit(plan.start_url).query)["query"][0]
+    assert query.endswith("AND E_PDATE:[2025-06-01 TO 2100-12-31]")
+    # A date without its type, a journal or an article type is refused, not ignored.
+    for refused in (
+        {"publication_from": "2024-01-01"},
+        {"journal": "Biogeosciences"},
+        {"article_types": ["review"]},
+    ):
+        body["filters"] = refused
+        assert plan_input(JobRequest.model_validate(body)).reason == "live_filters_unavailable"

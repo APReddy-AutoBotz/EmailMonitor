@@ -1,3 +1,7 @@
+## Live Europe PMC searches take a publication date range (WP-3.2)
+
+- A live Europe PMC keyword job can be limited to a publication date range (first publication, online or issue date). Saved searches now repeat on the live source, asking only for articles first published since the previous run. Journal and article-type filters are still refused, not ignored.
+
 ## Research export columns (WP-3.2, part 3)
 
 - Exports can use the "Research contacts" columns of document 93 section 7: name, first and last name, email, role, affiliation, article title, journal, DOI, publication date and year, article URL, where the email was found, evidence excerpt, keyword or source link, licence, status ("New" or "Already exported") and when it was found. Migration `0039_research_export`. Standard exports are unchanged.
