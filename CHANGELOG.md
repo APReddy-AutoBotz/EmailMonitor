@@ -1,3 +1,7 @@
+## Reply decisions, rules only for now (WP-5.2)
+
+- Each stored reply can now be given a bucket. Bounces and automatic replies are settled by rules; everything else goes to "needs a person" unless an owner or admin switches on the external decision provider (Jev) after reading a notice that reply text leaves the deployment. A low-confidence or failed answer also goes to "needs a person". No deployment can call Jev yet.
+
 ## Inbox ingestion, test-only (WP-5.1)
 
 - Each mailbox can now be checked for new mail with "check now". Every message is stored once by its Message-ID. Rules (no AI) mark bounces, auto-replies and real attachments, and link a reply to the campaign message it answers. A hard bounce of an address the organization sent to adds that address to the suppression list. No deployment reads a real mailbox yet; that needs the owner's sign-in and approval.
