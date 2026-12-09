@@ -1,3 +1,7 @@
+## Publisher hosts on the Sources screen (WP-2.4 follow-up)
+
+- The Sources screen lists the organization's publisher hosts. A member who may acquire sources requests an exact host name; an owner or admin approves it with a reference or revokes it, each after a confirmation. The screen uses the existing routes and changes no server or SQL rule; approving a host never changes the egress proxy allow list.
+
 ## Landing-page contacts reach review and the export (WP-2.3, document 98 work package 4)
 
 - Addresses found on an article's landing page join the article's contacts for review, with their page evidence. A page address is linked to an author only when the page names exactly one JATS author with the same name; nothing is accepted without a reviewer.
