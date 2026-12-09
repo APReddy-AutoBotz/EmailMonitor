@@ -22,10 +22,14 @@ ROOT = Path(__file__).resolve().parents[2]
 PROXY_DIR = ROOT / "deploy" / "compose" / "egress-proxy"
 sys.path.insert(0, str(ROOT / "services" / "backend" / "src"))
 
+from emailmonitor.fetching.api_grammar import CROSSREF_HOST  # noqa: E402
 from emailmonitor.fetching.europepmc import HOSTS as EUROPE_PMC_HOSTS  # noqa: E402
 
 # Source id -> host set defined by that connector's code.
-SOURCE_HOSTS: dict[str, frozenset[str]] = {"europe-pmc": EUROPE_PMC_HOSTS}
+SOURCE_HOSTS: dict[str, frozenset[str]] = {
+    "europe-pmc": EUROPE_PMC_HOSTS,
+    "crossref": frozenset({CROSSREF_HOST}),
+}
 
 HOST = re.compile(r"^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
 HEADER = (

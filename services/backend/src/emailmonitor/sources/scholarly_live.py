@@ -244,6 +244,9 @@ class ScholarlyHit(BaseModel):
     title: str | None = Field(default=None, max_length=2000)
     journal: str | None = Field(default=None, max_length=500)
     publication_date: str | None = Field(default=None, max_length=10)
+    # Crossref only: the publisher's landing page as registered by the publisher
+    # (``resource.primary.URL``), https only; never derived from the DOI.
+    landing_url: str | None = Field(default=None, max_length=2048)
 
 
 class OpenAccessLocation(BaseModel):
@@ -401,6 +404,7 @@ class Crossref(ScholarlyClient):
             title=_text(titles[0] if titles else None, 2000),
             journal=_text(journals[0] if journals else None, 500),
             publication_date=published[:10] if published else None,
+            landing_url=_https(((message.get("resource") or {}).get("primary") or {}).get("URL")),
         )
 
 

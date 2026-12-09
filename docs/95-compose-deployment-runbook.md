@@ -51,7 +51,7 @@ services\backend\.venv\Scripts\python.exe scripts\deploy\generate_egress_allowli
 services\backend\.venv\Scripts\python.exe scripts\deploy\generate_egress_allowlist.py --check  # verify
 ```
 
-Inputs: `approved-sources.json` (owner-approved live API sources; their host names come from the connector code, so this file cannot add an arbitrary host) and `approved-publisher-hosts.txt` (owner-approved publisher hosts; decision D2 of 2026-12-06 approved `bg.copernicus.org`, `journals.plos.org`, `www.beilstein-journals.org` and `www.scielo.br`). Today the allowlist is those four hosts plus `www.ebi.ac.uk`. The conditional hosts `www.mdpi.com` and `peerj.com` are added only after their robots.txt and one test article load cleanly through the proxy. A tenant still reaches a publisher host only when its own per-tenant approval allows it (`fetching/publisher_policy.py`).
+Inputs: `approved-sources.json` (owner-approved live API sources; their host names come from the connector code, so this file cannot add an arbitrary host) and `approved-publisher-hosts.txt` (owner-approved publisher hosts; decision D2 of 2026-12-06 approved `bg.copernicus.org`, `journals.plos.org`, `www.beilstein-journals.org` and `www.scielo.br`). Today the allowlist is those four hosts plus `www.ebi.ac.uk` (Europe PMC) and `api.crossref.org` (Crossref, owner decision 2026-12-09, used to find each article's publisher page). The conditional hosts `www.mdpi.com` and `peerj.com` are added only after their robots.txt and one test article load cleanly through the proxy. A tenant still reaches a publisher host only when its own per-tenant approval allows it (`fetching/publisher_policy.py`).
 
 ## Proof of enforcement
 
