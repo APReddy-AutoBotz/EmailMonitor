@@ -133,6 +133,8 @@ class Item(BaseModel):
         "user_cancelled",
         "pagination_committed",
         "quota_exhausted",
+        "target_reached",
+        "time_budget_reached",
     ]
     attempts: int = Field(ge=0, le=3)
     batch_id: UUID | None

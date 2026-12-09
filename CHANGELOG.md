@@ -2,6 +2,22 @@
 
 - The Sources screen lists the organization's publisher hosts. A member who may acquire sources requests an exact host name; an owner or admin approves it with a reference or revokes it, each after a confirmation. The screen uses the existing routes and changes no server or SQL rule; approving a host never changes the egress proxy allow list.
 
+## Saved searches (WP-3.2, part 2)
+
+- A keyword search can be saved from the New extraction form with a name and an optional daily or weekly schedule. "Run now" creates a draft job limited to articles published since the last run, so repeats only look at new work. Migration `0038_saved_searches`. Schedules are recorded with their next run date; running them automatically is not built yet.
+
+## Export new contacts only (WP-3.2, part 1)
+
+- An export can leave out addresses that are already in an earlier export of the same organization ("Only contacts not in an earlier export" on the Exports screen). Revoked or failed exports do not count, and other organizations' exports never do.
+
+## Goal progress on the job page (WP-3.1, part 2)
+
+- The New extraction form has two optional fields: stop after a number of contacts, and a time budget in minutes. The job page shows the goal, contacts found, articles examined, yield, elapsed time and an estimate of the time left, and says why a goal job stopped.
+
+## Jobs stop at a target number of contacts or a time budget (WP-3.1, part 1)
+
+- A job can ask to stop once it has found a set number of contacts, or after a set number of minutes. The database checks this before each next article is started, skips the remaining articles with the reason "target reached" or "time budget reached", and finishes the job. Jobs without a goal behave as before.
+
 ## Landing-page contacts reach review and the export (WP-2.3, document 98 work package 4)
 
 - Addresses found on an article's landing page join the article's contacts for review, with their page evidence. A page address is linked to an author only when the page names exactly one JATS author with the same name; nothing is accepted without a reviewer.

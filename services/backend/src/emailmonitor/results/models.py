@@ -227,6 +227,8 @@ class ExportInput(ArticleSelection):
     include_unresolved: bool = Field(default=False, strict=True)
     include_article_outcomes: bool = Field(default=True, strict=True)
     author_target: Literal["all", "first", "corresponding"] = "all"
+    # WP-3.2 (NR-F10): leave out addresses already in an earlier export of this tenant.
+    new_contacts_only: bool = Field(default=False, strict=True)
     query: str = Field(default="", max_length=100, strict=True)
 
     ttl_seconds: int = Field(default=86400, ge=1, le=86400, strict=True)

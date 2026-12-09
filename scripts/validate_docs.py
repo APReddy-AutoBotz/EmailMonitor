@@ -112,6 +112,7 @@ def main() -> int:
         'progress-snapshot.json': 'progress-snapshot.schema.json',
         'progress-event.json': 'progress-event.schema.json',
         'progress-item.json': 'progress-item.schema.json',
+        'progress-goal.json': 'progress-goal.schema.json',
         'result-contacts.json': 'result-contacts.schema.json',
         'result-outcomes.json': 'result-outcomes.schema.json',
         'export-request.json': 'export-request.schema.json',
