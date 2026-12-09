@@ -92,3 +92,4 @@ Versioning: documents use Git history; public API uses `/api/v1`; event/schema r
 - [97 — Starter list of open-access publisher hosts (D2)](97-publisher-host-starter-list.md)
 - [98 — Landing-page step in live jobs: design](98-landing-page-step-in-live-jobs.md)
 - [99 — Self-host install, backup, restore and upgrade](99-self-host-install-guide.md)
+- [100 — Hosted mode: onboarding, usage statement and support access](100-hosted-mode-runbook.md)

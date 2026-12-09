@@ -18,6 +18,7 @@ from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 from emailmonitor.administration.api import administration_router
 from emailmonitor.associations.api import association_router
 from emailmonitor.config import Settings
+from emailmonitor.hosted.statement import statement_router
 from emailmonitor.identity.oidc import AuthenticationDenied, OIDCProvider
 from emailmonitor.jobs.api import job_router
 from emailmonitor.jobs.saved_searches import saved_search_router
@@ -593,6 +594,9 @@ AND identity_id=:actor
         router.include_router(attention_router(self.database, token, csrf, audit))
         router.include_router(
             dashboard_router(self.database, token, self.reach_clock or (lambda: datetime.now(UTC)))
+        )
+        router.include_router(
+            statement_router(self.database, token, self.reach_clock or (lambda: datetime.now(UTC)))
         )
         router.include_router(
             digest_router(
