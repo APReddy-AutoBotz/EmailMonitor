@@ -2,6 +2,11 @@
 
 - `api.crossref.org` is on the egress proxy allow list. The landing-page step reads the publisher's page link from Crossref and fetches it only through the tenant's approved hosts, robots.txt and pace rules. Tested with replayed replies; not yet used by live jobs.
 
+## Landing-page record per article (WP-2.3, document 98 work package 1)
+
+- Migration `0033_article_page_observations`: one record per live article of the landing page that was looked at, kept only from the article's own work lease, on a host approved for that tenant, with each address inside its evidence excerpt. Records cannot be changed and expire with the article. Not yet written by jobs; nothing is fetched.
+- The packaging check now allows up to 128 migrations in the chain (it stopped at 32).
+
 ## Landing pages parsed in the sandbox (WP-2.3, document 98 work package 2)
 
 - Publisher landing pages are now parsed by the same network-none parser container as JATS (`parse-spool`), not in the worker. The worker sends the page bytes with its URL and digest and accepts only a matching answer. Not yet called by jobs; nothing is fetched.
