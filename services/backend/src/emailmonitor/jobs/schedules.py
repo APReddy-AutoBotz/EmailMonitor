@@ -19,7 +19,7 @@ import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time
 from typing import Literal
 from uuid import UUID, uuid4
 
@@ -30,6 +30,7 @@ from sqlalchemy import Connection, text
 from emailmonitor.jobs.scheduler import Cadence, Due, following, plan, run_tick
 from emailmonitor.monitor.actions import AckResult
 from emailmonitor.monitor.decision_routes import DecisionRunner
+from emailmonitor.monitor.digest import SendOutcome
 from emailmonitor.monitor.inbox import CheckResult
 from emailmonitor.organizations.database import (
     AuthenticationDatabase,
@@ -96,7 +97,7 @@ def schedule_router(
             for row in c.execute(
                 text(
                     f"SELECT {COLUMNS} FROM emailmonitor.schedules "
-                    "WHERE organization_id=:org ORDER BY mailbox_id"
+                    "WHERE organization_id=:org AND kind='inbox_check' ORDER BY mailbox_id"
                 ),
                 {"org": org},
             ).mappings()
@@ -187,6 +188,8 @@ class SchedulerRunner:
     decisions: DecisionRunner
     acknowledge: Callable[[str, UUID], AckResult] | None = None
     clock: Callable[[], datetime] = lambda: datetime.now(UTC)
+    # WP-6.2: the manager digest, sent like "send now" (``monitor.digest.digest_sender``).
+    send_digest: Callable[[str, UUID, Capability], list[SendOutcome]] | None = None
 
     @contextmanager
     def session(self, organization: UUID) -> Iterator[str]:
@@ -209,13 +212,13 @@ class SchedulerRunner:
                 )
 
     def run(self, item: Due) -> str:
-        if item.kind != "inbox_check":
+        if item.kind not in ("inbox_check", "digest"):
             return "unsupported"
+        capability = (
+            Capability.CHECK_INBOX if item.kind == "inbox_check" else Capability.SEND_DIGEST
+        )
         with self.session(item.organization) as session:
-            with self.database.tenant(session, item.organization, Capability.CHECK_INBOX) as (
-                c,
-                _,
-            ):
+            with self.database.tenant(session, item.organization, capability) as (c, _):
                 row = (
                     c.execute(
                         text("""SELECT mailbox_id,every,next_due_at FROM emailmonitor.schedules
@@ -229,20 +232,29 @@ WHERE organization_id=:org AND id=:id AND enabled AND next_due_at<=now() FOR UPD
                     return "taken"  # disabled, changed or run by another tick meanwhile
                 # Claimed: the next slot is set before running, so a crash never repeats
                 # a run, and a long outage is caught up once, not backfilled.
+                cadence = Cadence(row["every"])
+                if item.kind == "digest":
+                    hour = c.execute(
+                        text("""SELECT hour_utc FROM emailmonitor.digest_settings
+WHERE organization_id=:org"""),
+                        {"org": item.organization},
+                    ).scalar()
+                    cadence = Cadence(row["every"], "UTC", time(int(hour or 0), 0))
                 c.execute(
                     text("""UPDATE emailmonitor.schedules SET next_due_at=:next,last_run_at=now()
 WHERE organization_id=:org AND id=:id"""),
                     {
                         "org": item.organization,
                         "id": item.target,
-                        "next": following(Cadence(row["every"]), self.clock()),
+                        "next": following(cadence, self.clock()),
                     },
                 )
-            outcome = self.steps(session, item.organization, UUID(str(row["mailbox_id"])))
-            with self.database.tenant(session, item.organization, Capability.CHECK_INBOX) as (
-                c,
-                ctx,
-            ):
+            outcome = (
+                self.steps(session, item.organization, UUID(str(row["mailbox_id"])))
+                if item.kind == "inbox_check"
+                else self.digest(session, item.organization)
+            )
+            with self.database.tenant(session, item.organization, capability) as (c, ctx):
                 c.execute(
                     text("""UPDATE emailmonitor.schedules SET last_outcome=:outcome
 WHERE organization_id=:org AND id=:id"""),
@@ -267,6 +279,21 @@ WHERE organization_id=:org AND id=:id"""),
             except HTTPException:
                 pass  # acknowledgements are off for this deployment
         return "completed"
+
+    def digest(self, session: str, organization: UUID) -> str:
+        if self.send_digest is None:
+            return "sending_off"
+        try:
+            results = self.send_digest(session, organization, Capability.SEND_DIGEST)
+        except HTTPException as error:
+            return {409: "digest_not_ready", 503: "sending_off"}.get(
+                error.status_code, "digest_refused"
+            )
+        outcomes = {result.outcome for result in results}
+        for outcome in ("sent", "already_sent", "skipped_not_seed"):
+            if outcome in outcomes:
+                return outcome
+        return "no_recipients"
 
 
 def run_due(
