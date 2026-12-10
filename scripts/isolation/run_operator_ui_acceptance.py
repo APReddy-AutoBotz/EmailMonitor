@@ -16,7 +16,13 @@ from fastapi import FastAPI
 from guest_outcome import guest_failure, guest_frame, guest_stage, observed_guest
 from operator_capture import CORE, PRIVACY, Collector
 from operator_ui_asgi import relay
-from operator_ui_protocol import DiagnosticFrame, RequestFrame, encoded_reply, stderr_summary
+from operator_ui_protocol import (
+    UI_REQUEST_CAP,
+    DiagnosticFrame,
+    RequestFrame,
+    encoded_reply,
+    stderr_summary,
+)
 from transport_topology import OWNER_LABEL, docker, remove_owned, require_owner, resource
 
 
@@ -286,7 +292,7 @@ def conversation(
                         if (
                             type(identifier) is not int
                             or identifier != last_identifier + 1
-                            or identifier > 512
+                            or identifier > UI_REQUEST_CAP
                             or len(pending) >= 8
                         ):
                             raise RuntimeError("Bounded ordered UI request identifiers required")

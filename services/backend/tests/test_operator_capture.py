@@ -832,7 +832,7 @@ def test_existing_ci_entry_guards_and_limits_remain_in_source() -> None:
     guest = (root / "scripts/isolation/operator_ui_acceptance.py").read_text()
     assert 'os.environ.get("GITHUB_ACTIONS") != "true"' in host
     assert 'os.environ.get("EM_REQUIRE_OPERATOR_UI") != "true"' in host
-    assert "time.monotonic() + 180" in host and "identifier > 512" in host
+    assert "time.monotonic() + 180" in host and "identifier > UI_REQUEST_CAP" in host
     assert '"--network=none"' in host and '"--cap-drop=ALL"' in host
     assert "chromium_sandbox=True" in guest and "range(100)" in guest
 

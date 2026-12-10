@@ -13,7 +13,7 @@ from artifacts import MAX_BYTES, PackagingRefused, canonical, collect, digest, r
 # to the tree at the time (about 254 entries) and refused the first added module.
 # This explicit, larger entry cap applies to the service package only; the byte cap,
 # path grammar, digests and inventory equality checks are unchanged.
-SERVICE_MAX_FILES = 384
+SERVICE_MAX_FILES = 512
 
 
 def git_blob_digest(body: bytes) -> str:
