@@ -1,3 +1,8 @@
+## Saved searches run on their schedule (document 107)
+
+- A saved search set to daily or weekly now gets its new draft job automatically when it is due, just as if someone pressed "Run now".
+- The job waits as a draft. A person still plans, approves and starts it, so no search runs against a source by itself.
+
 ## Manager digests can now go out on schedule (document 107)
 
 - When an owner or admin switches the reply digest on, it is sent automatically each hour or each day at the chosen time, through the same steps as "send now".

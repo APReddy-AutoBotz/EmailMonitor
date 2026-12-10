@@ -21,7 +21,7 @@ from emailmonitor.config import Settings
 from emailmonitor.hosted.statement import statement_router
 from emailmonitor.identity.oidc import AuthenticationDenied, OIDCProvider
 from emailmonitor.jobs.api import job_router
-from emailmonitor.jobs.saved_searches import saved_search_router
+from emailmonitor.jobs.saved_searches import saved_search_router, saved_search_runner
 from emailmonitor.jobs.schedules import SchedulerRunner, schedule_router
 from emailmonitor.jobs.schedules import audit as schedule_audit
 from emailmonitor.lifecycle.api import lifecycle_router
@@ -138,7 +138,7 @@ class Foundation:
     oauth_http: OAuthHTTP | None = None
     oauth_redirect_uri: str | None = None
 
-    def scheduler_runner(self) -> SchedulerRunner:
+    def scheduler_runner(self, settings: Settings | None = None) -> SchedulerRunner:
         """The scheduler's runner over this deployment's own switches (document 107)."""
         clock = self.reach_clock or (lambda: datetime.now(UTC))
         return SchedulerRunner(
@@ -158,6 +158,9 @@ class Foundation:
             else None,
             clock,
             digest_sender(self.database, schedule_audit, self.mail_sender, clock),
+            saved_search_runner(self.database, settings, schedule_audit)
+            if settings is not None
+            else None,
         )
 
     def router(self, settings: Settings) -> APIRouter:

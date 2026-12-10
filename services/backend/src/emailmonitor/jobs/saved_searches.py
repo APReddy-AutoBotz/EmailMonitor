@@ -5,9 +5,10 @@ creates an ordinary draft job from it through the same ledger as the New extract
 form, so planning, approval and start stay where they are. After the first run, the
 new job asks only for articles published since the previous run (its
 ``publication_from`` moves forward to that date; a later saved bound is kept). The
-schedule (daily or weekly) is stored with the time the next run is due; nothing here
-starts a job on its own. SQL repeats the role, tenant and transition rules in the
-``saved_search_guard`` trigger and row-level security.
+schedule (daily or weekly) is stored with the time the next run is due. When it is
+due, the scheduler (document 107) creates the same draft job as "run now"; nothing
+here plans, approves or starts a job on its own. SQL repeats the role, tenant and
+transition rules in the ``saved_search_guard`` trigger and row-level security.
 """
 
 from __future__ import annotations
@@ -129,6 +130,66 @@ def _row(c: Connection, org: UUID, saved_id: UUID, lock: bool) -> dict[str, obje
     return dict(row)
 
 
+def saved_search_runner(
+    database: Database,
+    settings: Settings,
+    audit: Callable[[Connection, TenantContext, str, UUID], None],
+) -> Callable[[str, UUID, UUID, Capability, datetime | None], dict[str, object]]:
+    """Create the saved search's draft job: "run now" and the scheduler (document 107).
+
+    ``due_at`` is the scheduler's claim: the run happens only while the saved search is
+    still active and due at exactly that time, otherwise ``taken`` (409).
+    """
+
+    def run(
+        session: str,
+        organization_id: UUID,
+        saved_id: UUID,
+        capability: Capability,
+        due_at: datetime | None,
+    ) -> dict[str, object]:
+        with database.tenant(session, organization_id, capability) as (c, _):
+            row = _row(c, organization_id, saved_id, False)
+        if row["state"] != "active":
+            raise HTTPException(409, "Saved search archived")
+        if due_at is not None and row["next_run_at"] != due_at:
+            raise HTTPException(409, "taken")
+        last = row["last_run_at"]
+        saved = row["request"]
+        if not isinstance(saved, dict):
+            raise HTTPException(409, "Saved search request unreadable")
+        job_request = repeat_request(saved, last if isinstance(last, datetime) else None)
+        # One job per saved search and revision: a retried click returns the same job.
+        job = Ledger(database, session, settings).create(
+            organization_id,
+            job_request,
+            f"saved-search:{saved_id}:{row['row_version']}",
+            capability,
+        )
+        with database.tenant(session, organization_id, capability) as (c, ctx):
+            current = _row(c, organization_id, saved_id, True)
+            if current["row_version"] == row["row_version"]:
+                now: datetime = c.execute(text("SELECT now()")).scalar_one()
+                c.execute(
+                    text("""
+UPDATE emailmonitor.saved_searches SET last_run_at=now(),last_job_id=:job,next_run_at=:next
+WHERE organization_id=:org AND id=:id
+"""),
+                    {
+                        "org": organization_id,
+                        "id": saved_id,
+                        "job": job,
+                        "next": next_run(str(current["schedule"]), now),
+                    },
+                )
+                audit(c, ctx, "saved_search.run", saved_id)
+            elif current["last_job_id"] != job:
+                raise HTTPException(409, "Saved search changed; refresh and run again")
+        return {"job_id": str(job), "state": "draft", "since": job_request.filters.publication_from}
+
+    return run
+
+
 def saved_search_router(
     database: Database,
     token: Callable[[Request], str],
@@ -190,42 +251,11 @@ next_run_at) VALUES(:id,:org,:name,CAST(:request AS jsonb),:schedule,'active',:a
             audit(c, ctx, "saved_search.created", saved_id)
             return SavedSearch.model_validate(_row(c, organization_id, saved_id, False))
 
+    run_saved = saved_search_runner(database, settings, audit)
+
     @router.post(base + "/{saved_id}/run", status_code=201)
     def run(request: Request, organization_id: UUID, saved_id: UUID) -> dict[str, object]:
-        session = csrf(request)
-        with database.tenant(session, organization_id, Capability.ACQUIRE_SOURCE) as (c, _):
-            row = _row(c, organization_id, saved_id, False)
-        if row["state"] != "active":
-            raise HTTPException(409, "Saved search archived")
-        last = row["last_run_at"]
-        saved = row["request"]
-        if not isinstance(saved, dict):
-            raise HTTPException(409, "Saved search request unreadable")
-        job_request = repeat_request(saved, last if isinstance(last, datetime) else None)
-        # One job per saved search and revision: a retried click returns the same job.
-        job = Ledger(database, session, settings).create(
-            organization_id, job_request, f"saved-search:{saved_id}:{row['row_version']}"
-        )
-        with database.tenant(session, organization_id, Capability.ACQUIRE_SOURCE) as (c, ctx):
-            current = _row(c, organization_id, saved_id, True)
-            if current["row_version"] == row["row_version"]:
-                now: datetime = c.execute(text("SELECT now()")).scalar_one()
-                c.execute(
-                    text("""
-UPDATE emailmonitor.saved_searches SET last_run_at=now(),last_job_id=:job,next_run_at=:next
-WHERE organization_id=:org AND id=:id
-"""),
-                    {
-                        "org": organization_id,
-                        "id": saved_id,
-                        "job": job,
-                        "next": next_run(str(current["schedule"]), now),
-                    },
-                )
-                audit(c, ctx, "saved_search.run", saved_id)
-            elif current["last_job_id"] != job:
-                raise HTTPException(409, "Saved search changed; refresh and run again")
-        return {"job_id": str(job), "state": "draft", "since": job_request.filters.publication_from}
+        return run_saved(csrf(request), organization_id, saved_id, Capability.ACQUIRE_SOURCE, None)
 
     @router.post(base + "/{saved_id}/schedule")
     def reschedule(

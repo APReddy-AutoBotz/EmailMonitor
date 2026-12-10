@@ -190,6 +190,10 @@ class SchedulerRunner:
     clock: Callable[[], datetime] = lambda: datetime.now(UTC)
     # WP-6.2: the manager digest, sent like "send now" (``monitor.digest.digest_sender``).
     send_digest: Callable[[str, UUID, Capability], list[SendOutcome]] | None = None
+    # WP-3.2: a due saved search's draft job, as "run now" creates it.
+    run_saved_search: (
+        Callable[[str, UUID, UUID, Capability, datetime | None], dict[str, object]] | None
+    ) = None
 
     @contextmanager
     def session(self, organization: UUID) -> Iterator[str]:
@@ -212,6 +216,8 @@ class SchedulerRunner:
                 )
 
     def run(self, item: Due) -> str:
+        if item.kind == "saved_search":
+            return self.saved_search(item)
         if item.kind not in ("inbox_check", "digest"):
             return "unsupported"
         capability = (
@@ -279,6 +285,33 @@ WHERE organization_id=:org AND id=:id"""),
             except HTTPException:
                 pass  # acknowledgements are off for this deployment
         return "completed"
+
+    def saved_search(self, item: Due) -> str:
+        """Create the draft job; the saved search itself records the run and next due."""
+        if self.run_saved_search is None:
+            return "unsupported"
+        with self.session(item.organization) as session:
+            try:
+                self.run_saved_search(
+                    session,
+                    item.organization,
+                    item.target,
+                    Capability.RUN_SAVED_SEARCH,
+                    item.due_at,
+                )
+                outcome = "draft_created"
+            except HTTPException as error:
+                if error.status_code == 409 and error.detail == "taken":
+                    return "taken"
+                outcome = {409: "saved_search_refused", 404: "saved_search_missing"}.get(
+                    error.status_code, "saved_search_refused"
+                )
+            with self.database.tenant(session, item.organization, Capability.RUN_SAVED_SEARCH) as (
+                c,
+                ctx,
+            ):
+                audit(c, ctx, "schedule.ran", item.target)
+            return outcome
 
     def digest(self, session: str, organization: UUID) -> str:
         if self.send_digest is None:
