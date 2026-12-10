@@ -1,0 +1,36 @@
+name: Self-host lifecycle dry run
+
+on:
+  pull_request:
+    paths:
+      - "scripts/selfhost/**"
+      - "services/backend/migrations/**"
+      - "deploy/compose/**"
+      - ".github/workflows/selfhost-dry-run.yml"
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: selfhost-dry-run-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dry-run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install pinned tooling and locked dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/tooling"
+          "$RUNNER_TEMP/tooling/bin/python" -m pip install uv==0.12.23
+          echo "$RUNNER_TEMP/tooling/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/tooling/bin/uv" sync --project services/backend --locked
+      - name: Install, back up, restore into a fresh cluster and upgrade (pinned postgres image)
+        run: uv run --project services/backend python scripts/selfhost/dry_run.py --mode docker
