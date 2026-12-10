@@ -1,5 +1,6 @@
 """Synthetic UI diagnostic RPC grammar; never a general network proxy."""
 
+import asyncio
 import base64
 import json
 import re
@@ -739,6 +740,22 @@ class LoginTimingTrace(BaseModel):
     total_ms: int = Field(ge=0, le=60000)
     phase_ms: int = Field(ge=0, le=60000)
     callback_fulfilled_ms: int | None = Field(default=None, ge=0, le=60000)
+    # The longest the event loop was late for a 250 ms tick during this login. A
+    # large value means a blocked loop delayed cancellation; a small one means the
+    # wait was on the relay or the browser.
+    loop_lag_ms: int | None = Field(default=None, ge=0, le=60000)
+
+
+LAG_TICK_S = 0.25
+
+
+async def sample_loop_lag(timing: "LoginTiming", tick: float = LAG_TICK_S) -> None:
+    """Record how late each tick runs; cancel the task to stop."""
+    loop = asyncio.get_running_loop()
+    while True:
+        before = loop.time()
+        await asyncio.sleep(tick)
+        timing.lag(loop.time() - before - tick)
 
 
 @dataclass
@@ -747,11 +764,18 @@ class LoginTiming:
     started: float | None = None
     phase_started: float | None = None
     callback_fulfilled: float | None = None
+    loop_lag: float | None = None
 
     def begin(self) -> None:
         self.started = self.clock()
         self.phase_started = self.started
         self.callback_fulfilled = None
+        self.loop_lag = None
+
+    def lag(self, value: float) -> None:
+        late = max(0.0, value)
+        if self.loop_lag is None or late > self.loop_lag:
+            self.loop_lag = late
 
     def phase(self) -> None:
         self.phase_started = self.clock()
@@ -773,6 +797,9 @@ class LoginTiming:
             phase_ms=milliseconds(now, self.phase_started),
             callback_fulfilled_ms=milliseconds(self.callback_fulfilled, self.started)
             if self.callback_fulfilled is not None
+            else None,
+            loop_lag_ms=min(60000, int(self.loop_lag * 1000))
+            if self.loop_lag is not None
             else None,
         )
 

@@ -320,7 +320,8 @@ def _login_timing(trace: Trace | None) -> str:
     fulfilled = (
         str(value.callback_fulfilled_ms) if value.callback_fulfilled_ms is not None else "none"
     )
-    return f"total_{value.total_ms}-phase_{value.phase_ms}-fulfilled_{fulfilled}"
+    lag = f"-lag_{value.loop_lag_ms}" if value.loop_lag_ms is not None else ""
+    return f"total_{value.total_ms}-phase_{value.phase_ms}-fulfilled_{fulfilled}{lag}"
 
 
 def case_login_timing() -> str:

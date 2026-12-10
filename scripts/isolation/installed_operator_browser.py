@@ -31,6 +31,7 @@ from operator_ui_protocol import (
     InstalledReason,
     LoginTiming,
     failure_reason,
+    sample_loop_lag,
 )
 from playwright.async_api import Error, Page, Request, Route, async_playwright, expect
 
@@ -199,6 +200,7 @@ async def main() -> None:
     diagnostics = InstalledDiagnostics()
     login_phase: InstalledLoginPhase | None = None
     login_timing = LoginTiming()
+    lag_sampler: asyncio.Task[None] | None = None
     callback_delivery = CallbackDeliveryTrace()
     callback_target: str | None = None
     login_reason: InstalledReason = "installed_login_failed"
@@ -542,6 +544,8 @@ async def main() -> None:
                     redirects.finish()
                     login_phase = None
 
+            # Loop lag during sign-in tells a blocked event loop from a slow relay.
+            lag_sampler = asyncio.create_task(sample_loop_lag(login_timing))
             checkpoint("assets_session")
             await page.goto(api, wait_until="domcontentloaded")
             await login()
@@ -946,6 +950,8 @@ async def main() -> None:
         )
         raise RuntimeError("Installed browser journey failed: " + fixed["error"]) from None
     finally:
+        if lag_sampler is not None:
+            lag_sampler.cancel()
         receiver.cancel()
         await asyncio.gather(receiver, return_exceptions=True)
 

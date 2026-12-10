@@ -1,3 +1,7 @@
+## Measure why the installed sign-in check sometimes times out (CI diagnostics)
+
+- The automatic sign-in check in CI sometimes fails on a busy test machine, even for changes that don't touch sign-in. It now also measures how late the test program itself was during sign-in. The next failure will show whether the program was stuck or whether it was waiting on the app. Nothing in the app changes.
+
 ## Automatic inbox checks can now run on their own, still off by default (document 107)
 
 - Setting up an organization now also creates its scheduler identity.
