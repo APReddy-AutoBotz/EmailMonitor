@@ -5,6 +5,7 @@ import os
 import subprocess
 import time
 from pathlib import Path
+from typing import Any
 
 IMAGE = "emailmonitor-parser-diagnostic:local"
 
@@ -96,6 +97,52 @@ def settled_oom(identifier: str, state: dict[str, object]) -> dict[str, object]:
     return state
 
 
+MIB = 1024 * 1024
+MEMORY_LIMIT = 128 * MIB
+# The probe reports the cgroup limit it runs under, then every 8 MiB it holds.
+OOM_PROBE = (
+    "import sys\n"
+    "try:\n"
+    "    limit = open('/sys/fs/cgroup/memory.max').read().strip()\n"
+    "except OSError:\n"
+    "    limit = 'unknown'\n"
+    "print('limit ' + limit, flush=True)\n"
+    "chunks = []\n"
+    "while True:\n"
+    "    chunks.append(bytearray(8 * 1024 * 1024))\n"
+    "    print('allocated %d' % (len(chunks) * 8 * 1024 * 1024), flush=True)\n"
+)
+
+
+def memory_enforcement(state: dict[str, Any], stdout: str) -> str | None:
+    """Name the evidence that the 128 MiB limit stopped the probe, or None.
+
+    Docker records OOMKilled from a separately delivered OOM event. On some
+    runners that event is lost and the container shows exit 137 with
+    OOMKilled false even after the settle window. In that case the probe's own
+    output must show it ran under the exact cgroup v2 limit, was holding real
+    memory, and was killed before it could hold more than the limit.
+    """
+    if state.get("Running") is not False or state.get("ExitCode") != 137:
+        return None
+    if state.get("OOMKilled") is True:
+        return "docker_flag"
+    if state.get("OOMKilled") is not False:
+        return None
+    lines = stdout.splitlines()
+    if not lines or lines[0] != "limit " + str(MEMORY_LIMIT) or len(lines) > 64:
+        return None
+    held = 0
+    for line in lines[1:]:
+        prefix, _, value = line.partition(" ")
+        if prefix != "allocated" or not value.isdigit() or int(value) != held + 8 * MIB:
+            return None
+        held = int(value)
+    if not 64 * MIB <= held < MEMORY_LIMIT:
+        return None
+    return "cgroup_probe"
+
+
 def run(command: list[str], *, expected_oom: bool = False) -> dict[str, object]:
     if expected_oom:
         report_oom("parser_oom_phase", "create")
@@ -156,16 +203,14 @@ def run(command: list[str], *, expected_oom: bool = False) -> dict[str, object]:
         if expected_oom:
             report_oom("parser_oom_phase", "state_inspect")
         after = json.loads(docker("inspect", identifier).stdout)[0]["State"]
+        enforcement: str | None = None
         if expected_oom:
             report_oom("parser_oom_phase", "settle")
             after = settled_oom(identifier, after)
             report_oom("parser_oom_phase", "verify")
             report_oom_state(after)
-            if (
-                after.get("Running") is not False
-                or after["OOMKilled"] is not True
-                or after["ExitCode"] != 137
-            ):
+            enforcement = memory_enforcement(after, started.stdout)
+            if enforcement is None:
                 raise RuntimeError(
                     "Actual memory enforcement not established: "
                     + json.dumps(
@@ -186,6 +231,12 @@ def run(command: list[str], *, expected_oom: bool = False) -> dict[str, object]:
             print(json.dumps(evidence))
         if expected_oom:
             report_oom("parser_oom_phase", "complete")
+        if expected_oom and enforcement == "cgroup_probe":
+            return {
+                "oom_killed": after["OOMKilled"],
+                "exit_code": after["ExitCode"],
+                "enforcement": enforcement,
+            }
         return {"oom_killed": after["OOMKilled"], "exit_code": after["ExitCode"]}
     finally:
         if expected_oom:
@@ -226,7 +277,7 @@ def execute(root: Path) -> None:
         # The same network-none memory limit remains an actual mandatory test.
         stage = "oom"
         evidence = run(
-            ["python", "-c", "chunks=[]\nwhile True: chunks.append(bytearray(8 * 1024 * 1024))"],
+            ["python", "-c", OOM_PROBE],
             expected_oom=True,
         )
         print(json.dumps({"diagnostic": "parser-memory-limit", **evidence}))
