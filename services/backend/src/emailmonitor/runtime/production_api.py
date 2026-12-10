@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from fastapi import FastAPI
 
     from emailmonitor.identity.oidc import OIDCProvider
+    from emailmonitor.jobs.schedules import SchedulerLoop
 
 EGRESS_PROXY = "http://egress-proxy:3128"
 _DNS = re.compile(
@@ -98,6 +99,9 @@ class ProductionAPI(BaseModel):
     egress_proxy: Literal["http://egress-proxy:3128"]
     live_sources: frozenset[LiveSource] = frozenset()
     live_approval_reference: str | None = None
+    # Document 107: run due schedules once a minute inside this API process. Off by
+    # default; each schedule is also off until an owner or admin enables it (S3).
+    scheduler: bool = False
 
     @model_validator(mode="after")
     def boundary(self) -> ProductionAPI:
@@ -166,6 +170,7 @@ def production_service_api(config: ProductionAPI, provider: OIDCProvider) -> Ite
         raise ValueError("Same-origin API callback required")
     bindings = validated.bindings
     database = authentication = None
+    loop: SchedulerLoop | None = None
     admission = _Admission()
     try:
         database = Database(validated.runtime_database_url)
@@ -231,9 +236,16 @@ def production_service_api(config: ProductionAPI, provider: OIDCProvider) -> Ite
                 headers={"Cache-Control": "no-store"},
             )
 
+        if validated.scheduler:
+            from emailmonitor.jobs.schedules import SchedulerLoop
+
+            loop = SchedulerLoop(authentication, foundation.scheduler_runner())
+            loop.start()
         yield application
     finally:
         admission.active = False
+        if loop is not None:
+            loop.stop()
         try:
             if authentication is not None:
                 authentication.engine.dispose()

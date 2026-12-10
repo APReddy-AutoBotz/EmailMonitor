@@ -15,6 +15,7 @@ default, and a schedule is off until a person enables it (S3).
 from __future__ import annotations
 
 import secrets
+import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -277,3 +278,60 @@ def run_due(
 ) -> dict[str, int]:
     """One tick: a fair, bounded batch of what is due, each item on its own."""
     return run_tick(runner, plan(due_items(authentication), now, limit, per_tenant))
+
+
+class SchedulerLoop:
+    """Run ``run_due`` once a minute on a daemon thread, off unless configured.
+
+    The API process owns it, so the scheduler uses exactly the composition (pools,
+    providers and switches) the manual routes use. Ticks never overlap; a failed tick
+    only counts an error and the next minute tries again. ``stop`` waits for the
+    current tick, so a shutdown never cuts a run in half.
+    """
+
+    def __init__(
+        self,
+        authentication: AuthenticationDatabase,
+        runner: SchedulerRunner,
+        clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        interval: float = 60.0,
+    ) -> None:
+        if not 1.0 <= interval <= 3600.0:
+            raise ValueError("Tick interval is 1 second to 1 hour")
+        self.authentication = authentication
+        self.runner = runner
+        self.clock = clock
+        self.interval = interval
+        self.ticks = 0
+        self.errors = 0
+        self.last: dict[str, int] = {}
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def tick(self) -> dict[str, int]:
+        try:
+            self.last = run_due(self.authentication, self.runner, self.clock())
+        except Exception:
+            # Fixed count only: never a URL, a statement or a tenant's data in a log.
+            self.errors += 1
+            self.last = {}
+        self.ticks += 1
+        return self.last
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            self.tick()
+            self._stop.wait(self.interval)
+
+    def start(self) -> None:
+        if self._thread is not None:
+            raise RuntimeError("Scheduler loop already started")
+        self._thread = threading.Thread(
+            target=self._run, name="emailmonitor-scheduler", daemon=True
+        )
+        self._thread.start()
+
+    def stop(self, timeout: float = 30.0) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout)

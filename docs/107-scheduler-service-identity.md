@@ -73,13 +73,16 @@ Today every write to tenant data goes through `Database.tenant(token, …)`. Tha
 
 The manual routes now call shared functions (`mailbox_checker`, `decision_runner`, `acknowledgement_runner`), so the scheduler and a person run the same code.
 
+## The tick and provisioning
+
+Instead of a separate Celery beat process, the API process runs the tick: with `"scheduler": true` in `api.json` (written by `provision tenant --scheduler`, off by default), `SchedulerLoop` calls `run_due` once a minute on a background thread, with the same pools, providers and switches the manual routes use. A failed tick counts an error and the next minute tries again; shutdown waits for the current tick. `provision tenant` now calls `provision_scheduler` for the tenant (idempotent) and prints the `scheduler_identity`. This needs no new container, broker queue or login, and until the owner approves the Microsoft 365 hosts an enabled schedule only records `reading_off`.
+
 ## Not built yet (partial)
 
-1. **Beat process.** No Celery beat entry calls `run_due` every minute. Wiring it into the self-host compose file is the next step; until then a tick only runs from a test.
-2. **Provisioning step.** `provision_scheduler` exists, but the self-host provisioning script does not call it yet for each tenant.
-3. **Digests and saved searches.** The table accepts only `inbox_check`. The digest (WP-6.2) and saved searches (WP-3.2) follow the same pattern in later steps.
-4. **UI.** No screen turns schedules on or off yet; the routes are ready.
+1. **Digests and saved searches.** The table accepts only `inbox_check`. The digest (WP-6.2) and saved searches (WP-3.2) follow the same pattern in later steps.
+2. **UI.** No screen turns schedules on or off yet; the routes are ready.
+3. **One API process.** The loop runs inside the API. A deployment with several API replicas would run one loop each; claims are row-locked and compare `next_due_at`, so an item still runs once, but the extra loops only add load. The self-host stack runs one API.
 
 ## Tests
 
-`services/backend/tests/test_scheduler_tenant.py` (2 tests, two tenants): schedules are owner or admin only and off by default, revisions are checked, each tenant's due schedule runs only that tenant's mailbox as that tenant's scheduler, rows and audit events name the scheduler, sessions last at most 5 minutes and are revoked, a scheduler session reaches no browser route and no other tenant, cannot change schedules, seed addresses or campaigns, the scheduler membership is hidden and cannot be assigned or changed, a suspended tenant is never due and gets no session, and the runtime cannot provision or mint.
+`services/backend/tests/test_scheduler_loop.py` (4 tests: a failed tick is counted and the loop goes on, the thread ticks until stopped, the interval is bounded, the API keeps the scheduler off by default). `services/backend/tests/test_production_compose.py` checks that provisioning two tenants gives each its own scheduler identity, a member of that tenant only. `services/backend/tests/test_scheduler_tenant.py` (2 tests, two tenants): schedules are owner or admin only and off by default, revisions are checked, each tenant's due schedule runs only that tenant's mailbox as that tenant's scheduler, rows and audit events name the scheduler, sessions last at most 5 minutes and are revoked, a scheduler session reaches no browser route and no other tenant, cannot change schedules, seed addresses or campaigns, the scheduler membership is hidden and cannot be assigned or changed, a suspended tenant is never due and gets no session, and the runtime cannot provision or mint.
