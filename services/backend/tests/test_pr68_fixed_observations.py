@@ -17,6 +17,7 @@ import test_installed_operator_acceptance as installed
 import test_installed_xml_acceptance as xml
 from emailmonitor.runtime import entrypoint, service_publisher
 from emailmonitor.runtime.publisher import PublisherError
+from operator_ui_protocol import UI_REQUEST_CAP
 from playwright._impl._connection import Channel as PlaywrightChannel
 from playwright._impl._connection import Connection
 
@@ -26,7 +27,7 @@ def test_event_error_preserves_exact_refusal_bit(at_limit: bool) -> None:
     async def run() -> None:
         channel = guest.Channel()
         if at_limit:
-            channel.identifier = 512
+            channel.identifier = UI_REQUEST_CAP
             with pytest.raises(
                 RuntimeError, match="^UI diagnostic request cap exceeded$"
             ) as caught:
@@ -57,7 +58,7 @@ def test_event_error_preserves_exact_refusal_bit(at_limit: bool) -> None:
         capture.record(reraised.value)
         result = capture.result(reraised.value)
         assert result is not None and result.request_limit_refused is at_limit
-        assert channel.identifier == (512 if at_limit else 0)
+        assert channel.identifier == (UI_REQUEST_CAP if at_limit else 0)
 
     asyncio.run(run())
 
@@ -68,7 +69,7 @@ def test_after_admission_refusal_preserves_capacity() -> None:
 
         class ControlledCapacity:
             async def acquire(self) -> None:
-                channel.identifier = 512
+                channel.identifier = UI_REQUEST_CAP
 
             def release(self) -> None:
                 pass

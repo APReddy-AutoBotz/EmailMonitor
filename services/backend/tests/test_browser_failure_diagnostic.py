@@ -11,7 +11,12 @@ from unittest.mock import AsyncMock
 
 import operator_ui_acceptance as guest
 import pytest
-from operator_ui_protocol import BrowserFailureTrace, DiagnosticFrame, failure_reason
+from operator_ui_protocol import (
+    UI_REQUEST_CAP,
+    BrowserFailureTrace,
+    DiagnosticFrame,
+    failure_reason,
+)
 from playwright.async_api import Error, Locator, Page
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 from pydantic import ValidationError
@@ -199,7 +204,7 @@ def test_actual_helper_source_loaded_under_installed_alias_records_coordinate(
 
     async def scenario() -> None:
         if limit_refused:
-            channel.identifier = 512
+            channel.identifier = UI_REQUEST_CAP
             with pytest.raises(RuntimeError, match="^UI diagnostic request cap exceeded$"):
                 await channel.request({"kind": "control"})
         async with alias.capture_browser_failure(capture):

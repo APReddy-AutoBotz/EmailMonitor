@@ -8,6 +8,7 @@ from uuid import UUID
 import pytest
 from operator_ui_protocol import (
     OPERATOR_CORE_FLAGS,
+    UI_REQUEST_CAP,
     validate_journey,
     validate_operator_aggregate,
     validate_operator_core,
@@ -96,7 +97,7 @@ def test_every_privacy_flag_is_required(flag: str) -> None:
         validate_operator_aggregate(core(), item, JOB, COMMIT, TREE)
 
 
-@pytest.mark.parametrize("count", [0, 513, -1, True, "100", None])
+@pytest.mark.parametrize("count", [0, UI_REQUEST_CAP + 1, -1, True, "100", None])
 @pytest.mark.parametrize("which", ["core", "privacy"])
 def test_each_guest_must_report_its_own_bounded_numeric_count(count: object, which: str) -> None:
     a, b = core(), privacy()
