@@ -1,3 +1,7 @@
+## Service package file cap raised to 512 (accepted by the owner, 2026-12-10)
+
+- The deployed service package holds 383 of its 384 allowed files, so the next modules (Outlook and Gmail sign-in, the scheduler) would be refused when packaged. The cap goes up to 512. The 16 MB size cap and the file-by-file checks are unchanged. The owner accepted it on 2026-12-10; document 19 records it.
+
 ## End-to-end flow test, and a privacy gap it found
 
 - One test now runs the whole product in two tenants at once: search, contacts with evidence, export, a seed-only campaign, inbox ingestion, reply decisions, automatic suppression, the attention queue, a follow-up campaign, the reply dashboard and the usage statement. Both tenants find the same researchers. Each step checks that a reply, unsubscribe, bounce or privacy request in one tenant changes nothing in the other.

@@ -126,7 +126,7 @@ Open decision (owner): which OA APIs may be called live, with what contact ident
 
 ### 2026-11-14 — Service package entry cap
 
-The authored-source service package shared the metadata package's 256-entry cap while already holding about 254 entries (every tracked backend module, contracts, migrations, notices, web assets and the fixed fixture corpus). The first Open Access module pushed it over, and since `a0f49c7` the `backend` and `installed-operator` CI gates failed in preparation with `package_cap_refused` before running any test. The service package now has its own explicit cap (`SERVICE_MAX_FILES = 384`, `scripts/packaging/service_artifacts.py`), passed explicitly to `archive`/`materialize` for that package only. The 16 MB byte cap, path grammar, digest and inventory-equality checks, and the metadata/XML package caps are unchanged. Owner review requested; a smaller cap would require excluding preview-only modules from the service package. **Accepted by the owner on 2026-11-19.**
+The authored-source service package shared the metadata package's 256-entry cap while already holding about 254 entries (every tracked backend module, contracts, migrations, notices, web assets and the fixed fixture corpus). The first Open Access module pushed it over, and since `a0f49c7` the `backend` and `installed-operator` CI gates failed in preparation with `package_cap_refused` before running any test. The service package now has its own explicit cap (`SERVICE_MAX_FILES = 384`, `scripts/packaging/service_artifacts.py`), passed explicitly to `archive`/`materialize` for that package only. The 16 MB byte cap, path grammar, digest and inventory-equality checks, and the metadata/XML package caps are unchanged. Owner review requested; a smaller cap would require excluding preview-only modules from the service package. **Accepted by the owner on 2026-11-19.** On 2026-12-09 the package reached 383 of 384 entries after the Reach and Monitor work. A raise to 512 was proposed, with the byte cap and all other checks unchanged. **Accepted by the owner on 2026-12-10** (decision card in the project thread).
 
 ### 2026-11-19 — Owner decisions on Open Access sources
 
@@ -136,7 +136,7 @@ The owner accepted the following on 2026-11-19 (recommendations presented from d
 2. **OpenAlex is deferred.** It now needs an API key and a usage budget; no key or budget is approved, so it stays fixture-only.
 3. **Crossref polite pool** will use an owner-chosen role mailbox (not a personal address), injected through configuration and never committed. No address has been supplied, so Crossref stays fixture-only until it is.
 4. **Licence stance: allow but flag.** Contacts from articles whose licence is not Creative Commons/public domain (`other`) or cannot be determined (`unknown`) are kept, carry an informational eligibility reason (`license_not_creative_commons` / `license_unknown`) and show the licence class in every export. The flag never changes eligibility. Operator-supplied HTML and PDF documents carry no machine-readable licence and are reported `unknown` (OA-026).
-5. **Service package cap of 384 entries** is accepted as recorded above.
+5. **Service package cap of 384 entries** is accepted as recorded above. The raise to 512 entries was accepted on 2026-12-10.
 
 bioRxiv/medRxiv received no approval and stays fixture-only. Throttles in document 89 remained proposals until the 2026-11-21 decision below; the 5-second fixture-policy floor still applies to every source other than Europe PMC.
 
