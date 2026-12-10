@@ -86,9 +86,26 @@ Migrations only go forward (every `downgrade()` raises). The application refuses
 * The worker and publisher write JSON lines to standard error with counts and reason codes only (document 95). Collect them with the host's log driver.
 * No metrics endpoint is exposed yet; that is follow-up work.
 
+## Lifecycle dry run in CI
+
+`scripts/selfhost/dry_run.py` runs the real `backup` and `restore` code of `ops.py` against two throwaway PostgreSQL clusters. The CI workflow `selfhost-dry-run` uses the pinned `postgres:17.11` image; locally it can use `--mode local --bin <postgres bin>`.
+
+1. Install the previous release: migrate a fresh cluster to `--from-revision` (default `0045_attention_queue`) and add synthetic rows for two tenants.
+2. Take a backup with `ops.backup`.
+3. Restore into a second, empty cluster with `ops.restore --confirm`. This restores the roles and the data, then migrates forward to this release's head, which is the upgrade.
+4. Check that:
+   - the schema is at head;
+   - the seeded rows are unchanged (MD5 per table);
+   - row-level security is still forced;
+   - the runtime role sees no tenant rows without a session;
+   - a second restore into the now non-empty database is refused;
+   - a damaged archive and an archive from a newer release are refused.
+
+`compose stop` and `compose up` are recorded but not run, and the API image is not built. That part is still the owner's PC run below. First local result (PostgreSQL 16, 2026-12-09): every check passed, from `0045_attention_queue` to `0047_usage_statement`.
+
 ## Not done (WP-7.1)
 
-* Running the backup, restore and upgrade commands on an installed stack. The owner's PC run is pending.
+* Running the backup, restore and upgrade commands on a full installed stack, including the image build, `stop`/`up` and the API health check. The owner's PC run is pending. The database part is now covered by the CI dry run above.
 * Signed images and a registry.
 * Encrypting backups inside the tool (today the disk does it).
 * A metrics endpoint.
