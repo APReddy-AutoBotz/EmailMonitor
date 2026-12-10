@@ -23,6 +23,7 @@ from emailmonitor.identity.oidc import AuthenticationDenied, OIDCProvider
 from emailmonitor.jobs.api import job_router
 from emailmonitor.jobs.saved_searches import saved_search_router
 from emailmonitor.lifecycle.api import lifecycle_router
+from emailmonitor.monitor.actions import acknowledgement_router
 from emailmonitor.monitor.dashboard import dashboard_router
 from emailmonitor.monitor.decision_routes import ProviderFor, decision_router
 from emailmonitor.monitor.digest import digest_router
@@ -116,6 +117,8 @@ class Foundation:
     # WP-5.2b: a tenant's daily spend on external decisions; reaching it sends replies
     # to a person. None means no cap, which only tests use.
     decision_daily_cost_cap: float | None = None
+    # WP-5.4b: automatic acknowledgements; off until the owner switches them on.
+    auto_acknowledgements: bool = False
 
     def router(self, settings: Settings) -> APIRouter:
         from emailmonitor.identity.issuer import ConfidentialExchange
@@ -593,6 +596,17 @@ AND identity_id=:actor
                 audit,
                 self.decision_providers or (lambda organization: None),
                 self.decision_daily_cost_cap,
+            )
+        )
+        router.include_router(
+            acknowledgement_router(
+                self.database,
+                token,
+                csrf,
+                audit,
+                self.mail_sender,
+                self.auto_acknowledgements,
+                self.reach_clock or (lambda: datetime.now(UTC)),
             )
         )
         router.include_router(attention_router(self.database, token, csrf, audit))
