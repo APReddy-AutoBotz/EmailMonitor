@@ -79,6 +79,10 @@ def test_domain_warnings_name_each_missing_or_weak_record() -> None:
     assert domain_warnings("journal.example", failing, None) == ["dns_lookup_failed"]
 
 
+def PUBLIC(host: str, port: int) -> list[str]:
+    return ["93.184.216.34"]  # a fixed public answer; nothing is resolved
+
+
 def test_login_check_returns_codes_and_never_the_server_text(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -124,11 +128,11 @@ def test_login_check_returns_codes_and_never_the_server_text(
 
     monkeypatch.setattr(imaplib, "IMAP4_SSL", Imap)
     monkeypatch.setattr(smtplib, "SMTP", Smtp)
-    assert imap_smtp_login(target, SECRET) == "ok"
+    assert imap_smtp_login(target, SECRET, resolve=PUBLIC) == "ok"
     assert calls == ["imap", "smtp", "starttls"]
-    assert imap_smtp_login(target, "wrong") == "imap_login_refused"
+    assert imap_smtp_login(target, "wrong", resolve=PUBLIC) == "imap_login_refused"
     other = dataclasses.replace(target, username="someone")
-    assert imap_smtp_login(other, SECRET) == "smtp_login_refused"
+    assert imap_smtp_login(other, SECRET, resolve=PUBLIC) == "smtp_login_refused"
 
 
 def _client(s: Scenario, **parts: Any) -> APIClient:

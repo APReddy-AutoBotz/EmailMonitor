@@ -1,3 +1,10 @@
+## Security review of mailboxes, campaigns and the inbox (document 102)
+
+- A mailbox's mail server can no longer be an IP address or a name that points inside the deployment, so the login check can't be used to reach internal services.
+- A campaign takes only contacts whose address is exactly one valid address. Sending checks again that each message goes to exactly the one chosen person.
+- Very large incoming messages (over 10 MiB) and messages that can't be read are counted and skipped without stopping the rest. A reply dated in the future is filed at the time it was read.
+- Document 102 lists what was reviewed, what was fixed and five accepted risks for the owner.
+
 ## Service package file cap raised to 512 (accepted by the owner, 2026-12-10)
 
 - The deployed service package holds 383 of its 384 allowed files, so the next modules (Outlook and Gmail sign-in, the scheduler) would be refused when packaged. The cap goes up to 512. The 16 MB size cap and the file-by-file checks are unchanged. The owner accepted it on 2026-12-10; document 19 records it.

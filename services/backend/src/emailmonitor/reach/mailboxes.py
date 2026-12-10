@@ -25,7 +25,13 @@ from sqlalchemy import Connection, text
 
 from emailmonitor.organizations.database import Database, TenantContext
 from emailmonitor.organizations.roles import Capability
-from emailmonitor.reach.checks import LoginProbe, LoginTarget, TxtLookup, domain_warnings
+from emailmonitor.reach.checks import (
+    LoginProbe,
+    LoginTarget,
+    TxtLookup,
+    domain_warnings,
+    is_ip_literal,
+)
 from emailmonitor.reach.secrets import Sealed, SecretBox, SecretUnavailable
 
 Connector = Literal["imap_smtp", "microsoft_graph", "gmail"]
@@ -81,6 +87,15 @@ class MailboxInput(BaseModel):
     @classmethod
     def lower(cls, value: object) -> object:
         return value.strip().lower() if isinstance(value, str) else value
+
+    @field_validator("imap_host", "smtp_host")
+    @classmethod
+    def named_host(cls, value: str | None) -> str | None:
+        # A mail server is named, never an IP literal; the setup check also refuses
+        # names that resolve to private, loopback or link-local addresses.
+        if value is not None and (is_ip_literal(value) or value.rsplit(".", 1)[-1].isdigit()):
+            raise ValueError("A mail server host name is required, not an IP address")
+        return value
 
     @field_validator("display_name", "username")
     @classmethod
