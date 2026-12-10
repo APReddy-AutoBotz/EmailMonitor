@@ -1,0 +1,186 @@
+{
+  "provider": "rules only (no provider)",
+  "items": 204,
+  "decided": 24,
+  "correct": 24,
+  "coverage": 0.1176,
+  "precision": 1.0,
+  "errors": {},
+  "cost": null,
+  "buckets": [
+    {
+      "bucket": "submission",
+      "support": 20,
+      "decided": 0,
+      "correct": 0,
+      "precision": null,
+      "recall": 0.0
+    },
+    {
+      "bucket": "interested",
+      "support": 20,
+      "decided": 0,
+      "correct": 0,
+      "precision": null,
+      "recall": 0.0
+    },
+    {
+      "bucket": "reviewer_accepts",
+      "support": 20,
+      "decided": 0,
+      "correct": 0,
+      "precision": null,
+      "recall": 0.0
+    },
+    {
+      "bucket": "reviewer_declines",
+      "support": 20,
+      "decided": 0,
+      "correct": 0,
+      "precision": null,
+      "recall": 0.0
+    },
+    {
+      "bucket": "question",
+      "support": 20,
+      "decided": 0,
+      "correct": 0,
+      "precision": null,
+      "recall": 0.0
+    },
+    {
+      "bucket": "unsubscribe",
+      "support": 20,
+      "decided": 0,
+      "correct": 0,
+      "precision": null,
+      "recall": 0.0
+    },
+    {
+      "bucket": "out_of_office",
+      "support": 12,
+      "decided": 12,
+      "correct": 12,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    {
+      "bucket": "bounce",
+      "support": 12,
+      "decided": 12,
+      "correct": 12,
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    {
+      "bucket": "complaint",
+      "support": 20,
+      "decided": 0,
+      "correct": 0,
+      "precision": null,
+      "recall": 0.0
+    },
+    {
+      "bucket": "spam",
+      "support": 20,
+      "decided": 0,
+      "correct": 0,
+      "precision": null,
+      "recall": 0.0
+    }
+  ],
+  "confusion": {
+    "bounce": {
+      "bounce": 12
+    },
+    "complaint": {
+      "needs_person": 20
+    },
+    "interested": {
+      "needs_person": 20
+    },
+    "needs_person": {
+      "needs_person": 20
+    },
+    "out_of_office": {
+      "out_of_office": 12
+    },
+    "question": {
+      "needs_person": 20
+    },
+    "reviewer_accepts": {
+      "needs_person": 20
+    },
+    "reviewer_declines": {
+      "needs_person": 20
+    },
+    "spam": {
+      "needs_person": 20
+    },
+    "submission": {
+      "needs_person": 20
+    },
+    "unsubscribe": {
+      "needs_person": 20
+    }
+  },
+  "languages": {
+    "de": {
+      "items": 18,
+      "coverage": 0.1111,
+      "precision": 1.0
+    },
+    "en": {
+      "items": 138,
+      "coverage": 0.1159,
+      "precision": 1.0
+    },
+    "es": {
+      "items": 18,
+      "coverage": 0.1111,
+      "precision": 1.0
+    },
+    "fr": {
+      "items": 18,
+      "coverage": 0.1111,
+      "precision": 1.0
+    },
+    "pt": {
+      "items": 12,
+      "coverage": 0.1667,
+      "precision": 1.0
+    }
+  },
+  "thresholds": {
+    "submission": 0.9,
+    "interested": 0.9,
+    "reviewer_accepts": 0.9,
+    "reviewer_declines": 0.9,
+    "question": 0.9,
+    "unsubscribe": 0.9,
+    "complaint": 0.9,
+    "spam": 0.9
+  },
+  "recommended": {
+    "decide_at_precision_0_90": {
+      "submission": null,
+      "interested": null,
+      "reviewer_accepts": null,
+      "reviewer_declines": null,
+      "question": null,
+      "unsubscribe": null,
+      "complaint": null,
+      "spam": null
+    },
+    "auto_ack_at_precision_0_97": {
+      "submission": null,
+      "interested": null,
+      "reviewer_accepts": null,
+      "reviewer_declines": null,
+      "question": null,
+      "unsubscribe": null,
+      "complaint": null,
+      "spam": null
+    }
+  }
+}
