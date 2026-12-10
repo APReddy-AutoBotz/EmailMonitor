@@ -1,3 +1,9 @@
+## Manager digests can now go out on schedule (document 107)
+
+- When an owner or admin switches the reply digest on, it is sent automatically each hour or each day at the chosen time, through the same steps as "send now".
+- Each period goes once. Until go-live it reaches only seed addresses, and the scheduler can't change the digest settings or add recipients.
+- Nothing is sent from any deployment until sending is switched on at go-live.
+
 ## Turn automatic inbox checks on or off from the mailboxes screen (document 107)
 
 - Each mailbox now shows whether automatic checks are on, how often they run, when the last one ran and what happened, and when the next one is due.
