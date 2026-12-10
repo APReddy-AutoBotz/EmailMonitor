@@ -320,8 +320,17 @@ def _login_timing(trace: Trace | None) -> str:
     fulfilled = (
         str(value.callback_fulfilled_ms) if value.callback_fulfilled_ms is not None else "none"
     )
-    lag = f"-lag_{value.loop_lag_ms}" if value.loop_lag_ms is not None else ""
-    return f"total_{value.total_ms}-phase_{value.phase_ms}-fulfilled_{fulfilled}{lag}"
+    extra = "".join(
+        f"-{label}_{number}"
+        for label, number in (
+            ("lag", value.loop_lag_ms),
+            ("cpu", value.cpu_pressure_pct),
+            ("mem", value.memory_pressure_pct),
+            ("memfull", value.memory_full_pct),
+        )
+        if number is not None
+    )
+    return f"total_{value.total_ms}-phase_{value.phase_ms}-fulfilled_{fulfilled}{extra}"
 
 
 def case_login_timing() -> str:

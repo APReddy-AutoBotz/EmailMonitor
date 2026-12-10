@@ -744,9 +744,48 @@ class LoginTimingTrace(BaseModel):
     # large value means a blocked loop delayed cancellation; a small one means the
     # wait was on the relay or the browser.
     loop_lag_ms: int | None = Field(default=None, ge=0, le=60000)
+    # The container's pressure stall information at failure (cgroup v2, "some" and
+    # "full" avg10, percent). High memory pressure with a long lag means the 512 MiB
+    # browser container is reclaiming; high CPU pressure means the 1-CPU quota.
+    cpu_pressure_pct: int | None = Field(default=None, ge=0, le=100)
+    memory_pressure_pct: int | None = Field(default=None, ge=0, le=100)
+    memory_full_pct: int | None = Field(default=None, ge=0, le=100)
 
 
 LAG_TICK_S = 0.25
+PRESSURE_ROOT = Path("/sys/fs/cgroup")
+
+
+def cgroup_pressure(root: Path = PRESSURE_ROOT) -> dict[str, int]:
+    """avg10 of the container's CPU and memory pressure, as whole percents.
+
+    Missing or unreadable files give an empty result: the values are diagnostics only.
+    """
+    values: dict[str, int] = {}
+    for resource, kinds in (("cpu", ("some",)), ("memory", ("some", "full"))):
+        try:
+            text = (root / f"{resource}.pressure").read_text(encoding="ascii")[:1024]
+        except (OSError, UnicodeDecodeError):
+            continue
+        for line in text.splitlines():
+            parts = line.split()
+            if not parts or parts[0] not in kinds:
+                continue
+            for part in parts[1:]:
+                key, _, value = part.partition("=")
+                if key == "avg10":
+                    try:
+                        number = int(float(value))
+                    except ValueError:
+                        break
+                    name = {
+                        ("cpu", "some"): "cpu_pressure_pct",
+                        ("memory", "some"): "memory_pressure_pct",
+                        ("memory", "full"): "memory_full_pct",
+                    }[(resource, parts[0])]
+                    values[name] = min(100, max(0, number))
+                    break
+    return values
 
 
 async def sample_loop_lag(timing: "LoginTiming", tick: float = LAG_TICK_S) -> None:
@@ -765,6 +804,7 @@ class LoginTiming:
     phase_started: float | None = None
     callback_fulfilled: float | None = None
     loop_lag: float | None = None
+    pressure: Callable[[], dict[str, int]] = dict
 
     def begin(self) -> None:
         self.started = self.clock()
@@ -801,6 +841,7 @@ class LoginTiming:
             loop_lag_ms=min(60000, int(self.loop_lag * 1000))
             if self.loop_lag is not None
             else None,
+            **self.pressure(),
         )
 
 

@@ -99,6 +99,9 @@ def test_login_timing_measures_existing_budget_without_modifying_it() -> None:
         "phase_ms": 6000,
         "callback_fulfilled_ms": 5000,
         "loop_lag_ms": None,  # no sampler ran
+        "cpu_pressure_pct": None,  # no pressure reader given
+        "memory_pressure_pct": None,
+        "memory_full_pct": None,
     }
     timing.fulfilled()
     assert timing.snapshot().callback_fulfilled_ms == 5000

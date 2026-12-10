@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from typing import Any
 
 import pytest
 
@@ -73,3 +74,53 @@ def test_browser_script_samples_during_sign_in_and_stops() -> None:
     start = source.index("lag_sampler = asyncio.create_task(sample_loop_lag(login_timing))")
     assert start < source.index('checkpoint("assets_session")')
     assert "lag_sampler.cancel()" in source[source.rindex("    finally:\n        if lag_sampler") :]
+
+
+def test_cgroup_pressure_reads_avg10_and_ignores_missing_files(tmp_path: Any) -> None:
+    from operator_ui_protocol import LoginTiming, cgroup_pressure
+
+    assert cgroup_pressure(tmp_path) == {}
+    (tmp_path / "cpu.pressure").write_text(
+        "some avg10=37.52 avg60=10.00 avg300=2.00 total=123\n"
+        "full avg10=0.00 avg60=0.00 avg300=0.00 total=0\n",
+        encoding="ascii",
+    )
+    (tmp_path / "memory.pressure").write_text(
+        "some avg10=81.90 avg60=20.00 avg300=4.00 total=9\n"
+        "full avg10=64.10 avg60=15.00 avg300=3.00 total=8\n",
+        encoding="ascii",
+    )
+    values = cgroup_pressure(tmp_path)
+    assert values == {"cpu_pressure_pct": 37, "memory_pressure_pct": 81, "memory_full_pct": 64}
+    (tmp_path / "memory.pressure").write_text("some avg10=oops\n", encoding="ascii")
+    assert cgroup_pressure(tmp_path) == {"cpu_pressure_pct": 37}
+
+    timing = LoginTiming(clock=lambda: 1.0, pressure=lambda: values)
+    timing.begin()
+    trace = timing.snapshot()
+    assert (trace.cpu_pressure_pct, trace.memory_pressure_pct, trace.memory_full_pct) == (
+        37,
+        81,
+        64,
+    )
+
+
+def test_label_adds_pressure_when_measured(monkeypatch: pytest.MonkeyPatch) -> None:
+    import guest_outcome as guest
+    from operator_ui_protocol import LoginTimingTrace
+
+    trace = guest.Trace()
+    trace.login = "callback_document"
+    trace.login_timing = LoginTimingTrace(
+        total_ms=17945,
+        phase_ms=14115,
+        callback_fulfilled_ms=541,
+        loop_lag_ms=10349,
+        cpu_pressure_pct=12,
+        memory_pressure_pct=88,
+        memory_full_pct=70,
+    )
+    monkeypatch.setattr(guest, "_case_trace", trace)
+    assert guest.case_login_timing() == (
+        "total_17945-phase_14115-fulfilled_541-lag_10349-cpu_12-mem_88-memfull_70"
+    )
