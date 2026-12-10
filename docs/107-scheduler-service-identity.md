@@ -1,6 +1,6 @@
-# 107 — Scheduler and its service identity: design for owner review
+# 107 — Scheduler and its service identity
 
-**Status:** Design proposal and a logic-only skeleton, 2026-12-09. **Nothing runs on a schedule.** Building the identity changes the tenant security model, so it waits for the owner's review of the choices below. The skeleton (`jobs/scheduler.py`) computes due times and fair batches and refuses to run anything.
+**Status:** S1 to S3 approved by the owner on 2026-12-10. The identity, the `schedules` table and the inbox-check runner are built (migration 0051, `jobs/schedules.py`). **Nothing runs by itself yet:** no Celery beat process calls `run_due`, every schedule is off until an owner or admin enables it, and reading mail still needs the owner's approval of the outbound connection (`mail_source` is unset in every deployment).
 
 ## The problem
 
@@ -58,3 +58,28 @@ Today every write to tenant data goes through `Database.tenant(token, …)`. Tha
 2. The session minting path and `SchedulerRunner`, which calls the same functions as the manual routes.
 3. Celery beat wiring and a two-tenant test: each tenant's schedules run only in that tenant, and a suspended tenant runs nothing.
 4. UI to enable and disable each schedule.
+
+## What was built (2026-12-10, migration 0051)
+
+| Piece | Where | What it does |
+|---|---|---|
+| Role `scheduler` | `organizations/roles.py`, membership check in 0051 | Holds only `inbox.check`. `HUMAN_ROLES` excludes it, so the membership routes refuse it (422), never list it and cannot change it. |
+| Principal | `emailmonitor.provision_scheduler(org)` | Deployment provisioning only (no runtime or authentication grant). One identity per tenant, issuer `urn:emailmonitor:scheduler`, subject the organization id. Idempotent. A trigger refuses any runtime insert or change of a scheduler membership. |
+| Sessions | `emailmonitor.establish_scheduler_session(org, token, csrf)` | Authentication pool only. A 5-minute session for an active tenant's active scheduler. The runner revokes it when the item ends. `Database.tenant` sets `service_kind='scheduler'` for it. |
+| Schedules | `emailmonitor.schedules`, `GET/POST /organizations/{id}/schedules` | One inbox-check schedule per mailbox, `10_minutes` (default) or `hourly`, off until enabled. Owner or admin only, with revisions. The scheduler may only record a run of an enabled schedule (next due, last run, outcome). Nobody deletes a schedule. |
+| Due list | `emailmonitor.due_schedules(limit)` | Authentication pool only. Identifiers and due times across active tenants; suspended and deleted tenants are never due. |
+| Runner | `jobs/schedules.py` `SchedulerRunner`, `run_due` | Claims the item (sets the next slot first, so a crash never repeats a run and an outage is caught up once), then runs the same functions as the manual routes: check now, decide pending, and acknowledge pending where the deployment switches it on. Records the outcome and audits `schedule.ran` as the scheduler. |
+| Database writes | guards in 0051 | `scheduler` is added only to the inbox writes: stored messages, reply decisions, opening attention items, acknowledgements, and adding a suppression (failed bounce or opt-out). It cannot approve or send campaigns (S2), add seed addresses, change settings or schedules, or manage members. Like every member it can read its own tenant's rows. |
+
+The manual routes now call shared functions (`mailbox_checker`, `decision_runner`, `acknowledgement_runner`), so the scheduler and a person run the same code.
+
+## Not built yet (partial)
+
+1. **Beat process.** No Celery beat entry calls `run_due` every minute. Wiring it into the self-host compose file is the next step; until then a tick only runs from a test.
+2. **Provisioning step.** `provision_scheduler` exists, but the self-host provisioning script does not call it yet for each tenant.
+3. **Digests and saved searches.** The table accepts only `inbox_check`. The digest (WP-6.2) and saved searches (WP-3.2) follow the same pattern in later steps.
+4. **UI.** No screen turns schedules on or off yet; the routes are ready.
+
+## Tests
+
+`services/backend/tests/test_scheduler_tenant.py` (2 tests, two tenants): schedules are owner or admin only and off by default, revisions are checked, each tenant's due schedule runs only that tenant's mailbox as that tenant's scheduler, rows and audit events name the scheduler, sessions last at most 5 minutes and are revoked, a scheduler session reaches no browser route and no other tenant, cannot change schedules, seed addresses or campaigns, the scheduler membership is hidden and cannot be assigned or changed, a suspended tenant is never due and gets no session, and the runtime cannot provision or mint.

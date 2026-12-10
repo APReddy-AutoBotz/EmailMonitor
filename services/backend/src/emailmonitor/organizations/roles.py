@@ -8,6 +8,12 @@ class Role(StrEnum):
     OPERATOR = "operator"
     REVIEWER = "reviewer"
     VIEWER = "viewer"
+    # Document 107 (S1): a tenant's own scheduler service principal. Provisioned by the
+    # deployment only; never assignable to a person through the membership routes.
+    SCHEDULER = "scheduler"
+
+
+HUMAN_ROLES = frozenset(role for role in Role if role is not Role.SCHEDULER)
 
 
 class Capability(StrEnum):
@@ -29,6 +35,7 @@ class Capability(StrEnum):
     MANAGE_DECISIONS = "decision.manage"
     MANAGE_DIGEST = "digest.manage"
     READ_BILLING = "billing.read"
+    MANAGE_SCHEDULES = "schedule.manage"
 
 
 ROLE_CAPABILITIES: dict[Role, frozenset[Capability]] = {
@@ -96,3 +103,10 @@ LIFECYCLE_TRANSITIONS: dict[str, frozenset[str]] = {
 
 for permitted_role in (Role.OWNER, Role.ADMIN, Role.DATA_STEWARD):
     ROLE_CAPABILITIES[permitted_role] |= {Capability.EXPORT_RESULTS}
+
+# Document 107: owner and admin turn schedules on and off. The scheduler role holds
+# exactly the inbox capability (check, decide, acknowledge) and nothing else: it cannot
+# read through the routes, manage anything, approve or send campaigns (S2), or export.
+for permitted_role in (Role.OWNER, Role.ADMIN):
+    ROLE_CAPABILITIES[permitted_role] |= {Capability.MANAGE_SCHEDULES}
+ROLE_CAPABILITIES[Role.SCHEDULER] = frozenset({Capability.CHECK_INBOX})

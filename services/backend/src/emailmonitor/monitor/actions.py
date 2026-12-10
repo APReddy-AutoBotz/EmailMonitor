@@ -250,104 +250,15 @@ RULE_COLUMNS = (
 )
 
 
-def acknowledgement_router(
+def acknowledgement_runner(
     database: Database,
-    token: Callable[[Request], str],
-    csrf: Callable[[Request], str],
     audit: Audit,
     sender: Sender | None = None,
     enabled: bool = False,
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
-) -> APIRouter:
-    """Routes for acknowledgement rules and the explicit acknowledge step."""
-    router = APIRouter()
-    base = "/organizations/{organization_id}"
+) -> Callable[[str, UUID], AckResult]:
+    """The acknowledge step for one tenant session, shared by the route and the scheduler."""
     available = enabled and sender is not None
-
-    @router.get(base + "/acknowledgement-rules")
-    def read_rules(request: Request, organization_id: UUID) -> Rules:
-        with database.tenant(token(request), organization_id, Capability.READ_ORGANIZATION) as (
-            c,
-            _,
-        ):
-            rows = c.execute(
-                text(
-                    f"SELECT {RULE_COLUMNS} FROM emailmonitor.acknowledgement_rules "
-                    "WHERE organization_id=:org ORDER BY bucket"
-                ),
-                {"org": organization_id},
-            ).mappings()
-            return Rules(available=available, rules=[Rule.model_validate(dict(r)) for r in rows])
-
-    @router.post(base + "/acknowledgement-rules")
-    def set_rule(request: Request, organization_id: UUID, body: RuleInput) -> Rules:
-        session = csrf(request)
-        if body.enabled and not available:
-            raise HTTPException(409, "Automatic acknowledgements are off for this deployment")
-        with database.tenant(session, organization_id, Capability.MANAGE_DECISIONS) as (c, ctx):
-            fields = c.execute(
-                text("""SELECT merge_fields FROM emailmonitor.message_template_versions
-WHERE organization_id=:org AND template_id=:template AND version=:version"""),
-                {
-                    "org": organization_id,
-                    "template": body.template_id,
-                    "version": body.template_version,
-                },
-            ).scalar_one_or_none()
-            if fields is None:
-                raise HTTPException(404, "Template version not found")
-            if list(fields):
-                raise HTTPException(422, "An acknowledgement template cannot use merge fields")
-            current = c.execute(
-                text("""SELECT revision FROM emailmonitor.acknowledgement_rules
-WHERE organization_id=:org AND bucket=:bucket FOR UPDATE"""),
-                {"org": organization_id, "bucket": body.bucket},
-            ).scalar_one_or_none()
-            if (current or 0) != body.expected_revision:
-                raise HTTPException(409, "The rule changed; reload it")
-            values = {
-                "org": organization_id,
-                "bucket": body.bucket,
-                "enabled": body.enabled,
-                "template": body.template_id,
-                "version": body.template_version,
-                "minimum": body.min_confidence,
-                "measured": body.measured_precision,
-                "actor": ctx.identity_id,
-            }
-            if current is None:
-                c.execute(
-                    text("""INSERT INTO emailmonitor.acknowledgement_rules(organization_id,bucket,
-enabled,template_id,template_version,min_confidence,measured_precision,updated_by)
-VALUES(:org,:bucket,:enabled,:template,:version,:minimum,:measured,:actor)"""),
-                    values,
-                )
-            else:
-                c.execute(
-                    text("""UPDATE emailmonitor.acknowledgement_rules SET enabled=:enabled,
-template_id=:template,template_version=:version,min_confidence=:minimum,
-measured_precision=:measured,revision=revision+1,updated_by=:actor,updated_at=now()
-WHERE organization_id=:org AND bucket=:bucket"""),
-                    values,
-                )
-            audit(c, ctx, "acknowledgement_rule.changed", organization_id)
-        return read_rules(request, organization_id)
-
-    @router.get(base + "/acknowledgements")
-    def listed(request: Request, organization_id: UUID) -> list[Acknowledgement]:
-        with database.tenant(token(request), organization_id, Capability.READ_ORGANIZATION) as (
-            c,
-            _,
-        ):
-            return [
-                Acknowledgement.model_validate(dict(row))
-                for row in c.execute(
-                    text("""SELECT inbound_message_id,bucket,state,outcome,created_at
-FROM emailmonitor.acknowledgements WHERE organization_id=:org
-ORDER BY created_at DESC, id LIMIT 100"""),
-                    {"org": organization_id},
-                ).mappings()
-            ]
 
     def candidates(c: Connection, org: UUID, since: datetime) -> list[RowMapping]:
         return list(
@@ -517,9 +428,7 @@ VALUES(:id,:org,:message,:bucket,:key,:state,:outcome,:message_id,:actor)"""),
             audit(c, ctx, "reply.acknowledged", message)
             return "sent"
 
-    @router.post(base + "/inbox/acknowledge-pending")
-    def acknowledge_pending(request: Request, organization_id: UUID) -> AckResult:
-        session = csrf(request)
+    def acknowledge_pending(session: str, organization_id: UUID) -> AckResult:
         if not available:
             raise HTTPException(409, "Automatic acknowledgements are off for this deployment")
         now = clock()
@@ -537,5 +446,114 @@ VALUES(:id,:org,:message,:bucket,:key,:state,:outcome,:message_id,:actor)"""),
             result.skipped += outcome == "skipped"
             result.failed += outcome == "failed"
         return result
+
+    return acknowledge_pending
+
+
+def acknowledgement_router(
+    database: Database,
+    token: Callable[[Request], str],
+    csrf: Callable[[Request], str],
+    audit: Audit,
+    sender: Sender | None = None,
+    enabled: bool = False,
+    clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> APIRouter:
+    """Routes for acknowledgement rules and the explicit acknowledge step."""
+    router = APIRouter()
+    base = "/organizations/{organization_id}"
+    available = enabled and sender is not None
+
+    @router.get(base + "/acknowledgement-rules")
+    def read_rules(request: Request, organization_id: UUID) -> Rules:
+        with database.tenant(token(request), organization_id, Capability.READ_ORGANIZATION) as (
+            c,
+            _,
+        ):
+            rows = c.execute(
+                text(
+                    f"SELECT {RULE_COLUMNS} FROM emailmonitor.acknowledgement_rules "
+                    "WHERE organization_id=:org ORDER BY bucket"
+                ),
+                {"org": organization_id},
+            ).mappings()
+            return Rules(available=available, rules=[Rule.model_validate(dict(r)) for r in rows])
+
+    @router.post(base + "/acknowledgement-rules")
+    def set_rule(request: Request, organization_id: UUID, body: RuleInput) -> Rules:
+        session = csrf(request)
+        if body.enabled and not available:
+            raise HTTPException(409, "Automatic acknowledgements are off for this deployment")
+        with database.tenant(session, organization_id, Capability.MANAGE_DECISIONS) as (c, ctx):
+            fields = c.execute(
+                text("""SELECT merge_fields FROM emailmonitor.message_template_versions
+WHERE organization_id=:org AND template_id=:template AND version=:version"""),
+                {
+                    "org": organization_id,
+                    "template": body.template_id,
+                    "version": body.template_version,
+                },
+            ).scalar_one_or_none()
+            if fields is None:
+                raise HTTPException(404, "Template version not found")
+            if list(fields):
+                raise HTTPException(422, "An acknowledgement template cannot use merge fields")
+            current = c.execute(
+                text("""SELECT revision FROM emailmonitor.acknowledgement_rules
+WHERE organization_id=:org AND bucket=:bucket FOR UPDATE"""),
+                {"org": organization_id, "bucket": body.bucket},
+            ).scalar_one_or_none()
+            if (current or 0) != body.expected_revision:
+                raise HTTPException(409, "The rule changed; reload it")
+            values = {
+                "org": organization_id,
+                "bucket": body.bucket,
+                "enabled": body.enabled,
+                "template": body.template_id,
+                "version": body.template_version,
+                "minimum": body.min_confidence,
+                "measured": body.measured_precision,
+                "actor": ctx.identity_id,
+            }
+            if current is None:
+                c.execute(
+                    text("""INSERT INTO emailmonitor.acknowledgement_rules(organization_id,bucket,
+enabled,template_id,template_version,min_confidence,measured_precision,updated_by)
+VALUES(:org,:bucket,:enabled,:template,:version,:minimum,:measured,:actor)"""),
+                    values,
+                )
+            else:
+                c.execute(
+                    text("""UPDATE emailmonitor.acknowledgement_rules SET enabled=:enabled,
+template_id=:template,template_version=:version,min_confidence=:minimum,
+measured_precision=:measured,revision=revision+1,updated_by=:actor,updated_at=now()
+WHERE organization_id=:org AND bucket=:bucket"""),
+                    values,
+                )
+            audit(c, ctx, "acknowledgement_rule.changed", organization_id)
+        return read_rules(request, organization_id)
+
+    @router.get(base + "/acknowledgements")
+    def listed(request: Request, organization_id: UUID) -> list[Acknowledgement]:
+        with database.tenant(token(request), organization_id, Capability.READ_ORGANIZATION) as (
+            c,
+            _,
+        ):
+            return [
+                Acknowledgement.model_validate(dict(row))
+                for row in c.execute(
+                    text("""SELECT inbound_message_id,bucket,state,outcome,created_at
+FROM emailmonitor.acknowledgements WHERE organization_id=:org
+ORDER BY created_at DESC, id LIMIT 100"""),
+                    {"org": organization_id},
+                ).mappings()
+            ]
+
+    pending = acknowledgement_runner(database, audit, sender, enabled, clock)
+
+    @router.post(base + "/inbox/acknowledge-pending")
+    def acknowledge_pending(request: Request, organization_id: UUID) -> AckResult:
+        session = csrf(request)
+        return pending(session, organization_id)
 
     return router

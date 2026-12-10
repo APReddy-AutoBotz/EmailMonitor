@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import Connection, text
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 
@@ -22,12 +22,14 @@ from emailmonitor.hosted.statement import statement_router
 from emailmonitor.identity.oidc import AuthenticationDenied, OIDCProvider
 from emailmonitor.jobs.api import job_router
 from emailmonitor.jobs.saved_searches import saved_search_router
+from emailmonitor.jobs.schedules import SchedulerRunner, schedule_router
+from emailmonitor.jobs.schedules import audit as schedule_audit
 from emailmonitor.lifecycle.api import lifecycle_router
-from emailmonitor.monitor.actions import acknowledgement_router
+from emailmonitor.monitor.actions import acknowledgement_router, acknowledgement_runner
 from emailmonitor.monitor.dashboard import dashboard_router
-from emailmonitor.monitor.decision_routes import ProviderFor, decision_router
+from emailmonitor.monitor.decision_routes import ProviderFor, decision_router, decision_runner
 from emailmonitor.monitor.digest import digest_router
-from emailmonitor.monitor.inbox import MailSource, inbox_router
+from emailmonitor.monitor.inbox import MailSource, inbox_router, mailbox_checker
 from emailmonitor.monitor.queue import attention_router
 from emailmonitor.operator.api import operator_router
 from emailmonitor.organizations.database import (
@@ -38,6 +40,7 @@ from emailmonitor.organizations.database import (
     digest,
 )
 from emailmonitor.organizations.roles import (
+    HUMAN_ROLES,
     LIFECYCLE_TRANSITIONS,
     ROLE_CAPABILITIES,
     Capability,
@@ -72,17 +75,27 @@ def identity_unavailable(error: SQLAlchemyError) -> bool:
     )
 
 
+def _human_role(role: Role) -> Role:
+    if role not in HUMAN_ROLES:
+        raise ValueError("The scheduler role is provisioned by the deployment only")
+    return role
+
+
 class MembershipUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     role: Role
     status: Literal["active", "revoked"]
     expected_revision: int = Field(ge=1)
 
+    _human = field_validator("role")(_human_role)
+
 
 class MembershipCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     identity_id: UUID
     role: Role
+
+    _human = field_validator("role")(_human_role)
 
 
 class OwnerTransfer(BaseModel):
@@ -124,6 +137,27 @@ class Foundation:
     # until the owner approves the provider hosts (document 106).
     oauth_http: OAuthHTTP | None = None
     oauth_redirect_uri: str | None = None
+
+    def scheduler_runner(self) -> SchedulerRunner:
+        """The scheduler's runner over this deployment's own switches (document 107)."""
+        clock = self.reach_clock or (lambda: datetime.now(UTC))
+        return SchedulerRunner(
+            self.authentication,
+            self.database,
+            mailbox_checker(self.database, schedule_audit, self.mail_source, clock),
+            decision_runner(
+                self.database,
+                schedule_audit,
+                self.decision_providers or (lambda organization: None),
+                self.decision_daily_cost_cap,
+            ),
+            acknowledgement_runner(
+                self.database, schedule_audit, self.mail_sender, self.auto_acknowledgements, clock
+            )
+            if self.auto_acknowledgements and self.mail_sender is not None
+            else None,
+            clock,
+        )
 
     def router(self, settings: Settings) -> APIRouter:
         from emailmonitor.identity.issuer import ConfidentialExchange
@@ -387,7 +421,7 @@ emailmonitor.organizations WHERE id=:org
                         text(
                             """
 SELECT identity_id,role,status,row_version FROM emailmonitor.memberships WHERE
-organization_id=:org ORDER BY identity_id
+organization_id=:org AND role<>'scheduler' ORDER BY identity_id
 """
                         ),
                         {"org": organization_id},
@@ -443,7 +477,7 @@ organization_id=:org AND identity_id=:identity FOR UPDATE
                     .mappings()
                     .first()
                 )
-                if member is None:
+                if member is None or member["role"] not in HUMAN_ROLES:
                     raise AuthorizationDenied()
                 if (
                     body.role == Role.OWNER or member["role"] == "owner"
@@ -627,6 +661,11 @@ AND identity_id=:actor
             )
         )
         router.include_router(attention_router(self.database, token, csrf, audit))
+        router.include_router(
+            schedule_router(
+                self.database, token, csrf, self.reach_clock or (lambda: datetime.now(UTC))
+            )
+        )
         router.include_router(
             dashboard_router(self.database, token, self.reach_clock or (lambda: datetime.now(UTC)))
         )

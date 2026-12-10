@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 from uuid import UUID, uuid4
@@ -181,6 +182,92 @@ WHERE organization_id=:org AND inbound_message_id=:message ORDER BY attempt DESC
     return None if value is None else str(value)
 
 
+@dataclass(frozen=True)
+class DecisionRunner:
+    """Decides one stored message, or every pending one, for a tenant session."""
+
+    one: Callable[[str, UUID, UUID], Decision | None]
+    pending: Callable[[str, UUID], PendingResult]
+
+
+def decision_runner(
+    database: Database,
+    audit: Callable[[Connection, TenantContext, str, UUID], None],
+    providers: ProviderFor = lambda organization: None,
+    daily_cost_cap: float | None = None,
+) -> DecisionRunner:
+    """The decision step, shared by the routes and the scheduler."""
+
+    def run_one(session: str, org: UUID, message: UUID) -> Decision | None:
+        with database.tenant(session, org, Capability.CHECK_INBOX) as (c, _):
+            row = (
+                c.execute(
+                    text("""SELECT kind,subject,body_text,from_address
+FROM emailmonitor.inbound_messages
+WHERE organization_id=:org AND id=:id"""),
+                    {"org": org, "id": message},
+                )
+                .mappings()
+                .first()
+            )
+            if row is None:
+                raise HTTPException(404, "Message not found")
+            if _latest(c, org, message) in ("decided", "needs_person"):
+                return None
+            provider, thresholds = _effective(_settings_row(c, org), org, providers)
+            if (
+                provider is not None
+                and daily_cost_cap is not None
+                and _spent_today(c, org) >= daily_cost_cap
+            ):
+                # Over the tenant's daily spend: no external call; a person decides.
+                provider = _CapReached()
+        decision = decide(
+            str(row["kind"]), str(row["subject"]), str(row["body_text"]), provider, thresholds
+        )
+        try:
+            with database.tenant(session, org, Capability.CHECK_INBOX) as (c, ctx):
+                _store(c, ctx, org, message, decision)
+                audit(c, ctx, "reply.decided", message)
+                sender = row["from_address"]
+                apply_actions(
+                    c, ctx, org, message, None if sender is None else str(sender), decision, audit
+                )
+        except IntegrityError as error:
+            raise HTTPException(409, "Another decision was stored at the same time") from error
+        return decision
+
+    def decide_pending(session: str, organization_id: UUID) -> PendingResult:
+        with database.tenant(session, organization_id, Capability.CHECK_INBOX) as (c, _):
+            pending = [
+                row[0]
+                for row in c.execute(
+                    text("""
+SELECT m.id FROM emailmonitor.inbound_messages m
+LEFT JOIN LATERAL (SELECT outcome FROM emailmonitor.reply_decisions d
+  WHERE d.organization_id=m.organization_id AND d.inbound_message_id=m.id
+  ORDER BY attempt DESC LIMIT 1) last ON true
+WHERE m.organization_id=:org AND (last.outcome IS NULL OR last.outcome='provider_error')
+ORDER BY m.received_at LIMIT :limit
+"""),
+                    {"org": organization_id, "limit": PENDING_BATCH},
+                )
+            ]
+        result = PendingResult(
+            considered=len(pending), decided=0, needs_person=0, provider_errors=0
+        )
+        for message in pending:
+            decision = run_one(session, organization_id, message)
+            if decision is None:
+                continue
+            result.decided += decision.outcome == "decided"
+            result.needs_person += decision.outcome == "needs_person"
+            result.provider_errors += decision.outcome == "provider_error"
+        return result
+
+    return DecisionRunner(run_one, decide_pending)
+
+
 def decision_router(
     database: Database,
     token: Callable[[Request], str],
@@ -191,6 +278,8 @@ def decision_router(
 ) -> APIRouter:
     router = APIRouter()
     base = "/organizations/{organization_id}"
+    runner = decision_runner(database, audit, providers, daily_cost_cap)
+    run_one = runner.one
 
     def settings_view(c: Connection, org: UUID) -> DecisionSettings:
         row = _settings_row(c, org)
@@ -279,45 +368,6 @@ WHERE organization_id=:org
             audit(c, ctx, "decision_settings.changed", organization_id)
             return settings_view(c, organization_id)
 
-    def run_one(session: str, org: UUID, message: UUID) -> Decision | None:
-        with database.tenant(session, org, Capability.CHECK_INBOX) as (c, _):
-            row = (
-                c.execute(
-                    text("""SELECT kind,subject,body_text,from_address
-FROM emailmonitor.inbound_messages
-WHERE organization_id=:org AND id=:id"""),
-                    {"org": org, "id": message},
-                )
-                .mappings()
-                .first()
-            )
-            if row is None:
-                raise HTTPException(404, "Message not found")
-            if _latest(c, org, message) in ("decided", "needs_person"):
-                return None
-            provider, thresholds = _effective(_settings_row(c, org), org, providers)
-            if (
-                provider is not None
-                and daily_cost_cap is not None
-                and _spent_today(c, org) >= daily_cost_cap
-            ):
-                # Over the tenant's daily spend: no external call; a person decides.
-                provider = _CapReached()
-        decision = decide(
-            str(row["kind"]), str(row["subject"]), str(row["body_text"]), provider, thresholds
-        )
-        try:
-            with database.tenant(session, org, Capability.CHECK_INBOX) as (c, ctx):
-                _store(c, ctx, org, message, decision)
-                audit(c, ctx, "reply.decided", message)
-                sender = row["from_address"]
-                apply_actions(
-                    c, ctx, org, message, None if sender is None else str(sender), decision, audit
-                )
-        except IntegrityError as error:
-            raise HTTPException(409, "Another decision was stored at the same time") from error
-        return decision
-
     @router.post(base + "/inbox/{message}/decide")
     def decide_one(request: Request, organization_id: UUID, message: UUID) -> StoredDecision:
         session = csrf(request)
@@ -328,32 +378,7 @@ WHERE organization_id=:org AND id=:id"""),
     @router.post(base + "/inbox/decide-pending")
     def decide_pending(request: Request, organization_id: UUID) -> PendingResult:
         session = csrf(request)
-        with database.tenant(session, organization_id, Capability.CHECK_INBOX) as (c, _):
-            pending = [
-                row[0]
-                for row in c.execute(
-                    text("""
-SELECT m.id FROM emailmonitor.inbound_messages m
-LEFT JOIN LATERAL (SELECT outcome FROM emailmonitor.reply_decisions d
-  WHERE d.organization_id=m.organization_id AND d.inbound_message_id=m.id
-  ORDER BY attempt DESC LIMIT 1) last ON true
-WHERE m.organization_id=:org AND (last.outcome IS NULL OR last.outcome='provider_error')
-ORDER BY m.received_at LIMIT :limit
-"""),
-                    {"org": organization_id, "limit": PENDING_BATCH},
-                )
-            ]
-        result = PendingResult(
-            considered=len(pending), decided=0, needs_person=0, provider_errors=0
-        )
-        for message in pending:
-            decision = run_one(session, organization_id, message)
-            if decision is None:
-                continue
-            result.decided += decision.outcome == "decided"
-            result.needs_person += decision.outcome == "needs_person"
-            result.provider_errors += decision.outcome == "provider_error"
-        return result
+        return runner.pending(session, organization_id)
 
     @router.get(base + "/inbox/{message}/decisions")
     def history(request: Request, organization_id: UUID, message: UUID) -> list[StoredDecision]:

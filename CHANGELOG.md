@@ -1,3 +1,9 @@
+## Automatic inbox checks: built, off until switched on (document 107)
+
+- The owner approved the scheduler design. Each organization now has its own "scheduler" identity, so the audit log shows the system, not a person, did the automatic work. It can only do inbox work: read new mail, sort replies and send acknowledgements where those are switched on. It can never approve or send campaigns.
+- An owner or admin can turn automatic inbox checks on for each mailbox, every 10 minutes (default) or hourly. They are off until someone turns them on.
+- Nothing runs by itself yet: the timer that starts the checks, a provisioning step and the screen come next, and reading mail still needs the owner's approval.
+
 ## Scheduler design for review, with its timing logic (document 107)
 
 - Document 107 proposes how automatic inbox checks, digests and saved searches would run without a person. Each organization would get its own narrow "scheduler" identity, so the audit log never says a person did what the system did. Nothing runs on a schedule yet, because the owner needs to review this first.
