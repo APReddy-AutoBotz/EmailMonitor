@@ -133,20 +133,15 @@ VALUES(:org,:address,'bounce',:actor) ON CONFLICT DO NOTHING
     return bool(inserted), campaign is not None, suppressed
 
 
-def inbox_router(
+def mailbox_checker(
     database: Database,
-    token: Callable[[Request], str],
-    csrf: Callable[[Request], str],
     audit: Callable[[Connection, TenantContext, str, UUID], None],
     source: MailSource | None = None,
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
-) -> APIRouter:
-    router = APIRouter()
-    base = "/organizations/{organization_id}"
+) -> Callable[[str, UUID, UUID], CheckResult]:
+    """Runs "check now" for one tenant session; the route and the scheduler share it."""
 
-    @router.post(base + "/mailboxes/{mailbox_id}/check-now")
-    def check_now(request: Request, organization_id: UUID, mailbox_id: UUID) -> CheckResult:
-        session = csrf(request)
+    def check_mailbox(session: str, organization_id: UUID, mailbox_id: UUID) -> CheckResult:
         with database.tenant(session, organization_id, Capability.CHECK_INBOX) as (c, _):
             state = c.execute(
                 text(
@@ -196,6 +191,27 @@ def inbox_router(
                 result.suppressed += suppressed
             audit(c, ctx, "inbox.checked", mailbox_id)
         return result
+
+    return check_mailbox
+
+
+def inbox_router(
+    database: Database,
+    token: Callable[[Request], str],
+    csrf: Callable[[Request], str],
+    audit: Callable[[Connection, TenantContext, str, UUID], None],
+    source: MailSource | None = None,
+    clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> APIRouter:
+    router = APIRouter()
+    base = "/organizations/{organization_id}"
+
+    check_mailbox = mailbox_checker(database, audit, source, clock)
+
+    @router.post(base + "/mailboxes/{mailbox_id}/check-now")
+    def check_now(request: Request, organization_id: UUID, mailbox_id: UUID) -> CheckResult:
+        session = csrf(request)
+        return check_mailbox(session, organization_id, mailbox_id)
 
     @router.get(base + "/inbox")
     def listing(

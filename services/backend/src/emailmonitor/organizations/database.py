@@ -136,13 +136,14 @@ class Database(_ConnectionPool):
                     "SELECT set_config('emailmonitor.session_hash',:token,true), "
                     "set_config('emailmonitor.organization_id',:org,true), "
                     "set_config('emailmonitor.service_delegation','',true), "
-                    "set_config('emailmonitor.service_kind','',true), "
+                    "set_config('emailmonitor.service_kind',:kind,true), "
                     "set_config('emailmonitor.lifecycle_recovery',:recovery,true)"
                 ),
                 {
                     "token": digest(token),
                     "org": str(organization_id),
                     "recovery": str(allow_inactive).lower(),
+                    "kind": "scheduler" if role == Role.SCHEDULER else "",
                 },
             )
             apply_work_binding(connection, organization_id)

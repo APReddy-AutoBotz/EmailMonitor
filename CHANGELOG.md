@@ -1,3 +1,9 @@
+## Automatic inbox checks: built, off until switched on (document 107)
+
+- The owner approved the scheduler design. Each organization now has its own "scheduler" identity, so the audit log shows the system, not a person, did the automatic work. It can only do inbox work: read new mail, sort replies and send acknowledgements where those are switched on. It can never approve or send campaigns.
+- An owner or admin can turn automatic inbox checks on for each mailbox, every 10 minutes (default) or hourly. They are off until someone turns them on.
+- Nothing runs by itself yet: the timer that starts the checks, a provisioning step and the screen come next, and reading mail still needs the owner's approval.
+
 ## Backup, restore and upgrade rehearsed automatically (document 99)
 
 - A new automatic check installs the previous release with sample data for two organizations, backs it up, restores it into a brand-new database, and upgrades it to the current release. It then confirms that nothing changed, that the organizations' data is still separated, and that a damaged or too-new backup is refused. It uses the real backup and restore commands from the install guide. Building and starting the full application is still the run on the owner's PC.
