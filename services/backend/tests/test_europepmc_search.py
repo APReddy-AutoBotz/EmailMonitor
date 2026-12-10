@@ -28,6 +28,24 @@ def test_plan_url_adds_open_access_and_year_clauses() -> None:
     assert params["cursorMark"] == ["*"]
 
 
+def test_newest_first_sorts_by_date_and_keeps_the_exact_grammar() -> None:
+    """WP-3.1: the sort is one trailing clause; paging keeps it and the grammar holds."""
+    from emailmonitor.fetching.safety import europe_pmc_search_query
+    from emailmonitor.sources.europepmc_search import SORT_NEWEST_FIRST, next_page_url
+
+    plain = EuropePmcSearchRequest(query="asthma")
+    newest = EuropePmcSearchRequest(query="asthma", newest_first=True)
+    assert SORT_NEWEST_FIRST not in plain.effective_query()
+    assert newest.effective_query() == "(asthma) AND OPEN_ACCESS:y AND IN_EPMC:y sort_date:y"
+    url = newest.plan_url()
+    assert europe_pmc_search_query(urlsplit(url).query)
+    following = next_page_url(url, "AoE/abc123")
+    assert parse_qs(urlsplit(following).query)["query"] == [newest.effective_query()]
+    assert parse_qs(urlsplit(following).query)["cursorMark"] == ["AoE/abc123"]
+    # A doi lookup stays a relevance search (one exact hit).
+    assert SORT_NEWEST_FIRST not in doi_lookup_request("10.1000/x").effective_query()
+
+
 def test_inverted_year_range_is_denied() -> None:
     with pytest.raises(FetchDenied, match="invalid_year_range"):
         EuropePmcSearchRequest(query="x", from_year=2026, until_year=2020).plan_url()

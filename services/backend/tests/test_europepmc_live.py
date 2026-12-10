@@ -219,7 +219,7 @@ def test_keyword_search_requests_only_planner_urls_never_body_links() -> None:
     assert hosts == {"www.ebi.ac.uk"}
     search_url = transport.requests[0][0]
     assert parse_qs(urlsplit(search_url.normalized).query)["query"] == [
-        "(crispr) AND OPEN_ACCESS:y AND IN_EPMC:y"
+        "(crispr) AND OPEN_ACCESS:y AND IN_EPMC:y sort_date:y"
     ]
     # Non-OA hit is never fetched; the 404 article is reported, not invented.
     fetched = [u.path.split("/")[-2] for u, op, _ in transport.requests if op is Operation.XML]
