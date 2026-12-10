@@ -143,6 +143,7 @@ def provision_tenant(
     approval: str | None,
     identity: dict[str, object] | None,
     public_origin: str,
+    scheduler: bool = False,
 ) -> dict[str, object]:
     from sqlalchemy import text
 
@@ -159,6 +160,11 @@ def provision_tenant(
         ).first()
         if found is None or found[0] != "active":
             raise Refused("organization_not_active")
+        # The tenant's scheduler identity (document 107, S1). Idempotent; it can only
+        # run schedules an owner or admin enables, and never sends campaign mail (S2).
+        scheduler_identity = connection.execute(
+            text("SELECT emailmonitor.provision_scheduler(:org)"), {"org": organization}
+        ).scalar_one()
         for kind in ("worker", "publisher"):
             login = f"em_{kind}_{suffix}"
             password = ensure_login(connection, login, f"emailmonitor_{kind}")
@@ -233,6 +239,7 @@ def provision_tenant(
                 "certificate": Path("/run/secrets/api_certificate"),
                 "private_key": Path("/run/secrets/api_private_key"),
                 "egress_proxy": "http://egress-proxy:3128",
+                "scheduler": scheduler,
                 **live,
             }
         )
@@ -242,6 +249,7 @@ def provision_tenant(
         "organization": str(organization),
         "worker_principal": str(principals["worker"]),
         "publisher_principal": str(principals["publisher"]),
+        "scheduler_identity": str(scheduler_identity),
         "written": written,
     }
 
@@ -257,6 +265,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--public-origin", default="https://localhost:8443")
     parser.add_argument("--live-source", action="append", default=[], choices=["europe-pmc"])
     parser.add_argument("--live-approval-reference")
+    # Document 107: run enabled schedules inside the API. Off unless given.
+    parser.add_argument("--scheduler", action="store_true")
     options = parser.parse_args(argv)
     try:
         from sqlalchemy import create_engine
@@ -286,6 +296,7 @@ def main(argv: list[str] | None = None) -> int:
                     approval=options.live_approval_reference,
                     identity=identity,
                     public_origin=options.public_origin,
+                    scheduler=options.scheduler,
                 )
         finally:
             engine.dispose()

@@ -326,6 +326,19 @@ def test_two_tenants_get_separate_principals_and_configs(admin_url: str, tmp_pat
                 {"w": UUID(str(written[0]["worker_principal"])), "other": organizations[1]},
             ).scalar_one()
             assert crossed == 0
+            # Each tenant gets its own scheduler identity (document 107, S1), a
+            # member of that tenant only, with the scheduler role only.
+            schedulers = [UUID(str(result["scheduler_identity"])) for result in written]
+            assert len(set(schedulers)) == 2
+            for scheduler, organization in zip(schedulers, organizations, strict=True):
+                held = connection.execute(
+                    text(
+                        "SELECT organization_id, role, status FROM emailmonitor.memberships "
+                        "WHERE identity_id=:id"
+                    ),
+                    {"id": scheduler},
+                ).all()
+                assert [tuple(row) for row in held] == [(organization, "scheduler", "active")]
         # Each generated login really is that tenant's service identity (the
         # `check` command): connect with it and compare the organisation.
         from urllib.parse import urlsplit

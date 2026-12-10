@@ -17,8 +17,8 @@ import pytest
 from api_client import APIClient
 from emailmonitor.api import create_app
 from emailmonitor.identity.foundation import COOKIE
-from emailmonitor.jobs.scheduler import Cadence, following
-from emailmonitor.jobs.schedules import SchedulerRunner, run_due
+from emailmonitor.jobs.scheduler import Cadence, following, plan, run_tick
+from emailmonitor.jobs.schedules import SchedulerRunner, due_items
 from emailmonitor.organizations.database import AuthorizationDenied
 from emailmonitor.organizations.roles import Capability
 from emailmonitor.reach.secrets import SecretBox
@@ -121,6 +121,15 @@ WHERE organization_id=:org AND enabled"""),
     foundation = dataclasses.replace(scenario.foundation, **parts)
     runner = foundation.scheduler_runner()
     assert isinstance(runner, SchedulerRunner) and runner.acknowledge is None
+
+    def tick() -> dict[str, int]:
+        # run_due, limited to this test's two tenants: a shared database may hold
+        # other runs' schedules, which are due by now.
+        mine = [
+            item for item in due_items(foundation.authentication) if item.organization in (a, b)
+        ]
+        return run_tick(runner, plan(mine, datetime.now(UTC), 50, 5))
+
     with (
         _client(scenario, **parts) as owner,
         _client(scenario, **parts) as admin,
@@ -153,10 +162,10 @@ WHERE organization_id=:org AND enabled"""),
         assert owner_b.get(_p(b, "/schedules")).json() == []
 
         # Nothing is due yet; then only tenant A's schedule is.
-        assert run_due(foundation.authentication, runner, datetime.now(UTC)) == {}
+        assert tick() == {}
         age(a)
-        assert run_due(foundation.authentication, runner, datetime.now(UTC)) == {"completed": 1}
-        assert run_due(foundation.authentication, runner, datetime.now(UTC)) == {}
+        assert tick() == {"completed": 1}
+        assert tick() == {}
         listed = owner.get(_p(a, "/inbox")).json()
         assert [m["message_id"] for m in listed] == ["<q-a@x.example>"]
         assert owner_b.get(_p(b, "/inbox")).json() == []
@@ -168,7 +177,7 @@ WHERE organization_id=:org AND enabled"""),
         hourly = {"mailbox_id": box_b, "every": "hourly", "enabled": True, "expected_revision": 0}
         assert owner_b.post(_p(b, "/schedules"), json=hourly, headers=ob).status_code == 200
         age(b)
-        assert run_due(foundation.authentication, runner, datetime.now(UTC)) == {"completed": 1}
+        assert tick() == {"completed": 1}
         assert [m["message_id"] for m in owner_b.get(_p(b, "/inbox")).json()] == ["<q-b@y.example>"]
         assert len(owner.get(_p(a, "/inbox")).json()) == 1
 
@@ -270,7 +279,7 @@ WHERE organization_id=:org AND enabled"""),
             text("UPDATE emailmonitor.organizations SET status='suspended' WHERE id=:b"), {"b": b}
         )
     age(b)
-    assert run_due(foundation.authentication, runner, datetime.now(UTC)) == {}
+    assert tick() == {}
     with pytest.raises(DBAPIError, match="SCHEDULER_UNAVAILABLE"):
         with runner.session(b):
             pass

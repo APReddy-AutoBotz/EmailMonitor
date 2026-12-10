@@ -1,3 +1,9 @@
+## Automatic inbox checks can now run on their own, still off by default (document 107)
+
+- Setting up an organization now also creates its scheduler identity.
+- A new setup switch lets the app check due schedules once a minute. It is off unless the owner turns it on, and each mailbox's schedule is also off until an owner or admin enables it.
+- Reading mail still waits for the owner's approval of the Microsoft 365 connection, so for now a scheduled check only records that reading is off. The screen for turning schedules on comes next.
+
 ## Automatic inbox checks: built, off until switched on (document 107)
 
 - The owner approved the scheduler design. Each organization now has its own "scheduler" identity, so the audit log shows the system, not a person, did the automatic work. It can only do inbox work: read new mail, sort replies and send acknowledgements where those are switched on. It can never approve or send campaigns.
