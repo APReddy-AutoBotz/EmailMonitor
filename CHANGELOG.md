@@ -1,3 +1,8 @@
+## Turn automatic inbox checks on or off from the mailboxes screen (document 107)
+
+- Each mailbox now shows whether automatic checks are on, how often they run, when the last one ran and what happened, and when the next one is due.
+- An owner or admin can turn them on (every 10 minutes or every hour) or off. Everyone else only sees the state.
+
 ## Automatic inbox checks can now run on their own, still off by default (document 107)
 
 - Setting up an organization now also creates its scheduler identity.
