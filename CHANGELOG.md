@@ -1,3 +1,8 @@
+## Measure why the installed sign-in check sometimes times out (CI diagnostics)
+
+- The automatic sign-in check in CI sometimes fails on a busy test machine, even for changes that don't touch sign-in. It now also measures how late the test program itself was during sign-in. The next failure will show whether the program was stuck or whether it was waiting on the app. Nothing in the app changes.
+- The first failure after this change showed the test program stalled for about 10 seconds during sign-in. The check now also records whether the test browser's small container was short of memory or CPU at that moment, so the next failure points to the fix.
+
 ## Saved searches run on their schedule (document 107)
 
 - A saved search set to daily or weekly now gets its new draft job automatically when it is due, just as if someone pressed "Run now".

@@ -1,0 +1,126 @@
+"""Installed sign-in: loop lag tells a blocked event loop from a slow relay.
+
+The installed operator login has failed on loaded runners with its 10 s budget
+cancelled about 11 s late. The browser script now samples how late a 250 ms tick
+runs during sign-in and reports the worst value with the login timing.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from typing import Any
+
+import pytest
+
+
+def test_timing_keeps_the_worst_lag_since_the_login_began() -> None:
+    from operator_ui_protocol import LoginTiming
+
+    now = [100.0]
+    timing = LoginTiming(clock=lambda: now[0])
+    timing.begin()
+    assert timing.snapshot().loop_lag_ms is None
+    timing.lag(0.004)
+    timing.lag(1.25)
+    timing.lag(0.010)
+    timing.lag(-0.001)  # a tick that ran early counts as on time
+    assert timing.snapshot().loop_lag_ms == 1250
+    timing.lag(120.0)
+    assert timing.snapshot().loop_lag_ms == 60000  # bounded like the other timings
+    timing.begin()
+    assert timing.snapshot().loop_lag_ms is None
+
+
+def test_sampler_sees_a_blocking_call() -> None:
+    from operator_ui_protocol import LoginTiming, sample_loop_lag
+
+    async def scenario() -> int | None:
+        timing = LoginTiming()
+        timing.begin()
+        sampler = asyncio.create_task(sample_loop_lag(timing, tick=0.02))
+        await asyncio.sleep(0.05)
+        time.sleep(0.3)  # the kind of call that would delay a timeout's cancellation
+        await asyncio.sleep(0.05)
+        sampler.cancel()
+        await asyncio.gather(sampler, return_exceptions=True)
+        return timing.snapshot().loop_lag_ms
+
+    lag = asyncio.run(scenario())
+    assert lag is not None and lag >= 200
+
+
+def test_label_adds_lag_only_when_measured(monkeypatch: pytest.MonkeyPatch) -> None:
+    import guest_outcome as guest
+    from operator_ui_protocol import LoginTimingTrace
+
+    trace = guest.Trace()
+    trace.login = "callback_document"
+    trace.login_timing = LoginTimingTrace(total_ms=21400, phase_ms=20800, callback_fulfilled_ms=700)
+    monkeypatch.setattr(guest, "_case_trace", trace)
+    assert guest.case_login_timing() == "total_21400-phase_20800-fulfilled_700"
+    trace.login_timing = LoginTimingTrace(
+        total_ms=21400, phase_ms=20800, callback_fulfilled_ms=700, loop_lag_ms=10900
+    )
+    assert guest.case_login_timing() == "total_21400-phase_20800-fulfilled_700-lag_10900"
+
+
+def test_browser_script_samples_during_sign_in_and_stops() -> None:
+    from pathlib import Path
+
+    source = (
+        Path(__file__).resolve().parents[3] / "scripts/isolation/installed_operator_browser.py"
+    ).read_text(encoding="utf-8")
+    start = source.index("lag_sampler = asyncio.create_task(sample_loop_lag(login_timing))")
+    assert start < source.index('checkpoint("assets_session")')
+    assert "lag_sampler.cancel()" in source[source.rindex("    finally:\n        if lag_sampler") :]
+
+
+def test_cgroup_pressure_reads_avg10_and_ignores_missing_files(tmp_path: Any) -> None:
+    from operator_ui_protocol import LoginTiming, cgroup_pressure
+
+    assert cgroup_pressure(tmp_path) == {}
+    (tmp_path / "cpu.pressure").write_text(
+        "some avg10=37.52 avg60=10.00 avg300=2.00 total=123\n"
+        "full avg10=0.00 avg60=0.00 avg300=0.00 total=0\n",
+        encoding="ascii",
+    )
+    (tmp_path / "memory.pressure").write_text(
+        "some avg10=81.90 avg60=20.00 avg300=4.00 total=9\n"
+        "full avg10=64.10 avg60=15.00 avg300=3.00 total=8\n",
+        encoding="ascii",
+    )
+    values = cgroup_pressure(tmp_path)
+    assert values == {"cpu_pressure_pct": 37, "memory_pressure_pct": 81, "memory_full_pct": 64}
+    (tmp_path / "memory.pressure").write_text("some avg10=oops\n", encoding="ascii")
+    assert cgroup_pressure(tmp_path) == {"cpu_pressure_pct": 37}
+
+    timing = LoginTiming(clock=lambda: 1.0, pressure=lambda: values)
+    timing.begin()
+    trace = timing.snapshot()
+    assert (trace.cpu_pressure_pct, trace.memory_pressure_pct, trace.memory_full_pct) == (
+        37,
+        81,
+        64,
+    )
+
+
+def test_label_adds_pressure_when_measured(monkeypatch: pytest.MonkeyPatch) -> None:
+    import guest_outcome as guest
+    from operator_ui_protocol import LoginTimingTrace
+
+    trace = guest.Trace()
+    trace.login = "callback_document"
+    trace.login_timing = LoginTimingTrace(
+        total_ms=17945,
+        phase_ms=14115,
+        callback_fulfilled_ms=541,
+        loop_lag_ms=10349,
+        cpu_pressure_pct=12,
+        memory_pressure_pct=88,
+        memory_full_pct=70,
+    )
+    monkeypatch.setattr(guest, "_case_trace", trace)
+    assert guest.case_login_timing() == (
+        "total_17945-phase_14115-fulfilled_541-lag_10349-cpu_12-mem_88-memfull_70"
+    )
