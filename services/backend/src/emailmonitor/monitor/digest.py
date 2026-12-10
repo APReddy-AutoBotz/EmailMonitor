@@ -6,15 +6,17 @@ waiting for a person. It is built from the same ``dashboard.compute`` as the scr
 so the two always agree for the same period. Sending is off by default, needs a
 sender (none in any deployment until go-live), goes from the chosen ready mailbox,
 and until go-live reaches only the owner's seed addresses: SQL refuses any other.
-Each period is sent at most once per recipient. Scheduled sending is not wired yet;
-"send now" sends the last completed period.
+Each period is sent at most once per recipient. "Send now" sends the last completed
+period. Saving enabled settings also keeps the organization's digest schedule in step
+(document 107): the scheduler then sends each period as it completes, through the same
+``digest_sender`` as "send now", as the tenant's scheduler principal.
 """
 
 from __future__ import annotations
 
 import re
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from typing import Literal
 from uuid import UUID, uuid4
 
@@ -23,6 +25,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import Connection, RowMapping, text
 from sqlalchemy.exc import DBAPIError
 
+from emailmonitor.jobs.scheduler import Cadence, following
 from emailmonitor.monitor.dashboard import Dashboard, MailboxNumbers, compute
 from emailmonitor.organizations.database import Database, TenantContext
 from emailmonitor.organizations.roles import Capability
@@ -176,77 +179,27 @@ def _view(row: RowMapping | None) -> DigestSettings:
     return DigestSettings.model_validate(dict(row))
 
 
-def digest_router(
+def build(c: Connection, org: UUID, s: DigestSettings, now: datetime) -> Preview:
+    start, end = period(s.frequency, s.hour_utc, now)
+    board = compute(c, org, start, end, "hour" if s.frequency == "hourly" else "day")
+    name = c.execute(
+        text("SELECT display_name FROM emailmonitor.organizations WHERE id=:org"),
+        {"org": org},
+    ).scalar()
+    subject, body = compose(board, oldest_waiting(c, org), str(name or ""))
+    return Preview(start=start, end=end, subject=subject, body=body, totals=board.totals)
+
+
+def digest_sender(
     database: Database,
-    token: Callable[[Request], str],
-    csrf: Callable[[Request], str],
     audit: Callable[[Connection, TenantContext, str, UUID], None],
-    sender: Sender | None = None,
+    sender: Sender | None,
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
-) -> APIRouter:
-    router = APIRouter()
-    base = "/organizations/{organization_id}"
+) -> Callable[[str, UUID, Capability], list[SendOutcome]]:
+    """Send the last completed period once per recipient: "send now" and the scheduler."""
 
-    def build(c: Connection, org: UUID, s: DigestSettings) -> Preview:
-        start, end = period(s.frequency, s.hour_utc, clock())
-        board = compute(c, org, start, end, "hour" if s.frequency == "hourly" else "day")
-        name = c.execute(
-            text("SELECT display_name FROM emailmonitor.organizations WHERE id=:org"),
-            {"org": org},
-        ).scalar()
-        subject, body = compose(board, oldest_waiting(c, org), str(name or ""))
-        return Preview(start=start, end=end, subject=subject, body=body, totals=board.totals)
-
-    @router.get(base + "/digest-settings")
-    def read(request: Request, organization_id: UUID) -> DigestSettings:
-        with database.tenant(token(request), organization_id, Capability.MANAGE_DIGEST) as (c, _):
-            return _view(_settings(c, organization_id))
-
-    @router.post(base + "/digest-settings")
-    def change(request: Request, organization_id: UUID, update: DigestChange) -> DigestSettings:
-        if update.enabled and (update.mailbox_id is None or not update.recipients):
-            raise HTTPException(422, "Choose a mailbox and at least one recipient")
-        with database.tenant(csrf(request), organization_id, Capability.MANAGE_DIGEST) as (c, ctx):
-            current = _view(_settings(c, organization_id))
-            if current.revision != update.expected_revision:
-                raise HTTPException(409, "The settings changed; reload them")
-            values = {
-                "org": organization_id,
-                "enabled": update.enabled,
-                "frequency": update.frequency,
-                "hour": update.hour_utc,
-                "mailbox": update.mailbox_id,
-                "recipients": update.recipients,
-                "actor": ctx.identity_id,
-            }
-            if current.revision == 0:
-                c.execute(
-                    text("""
-INSERT INTO emailmonitor.digest_settings(organization_id,enabled,frequency,hour_utc,mailbox_id,
-recipients,updated_by) VALUES(:org,:enabled,:frequency,:hour,:mailbox,:recipients,:actor)
-"""),
-                    values,
-                )
-            else:
-                c.execute(
-                    text("""
-UPDATE emailmonitor.digest_settings SET enabled=:enabled,frequency=:frequency,hour_utc=:hour,
-mailbox_id=:mailbox,recipients=:recipients,revision=revision+1,updated_by=:actor,updated_at=now()
-WHERE organization_id=:org
-"""),
-                    values,
-                )
-            audit(c, ctx, "digest.settings_changed", organization_id)
-            return _view(_settings(c, organization_id))
-
-    @router.get(base + "/digest/preview")
-    def preview(request: Request, organization_id: UUID) -> Preview:
-        with database.tenant(token(request), organization_id, Capability.MANAGE_DIGEST) as (c, _):
-            return build(c, organization_id, _view(_settings(c, organization_id)))
-
-    @router.post(base + "/digest/send-now")
-    def send_now(request: Request, organization_id: UUID) -> list[SendOutcome]:
-        with database.tenant(csrf(request), organization_id, Capability.MANAGE_DIGEST) as (c, ctx):
+    def send(session: str, organization_id: UUID, capability: Capability) -> list[SendOutcome]:
+        with database.tenant(session, organization_id, capability) as (c, ctx):
             s = _view(_settings(c, organization_id))
             if not s.enabled:
                 raise HTTPException(409, "The digest is switched off")
@@ -263,7 +216,7 @@ WHERE organization_id=:org AND id=:id"""),
             )
             if box["state"] != "ready":
                 raise HTTPException(409, "The digest mailbox has not passed its check")
-            built = build(c, organization_id, s)
+            built = build(c, organization_id, s, clock())
             seeds = {
                 str(row[0])
                 for row in c.execute(
@@ -314,5 +267,125 @@ ON CONFLICT(organization_id,period_end,recipient) DO NOTHING
                 results.append(SendOutcome(recipient=recipient, outcome="sent"))
             audit(c, ctx, "digest.sent", organization_id)
             return results
+
+    return send
+
+
+def next_digest(frequency: Frequency, hour_utc: int, now: datetime) -> datetime:
+    """When the next period completes: the top of the hour, or ``hour_utc`` UTC."""
+    return following(Cadence(frequency, "UTC", time(hour_utc, 0)), now)
+
+
+def sync_schedule(
+    c: Connection, ctx: TenantContext, org: UUID, s: DigestChange, now: datetime
+) -> None:
+    """Keep the one digest schedule in step with the settings just saved."""
+    rows = (
+        c.execute(
+            text("""SELECT id,mailbox_id,enabled FROM emailmonitor.schedules
+WHERE organization_id=:org AND kind='digest' FOR UPDATE"""),
+            {"org": org},
+        )
+        .mappings()
+        .all()
+    )
+    keep = s.mailbox_id if s.enabled else None
+    for row in rows:
+        if row["enabled"] and row["mailbox_id"] != keep:
+            c.execute(
+                text("""UPDATE emailmonitor.schedules SET enabled=false,revision=revision+1,
+updated_by=:actor,updated_at=now() WHERE organization_id=:org AND id=:id"""),
+                {"org": org, "id": row["id"], "actor": ctx.identity_id},
+            )
+    if keep is None:
+        return
+    due = next_digest(s.frequency, s.hour_utc, now)
+    same = next((row for row in rows if row["mailbox_id"] == keep), None)
+    values = {
+        "org": org,
+        "mailbox": keep,
+        "every": s.frequency,
+        "due": due,
+        "actor": ctx.identity_id,
+    }
+    if same is None:
+        c.execute(
+            text("""INSERT INTO emailmonitor.schedules(organization_id,id,kind,mailbox_id,every,
+enabled,next_due_at,created_by,updated_by) VALUES(:org,:id,'digest',:mailbox,:every,true,:due,
+:actor,:actor)"""),
+            {**values, "id": uuid4()},
+        )
+    else:
+        c.execute(
+            text("""UPDATE emailmonitor.schedules SET every=:every,enabled=true,next_due_at=:due,
+revision=revision+1,updated_by=:actor,updated_at=now() WHERE organization_id=:org AND id=:id"""),
+            {**values, "id": same["id"]},
+        )
+
+
+def digest_router(
+    database: Database,
+    token: Callable[[Request], str],
+    csrf: Callable[[Request], str],
+    audit: Callable[[Connection, TenantContext, str, UUID], None],
+    sender: Sender | None = None,
+    clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> APIRouter:
+    router = APIRouter()
+    base = "/organizations/{organization_id}"
+
+    send = digest_sender(database, audit, sender, clock)
+
+    @router.get(base + "/digest-settings")
+    def read(request: Request, organization_id: UUID) -> DigestSettings:
+        with database.tenant(token(request), organization_id, Capability.MANAGE_DIGEST) as (c, _):
+            return _view(_settings(c, organization_id))
+
+    @router.post(base + "/digest-settings")
+    def change(request: Request, organization_id: UUID, update: DigestChange) -> DigestSettings:
+        if update.enabled and (update.mailbox_id is None or not update.recipients):
+            raise HTTPException(422, "Choose a mailbox and at least one recipient")
+        with database.tenant(csrf(request), organization_id, Capability.MANAGE_DIGEST) as (c, ctx):
+            current = _view(_settings(c, organization_id))
+            if current.revision != update.expected_revision:
+                raise HTTPException(409, "The settings changed; reload them")
+            values = {
+                "org": organization_id,
+                "enabled": update.enabled,
+                "frequency": update.frequency,
+                "hour": update.hour_utc,
+                "mailbox": update.mailbox_id,
+                "recipients": update.recipients,
+                "actor": ctx.identity_id,
+            }
+            if current.revision == 0:
+                c.execute(
+                    text("""
+INSERT INTO emailmonitor.digest_settings(organization_id,enabled,frequency,hour_utc,mailbox_id,
+recipients,updated_by) VALUES(:org,:enabled,:frequency,:hour,:mailbox,:recipients,:actor)
+"""),
+                    values,
+                )
+            else:
+                c.execute(
+                    text("""
+UPDATE emailmonitor.digest_settings SET enabled=:enabled,frequency=:frequency,hour_utc=:hour,
+mailbox_id=:mailbox,recipients=:recipients,revision=revision+1,updated_by=:actor,updated_at=now()
+WHERE organization_id=:org
+"""),
+                    values,
+                )
+            sync_schedule(c, ctx, organization_id, update, clock())
+            audit(c, ctx, "digest.settings_changed", organization_id)
+            return _view(_settings(c, organization_id))
+
+    @router.get(base + "/digest/preview")
+    def preview(request: Request, organization_id: UUID) -> Preview:
+        with database.tenant(token(request), organization_id, Capability.MANAGE_DIGEST) as (c, _):
+            return build(c, organization_id, _view(_settings(c, organization_id)), clock())
+
+    @router.post(base + "/digest/send-now")
+    def send_now(request: Request, organization_id: UUID) -> list[SendOutcome]:
+        return send(csrf(request), organization_id, Capability.MANAGE_DIGEST)
 
     return router

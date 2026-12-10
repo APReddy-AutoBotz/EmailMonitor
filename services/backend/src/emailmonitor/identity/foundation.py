@@ -28,7 +28,7 @@ from emailmonitor.lifecycle.api import lifecycle_router
 from emailmonitor.monitor.actions import acknowledgement_router, acknowledgement_runner
 from emailmonitor.monitor.dashboard import dashboard_router
 from emailmonitor.monitor.decision_routes import ProviderFor, decision_router, decision_runner
-from emailmonitor.monitor.digest import digest_router
+from emailmonitor.monitor.digest import digest_router, digest_sender
 from emailmonitor.monitor.inbox import MailSource, inbox_router, mailbox_checker
 from emailmonitor.monitor.queue import attention_router
 from emailmonitor.operator.api import operator_router
@@ -157,6 +157,7 @@ class Foundation:
             if self.auto_acknowledgements and self.mail_sender is not None
             else None,
             clock,
+            digest_sender(self.database, schedule_audit, self.mail_sender, clock),
         )
 
     def router(self, settings: Settings) -> APIRouter:

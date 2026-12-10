@@ -2,6 +2,17 @@
 
 - The automatic sign-in check in CI sometimes fails on a busy test machine, even for changes that don't touch sign-in. It now also measures how late the test program itself was during sign-in. The next failure will show whether the program was stuck or whether it was waiting on the app. Nothing in the app changes.
 
+## Manager digests can now go out on schedule (document 107)
+
+- When an owner or admin switches the reply digest on, it is sent automatically each hour or each day at the chosen time, through the same steps as "send now".
+- Each period goes once. Until go-live it reaches only seed addresses, and the scheduler can't change the digest settings or add recipients.
+- Nothing is sent from any deployment until sending is switched on at go-live.
+
+## Turn automatic inbox checks on or off from the mailboxes screen (document 107)
+
+- Each mailbox now shows whether automatic checks are on, how often they run, when the last one ran and what happened, and when the next one is due.
+- An owner or admin can turn them on (every 10 minutes or every hour) or off. Everyone else only sees the state.
+
 ## Automatic inbox checks can now run on their own, still off by default (document 107)
 
 - Setting up an organization now also creates its scheduler identity.

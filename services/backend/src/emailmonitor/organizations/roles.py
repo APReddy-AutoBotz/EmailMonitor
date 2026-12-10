@@ -36,6 +36,7 @@ class Capability(StrEnum):
     MANAGE_DIGEST = "digest.manage"
     READ_BILLING = "billing.read"
     MANAGE_SCHEDULES = "schedule.manage"
+    SEND_DIGEST = "digest.send"
 
 
 ROLE_CAPABILITIES: dict[Role, frozenset[Capability]] = {
@@ -105,8 +106,9 @@ for permitted_role in (Role.OWNER, Role.ADMIN, Role.DATA_STEWARD):
     ROLE_CAPABILITIES[permitted_role] |= {Capability.EXPORT_RESULTS}
 
 # Document 107: owner and admin turn schedules on and off. The scheduler role holds
-# exactly the inbox capability (check, decide, acknowledge) and nothing else: it cannot
-# read through the routes, manage anything, approve or send campaigns (S2), or export.
+# exactly the inbox capability (check, decide, acknowledge) and sending the manager
+# digest an owner or admin switched on (WP-6.2), and nothing else: it cannot read through
+# the routes, manage anything, approve or send campaigns (S2), or export.
 for permitted_role in (Role.OWNER, Role.ADMIN):
     ROLE_CAPABILITIES[permitted_role] |= {Capability.MANAGE_SCHEDULES}
-ROLE_CAPABILITIES[Role.SCHEDULER] = frozenset({Capability.CHECK_INBOX})
+ROLE_CAPABILITIES[Role.SCHEDULER] = frozenset({Capability.CHECK_INBOX, Capability.SEND_DIGEST})

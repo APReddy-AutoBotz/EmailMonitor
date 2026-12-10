@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiScope } from './client'
-import { checkMailbox, mailboxInput, Mailboxes, storeSecret, type Mailbox, type MailboxForm } from './mailboxes'
+import { checkMailbox, mailboxInput, Mailboxes, setSchedule, storeSecret, type Mailbox, type MailboxForm, type Schedule } from './mailboxes'
 import type { Context } from './ui'
 const org = '00000000-0000-4000-8000-000000000001'
 const journal = '00000000-0000-4000-8000-000000000002'
@@ -36,5 +36,15 @@ describe('mailboxes screen', () => {
   it('loads nothing until asked', () => {
     const html = renderToStaticMarkup(<Mailboxes context={setup([]).context} />)
     expect(html).toContain('Show mailboxes'); expect(html).not.toContain('Add journal')
+  })
+  it('turns automatic checks on with revision 0, then off with the schedule revision', async () => {
+    const s = setup(['schedule.manage'])
+    await setSchedule(s.context, row, undefined, '10_minutes', true)
+    expect(s.write).toHaveBeenLastCalledWith('/schedules', { mailbox_id: row.id, every: '10_minutes', enabled: true, expected_revision: 0 })
+    expect(s.act.mock.calls[0][2]).toContain('never send campaign mail')
+    const on: Schedule = { id: '00000000-0000-4000-8000-000000000004', kind: 'inbox_check', mailbox_id: row.id, every: 'hourly', enabled: true, next_due_at: null, last_run_at: null, last_outcome: null, revision: 3, updated_at: '2026-12-10T06:00:00Z' }
+    await setSchedule(s.context, row, on, 'hourly', false)
+    expect(s.write).toHaveBeenLastCalledWith('/schedules', { mailbox_id: row.id, every: 'hourly', enabled: false, expected_revision: 3 })
+    expect(s.act.mock.calls[1][0]).toBe('Turn off automatic checks')
   })
 })
