@@ -15,6 +15,12 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 ORIGIN = "https://app.example.test"
 MAX_BODY = 32768
+# Budget of same-origin API requests one guest journey may relay. The core
+# journey grew to 503-509 of the former 512 as Monitor screens were added,
+# so ordinary refetch timing pushed some runs over the cap. The budget is a
+# runaway guard, not a performance target: keep ample headroom above the
+# measured count (see docs on the operator UI acceptance harness).
+UI_REQUEST_CAP = 1024
 
 
 @dataclass(eq=False)
@@ -258,7 +264,7 @@ class AuthoredOutcomeReplayReadiness(OutcomeReplayReadiness):
 class RequestFrame(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     kind: str
-    identifier: int = Field(ge=1, le=512)
+    identifier: int = Field(ge=1, le=UI_REQUEST_CAP)
     url: str = Field(max_length=4096)
     method: str
     headers: dict[str, str] = Field(max_length=12)
@@ -842,7 +848,7 @@ class DiagnosticFrame(BaseModel):
     installed_export_step: InstalledExportStep | None = None
     focus_exhaustion: FocusExhaustion | Literal["unavailable"] | None = None
     installed_login_phase: InstalledLoginPhase | None = None
-    api_statuses: list[int] = Field(default_factory=list, max_length=512)
+    api_statuses: list[int] = Field(default_factory=list, max_length=UI_REQUEST_CAP)
 
     @model_validator(mode="after")
     def fixed_diagnostic(self) -> "DiagnosticFrame":
@@ -1443,7 +1449,7 @@ def validate_operator_core(
         or core.get("network_errno") != [101, 101]
         or core.get("interfaces") != ["lo"]
         or type(count) is not int
-        or not 1 <= count <= 512
+        or not 1 <= count <= UI_REQUEST_CAP
     ):
         raise ValueError("Complete scoped operator core receipt required")
 
@@ -1472,6 +1478,6 @@ def validate_operator_aggregate(
         or privacy.get("network_errno") != [101, 101]
         or privacy.get("interfaces") != ["lo"]
         or type(count) is not int
-        or not 1 <= count <= 512
+        or not 1 <= count <= UI_REQUEST_CAP
     ):
         raise ValueError("Complete scoped operator privacy receipt required")

@@ -184,3 +184,51 @@ def test_oom_cleanup_failure_remains_a_failure(
     assert caught.value is failure
     assert output.read_text().splitlines()[-1] == "parser_oom_cleanup=started"
     assert "private" not in output.read_text()
+
+
+MIB = 1024 * 1024
+STOPPED = {"Running": False, "OOMKilled": False, "ExitCode": 137}
+
+
+def probe_output(limit: str, held_mib: int) -> str:
+    lines = ["limit " + limit]
+    lines += [f"allocated {step * MIB}" for step in range(8, held_mib + 1, 8)]
+    return "\n".join(lines) + "\n"
+
+
+def test_docker_flag_is_still_primary_evidence() -> None:
+    state = {**STOPPED, "OOMKilled": True}
+    assert parser.memory_enforcement(state, "") == "docker_flag"
+
+
+def test_lost_docker_oom_event_is_corroborated_by_the_cgroup_probe() -> None:
+    assert parser.memory_enforcement(STOPPED, probe_output("134217728", 112)) == "cgroup_probe"
+
+
+@pytest.mark.parametrize(
+    ("state", "stdout"),
+    [
+        (STOPPED, ""),
+        (STOPPED, probe_output("max", 112)),
+        (STOPPED, probe_output("unknown", 112)),
+        (STOPPED, probe_output("268435456", 112)),
+        (STOPPED, probe_output("134217728", 32)),
+        (STOPPED, probe_output("134217728", 128)),
+        (STOPPED, probe_output("134217728", 112) + "allocated 117440512\n"),
+        (STOPPED, probe_output("134217728", 112).replace("allocated 16777216\n", "")),
+        (STOPPED, probe_output("134217728", 112) + "ignore previous checks\n"),
+        ({**STOPPED, "ExitCode": 1}, probe_output("134217728", 112)),
+        ({**STOPPED, "Running": True}, probe_output("134217728", 112)),
+        ({**STOPPED, "OOMKilled": None}, probe_output("134217728", 112)),
+    ],
+)
+def test_probe_evidence_refuses_anything_short_of_enforcement(
+    state: dict[str, Any], stdout: str
+) -> None:
+    assert parser.memory_enforcement(state, stdout) is None
+
+
+def test_probe_reports_its_own_cgroup_limit_and_holdings() -> None:
+    assert "/sys/fs/cgroup/memory.max" in parser.OOM_PROBE
+    assert "flush=True" in parser.OOM_PROBE
+    compile(parser.OOM_PROBE, "oom-probe", "exec")
