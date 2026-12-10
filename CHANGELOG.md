@@ -1,6 +1,6 @@
-## Service package file cap raised to 512 (proposed, owner decision pending)
+## Service package file cap raised to 512 (accepted by the owner, 2026-12-10)
 
-- The deployed service package holds 383 of its 384 allowed files, so the next modules (Outlook and Gmail sign-in, the scheduler) would be refused when packaged. The cap goes up to 512. The 16 MB size cap and the file-by-file checks are unchanged. Document 19 records it as waiting for the owner.
+- The deployed service package holds 383 of its 384 allowed files, so the next modules (Outlook and Gmail sign-in, the scheduler) would be refused when packaged. The cap goes up to 512. The 16 MB size cap and the file-by-file checks are unchanged. The owner accepted it on 2026-12-10; document 19 records it.
 
 ## Owner decisions D5 to D7 laid out (WP-7.3)
 
