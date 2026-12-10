@@ -223,7 +223,13 @@ ON CONFLICT DO NOTHING
         )
         return Work(org, job, item, event)
 
-    def create(self, organization: UUID, request: JobRequest, key: str) -> UUID:
+    def create(
+        self,
+        organization: UUID,
+        request: JobRequest,
+        key: str,
+        capability: Capability = Capability.ACQUIRE_SOURCE,
+    ) -> UUID:
         if not 1 <= len(key) <= 200 or not key.isascii() or any(ord(c) < 33 for c in key):
             raise ValueError("Bounded printable idempotency key required")
         body = canonical(request.model_dump(mode="json", exclude_none=True))
@@ -231,7 +237,7 @@ ON CONFLICT DO NOTHING
             hashlib.sha256(body.encode()).hexdigest(),
             hashlib.sha256(key.encode()).hexdigest(),
         )
-        with self.database.tenant(self.token, organization, Capability.ACQUIRE_SOURCE) as (c, ctx):
+        with self.database.tenant(self.token, organization, capability) as (c, ctx):
             if request.reuse is not None:
                 from emailmonitor.discovery.planning import plan_input
 

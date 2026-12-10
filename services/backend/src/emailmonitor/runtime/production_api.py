@@ -239,7 +239,7 @@ def production_service_api(config: ProductionAPI, provider: OIDCProvider) -> Ite
         if validated.scheduler:
             from emailmonitor.jobs.schedules import SchedulerLoop
 
-            loop = SchedulerLoop(authentication, foundation.scheduler_runner())
+            loop = SchedulerLoop(authentication, foundation.scheduler_runner(validated.settings()))
             loop.start()
         yield application
     finally:
