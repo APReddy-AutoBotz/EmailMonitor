@@ -23,6 +23,8 @@ from emailmonitor.monitor.decisions import (
     NOTICE,
     Decision,
     DecisionProvider,
+    ProviderAnswer,
+    ProviderError,
     decide,
 )
 from emailmonitor.organizations.database import Database, TenantContext
@@ -112,6 +114,25 @@ def _effective(
     return providers(org), thresholds
 
 
+def _spent_today(c: Connection, org: UUID) -> float:
+    spent: object = c.execute(
+        text("""SELECT COALESCE(sum(cost),0) FROM emailmonitor.reply_decisions
+WHERE organization_id=:org
+AND decided_at>=date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'"""),
+        {"org": org},
+    ).scalar_one()
+    return float(str(spent))
+
+
+class _CapReached:
+    @property
+    def name(self) -> Literal["jev"]:
+        return "jev"
+
+    def decide(self, subject: str, text: str) -> ProviderAnswer:
+        raise ProviderError("cost_cap_reached")
+
+
 def _store(c: Connection, ctx: TenantContext, org: UUID, message: UUID, d: Decision) -> UUID:
     attempt: int = c.execute(
         text("""SELECT coalesce(max(attempt),0)+1 FROM emailmonitor.reply_decisions
@@ -166,6 +187,7 @@ def decision_router(
     csrf: Callable[[Request], str],
     audit: Callable[[Connection, TenantContext, str, UUID], None],
     providers: ProviderFor = lambda organization: None,
+    daily_cost_cap: float | None = None,
 ) -> APIRouter:
     router = APIRouter()
     base = "/organizations/{organization_id}"
@@ -274,6 +296,13 @@ WHERE organization_id=:org AND id=:id"""),
             if _latest(c, org, message) in ("decided", "needs_person"):
                 return None
             provider, thresholds = _effective(_settings_row(c, org), org, providers)
+            if (
+                provider is not None
+                and daily_cost_cap is not None
+                and _spent_today(c, org) >= daily_cost_cap
+            ):
+                # Over the tenant's daily spend: no external call; a person decides.
+                provider = _CapReached()
         decision = decide(
             str(row["kind"]), str(row["subject"]), str(row["body_text"]), provider, thresholds
         )

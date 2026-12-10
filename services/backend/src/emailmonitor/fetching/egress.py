@@ -17,8 +17,9 @@ module keeps the in-process checks on top of that:
 * compressed bodies are refused; successful responses must have the media type
   expected for the operation;
 * the proxy address comes from trusted deployment configuration only, never from
-  the environment's ``HTTPS_PROXY`` or from a response; no cookies, credentials or
-  caller-supplied headers are sent.
+  the environment's ``HTTPS_PROXY`` or from a response; no cookies or
+  caller-supplied headers are sent. The one credential is the bearer key that
+  ``post_json`` sends to an approved decision API (WP-5.2b), on a tunnel of its own.
 """
 
 from __future__ import annotations
@@ -280,6 +281,74 @@ class EgressProxyTransport:
                         outcome=outcome,
                     )
                 )
+
+    def post_json(
+        self, url: SafeURL, body: bytes, authorization: str, max_bytes: int
+    ) -> TransportReply:
+        """One JSON POST with a bearer key, for an approved decision API (WP-5.2b).
+
+        The only request this transport sends with a body or a credential. It uses
+        a fresh tunnel that is closed afterwards (no reuse), follows no redirect,
+        sends only the fixed headers below, and accepts a JSON reply only. The key
+        is never logged or put in an error.
+        """
+        if type(url) is not SafeURL or url.host not in self.allowed_hosts:
+            raise FetchDenied("egress_host_denied")
+        if not url.normalized.startswith(f"https://{url.host}/") or not url.path.startswith("/"):
+            raise FetchDenied("egress_url_denied")
+        if not isinstance(body, bytes) or not 0 < len(body) <= 65_536:
+            raise FetchDenied("egress_request_body_denied")
+        if not re.fullmatch(r"Bearer [\x21-\x7e]{8,512}", authorization):
+            raise FetchDenied("egress_credential_denied")
+        if type(max_bytes) is not int or not 0 < max_bytes <= 1024 * 1024:
+            raise FetchDenied("egress_limit_denied")
+        started = self.clock()
+        deadline = started + self.deadline_seconds
+        phases = _Phases()
+        with self._lock:
+            while self._active.get(url.host, 0) >= self.max_connections_per_host:
+                if not self._lock.wait(timeout=self._remaining(deadline)):
+                    raise FetchDenied("egress_deadline_exceeded")
+            self._active[url.host] = self._active.get(url.host, 0) + 1
+        try:
+            stream = self._open(url.host, deadline, phases)
+            try:
+                stream.settimeout(self._remaining(deadline))
+                stream.sendall(
+                    (
+                        f"POST {url.path} HTTP/1.1\r\nHost: {url.host}\r\n"
+                        f"User-Agent: {self.user_agent}\r\nAccept: application/json\r\n"
+                        "Content-Type: application/json\r\n"
+                        f"Content-Length: {len(body)}\r\n"
+                        f"Authorization: {authorization}\r\n"
+                        "Accept-Encoding: identity\r\nConnection: close\r\n\r\n"
+                    ).encode("ascii")
+                    + body
+                )
+                status, headers, reply, _ = self._response(stream, deadline, max_bytes, phases)
+            except TimeoutError:
+                raise FetchDenied("egress_deadline_exceeded") from None
+            except (OSError, ssl.SSLError, UnicodeError, ValueError):
+                raise FetchDenied("egress_connection_denied") from None
+            finally:
+                stream.close()
+        finally:
+            with self._lock:
+                self._active[url.host] -= 1
+                self._lock.notify_all()
+        if 300 <= status < 400:
+            raise FetchDenied("egress_redirect_refused")
+        media_type = headers.get("content-type", "").split(";", 1)[0].strip().lower()
+        if status == 200 and media_type != "application/json":
+            raise FetchDenied("egress_media_type_denied")
+        return TransportReply(
+            status_code=status,
+            media_type=media_type,
+            body=reply,
+            elapsed_ms=int((self.clock() - started) * 1000),
+            retry_after_seconds=_retry_after(headers.get("retry-after")),
+            ttfb_ms=phases.ttfb_ms,
+        )
 
     def close(self) -> None:
         """Close kept connections (end of a run)."""

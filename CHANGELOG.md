@@ -2,6 +2,40 @@
 
 - A new automatic check installs the previous release with sample data for two organizations, backs it up, restores it into a brand-new database, and upgrades it to the current release. It then confirms that nothing changed, that the organizations' data is still separated, and that a damaged or too-new backup is refused. It uses the real backup and restore commands from the install guide. Building and starting the full application is still the run on the owner's PC.
 
+## Scheduler design for review, with its timing logic (document 107)
+
+- Document 107 proposes how automatic inbox checks, digests and saved searches would run without a person. Each organization would get its own narrow "scheduler" identity, so the audit log never says a person did what the system did. Nothing runs on a schedule yet, because the owner needs to review this first.
+- The timing logic is built and tested: daily and weekly times stay at local time across daylight-saving changes, missed runs are caught up once instead of all at once, and a busy organization cannot hold up the others.
+
+## Microsoft 365 sign-in for mailboxes, ready but not connected (WP-4.1 part 2, document 106)
+
+- Microsoft 365 (Outlook) mailboxes can be connected by signing in with Microsoft instead of storing a password. Each organization registers its own app with Microsoft. The sign-in only works for the person who started it, expires after 10 minutes, and must be done with the mailbox's own account. Tokens are stored encrypted and never shown.
+- Sending through the Microsoft mail API is built and tested against a mock provider. Nothing can reach Microsoft until the owner approves its hosts and registers the app.
+- Gmail sign-in is not built. It waits for the owner's decision on Gmail (D5).
+
+## Automatic "we received your message" replies, off by default (WP-5.4b, document 105)
+
+- A journal can send a short, fixed acknowledgement to replies the classifier is very sure about: submissions, interest, review accept or decline, and questions. Each category is enabled separately, and only after it has been measured at 97% precision or better. Unsubscribes, complaints, spam, bounces and automatic replies are never answered.
+- Only one acknowledgement is sent per conversation, and at most one per person per day, threaded under their message. While sending is limited to seed addresses, acknowledgements reach only seed addresses too. Every attempt is recorded and cannot be changed afterwards.
+- It is off for every deployment until the owner approves it.
+
+## Accuracy check for reply decisions (WP-5.3, document 104)
+
+- A set of 204 made-up replies in five languages, and a tool that scores how often reply decisions are right: per category, per language, and at each threshold. The tool can replay answers recorded from a real Jev run, so the paid run is made once.
+- Measured today without Jev: bounces and automatic replies are all recognised. Every other reply goes to a person. Jev's own numbers wait for the owner's approval to call it. Until then the thresholds stay at 0.90, and no category may be acknowledged automatically.
+
+## Jev connection ready but switched off (WP-5.2b, document 103)
+
+- The reply-decision provider (Jev, through OpenRouter) now has a real connection through the egress proxy. Provider errors become short codes. A failed server call is retried once at most, and a "too many requests" answer is never retried. Each organization has a daily spend cap; once it is reached, replies go to a person without calling Jev.
+- It stays off: nothing calls Jev until the owner approves sending reply text out and turns it on. Document 103 lists the steps.
+
+## Security review of mailboxes, campaigns and the inbox (document 102)
+
+- A mailbox's mail server can no longer be an IP address or a name that points inside the deployment, so the login check can't be used to reach internal services.
+- A campaign takes only contacts whose address is exactly one valid address. Sending checks again that each message goes to exactly the one chosen person.
+- Very large incoming messages (over 10 MiB) and messages that can't be read are counted and skipped without stopping the rest. A reply dated in the future is filed at the time it was read.
+- Document 102 lists what was reviewed, what was fixed and five accepted risks for the owner.
+
 ## Service package file cap raised to 512 (accepted by the owner, 2026-12-10)
 
 - The deployed service package holds 383 of its 384 allowed files, so the next modules (Outlook and Gmail sign-in, the scheduler) would be refused when packaged. The cap goes up to 512. The 16 MB size cap and the file-by-file checks are unchanged. The owner accepted it on 2026-12-10; document 19 records it.

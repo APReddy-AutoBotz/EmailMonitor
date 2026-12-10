@@ -18,7 +18,7 @@ from __future__ import annotations
 import hashlib
 import re
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from email import message_from_bytes, policy
 from email.message import EmailMessage, Message
 from email.utils import getaddresses, parsedate_to_datetime
@@ -123,6 +123,10 @@ def check(raw: bytes, now: datetime) -> Checked:
         received = parsedate_to_datetime(str(message.get("Date")))
         received = received if received.tzinfo else received.replace(tzinfo=UTC)
     except (TypeError, ValueError):
+        received = now
+    if received > now + timedelta(days=1):
+        # A sender sets Date freely; a date in the future would sit outside every
+        # dashboard period, so the time it was read is kept instead.
         received = now
     references = tuple(
         dict.fromkeys(_ids(message.get("In-Reply-To")) + _ids(message.get("References")))

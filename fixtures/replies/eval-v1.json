@@ -1,0 +1,1638 @@
+{
+ "version": 1,
+ "description": "Synthetic replies written for the WP-5.3 evaluation. No real person, message or address. Kind is what the inbox rules decided; expected is the labelled bucket.",
+ "items": [
+  {
+   "id": "submission-01",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Manuscript for your journal",
+   "body": "Dear Editor, please find attached our manuscript on soil carbon fluxes for consideration in your journal.",
+   "expected": "submission"
+  },
+  {
+   "id": "submission-02",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Submission: coral bleaching study",
+   "body": "Thank you for the invitation. I have uploaded our paper on coral bleaching to your submission system today.",
+   "expected": "submission"
+  },
+  {
+   "id": "submission-03",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Call for papers",
+   "body": "Following your call for papers, we would like to submit our review article. The PDF is attached.",
+   "expected": "submission"
+  },
+  {
+   "id": "submission-04",
+   "language": "en",
+   "kind": "reply",
+   "subject": "New manuscript",
+   "body": "Attached is the revised manuscript we promised, ready for submission to the special issue.",
+   "expected": "submission"
+  },
+  {
+   "id": "submission-05",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Paper submission",
+   "body": "We are pleased to submit our original research article on battery degradation. Cover letter included.",
+   "expected": "submission"
+  },
+  {
+   "id": "submission-06",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Your article",
+   "body": "Happy to contribute. I am sending you our latest study on malaria vectors as a submission.",
+   "expected": "submission"
+  },
+  {
+   "id": "submission-07",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Submitting to the special issue",
+   "body": "Please consider the attached manuscript for the special issue on urban hydrology.",
+   "expected": "submission"
+  },
+  {
+   "id": "submission-08",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Manuscript attached",
+   "body": "Here is our manuscript, formatted to your author guidelines, for peer review.",
+   "expected": "submission"
+  },
+  {
+   "id": "submission-09",
+   "language": "es",
+   "kind": "reply",
+   "subject": "Envío de manuscrito",
+   "body": "Estimado editor, adjunto nuestro manuscrito sobre ecología de dunas para su consideración.",
+   "expected": "submission"
+  },
+  {
+   "id": "submission-10",
+   "language": "es",
+   "kind": "reply",
+   "subject": "Re: Convocatoria",
+   "body": "Gracias por la invitación. Le envío nuestro artículo para el número especial.",
+   "expected": "submission"
+  },
+  {
+   "id": "submission-11",
+   "language": "fr",
+   "kind": "reply",
+   "subject": "Soumission d'un manuscrit",
+   "body": "Madame, Monsieur, veuillez trouver ci-joint notre manuscrit pour publication dans votre revue.",
+   "expected": "submission"
+  },
+  {
+   "id": "submission-12",
+   "language": "fr",
+   "kind": "reply",
+   "subject": "Re: Appel à articles",
+   "body": "Nous souhaitons soumettre l'article joint sur la qualité de l'air urbain.",
+   "expected": "submission"
+  },
+  {
+   "id": "submission-13",
+   "language": "de",
+   "kind": "reply",
+   "subject": "Einreichung eines Manuskripts",
+   "body": "Sehr geehrte Damen und Herren, anbei unser Manuskript zur Begutachtung in Ihrer Zeitschrift.",
+   "expected": "submission"
+  },
+  {
+   "id": "submission-14",
+   "language": "de",
+   "kind": "reply",
+   "subject": "Re: Aufruf zur Einreichung",
+   "body": "Gerne reiche ich unseren Artikel zur Grundwasserqualität für das Sonderheft ein.",
+   "expected": "submission"
+  },
+  {
+   "id": "submission-15",
+   "language": "pt",
+   "kind": "reply",
+   "subject": "Submissão de artigo",
+   "body": "Prezado editor, segue em anexo o nosso manuscrito para avaliação na revista.",
+   "expected": "submission"
+  },
+  {
+   "id": "submission-16",
+   "language": "pt",
+   "kind": "reply",
+   "subject": "Re: Chamada de artigos",
+   "body": "Obrigado pelo convite. Enviamos o artigo sobre manguezais para submissão.",
+   "expected": "submission"
+  },
+  {
+   "id": "submission-17",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Invitation to publish",
+   "body": "We accept your invitation and have submitted the manuscript through the online portal, ID pending.",
+   "expected": "submission"
+  },
+  {
+   "id": "submission-18",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Our review paper",
+   "body": "Please find our systematic review attached; all authors have approved this submission.",
+   "expected": "submission"
+  },
+  {
+   "id": "submission-19",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Manuscript – thermal imaging",
+   "body": "I am submitting a short communication on thermal imaging of livestock. Files attached.",
+   "expected": "submission"
+  },
+  {
+   "id": "submission-20",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Submission enquiry and manuscript",
+   "body": "Attached is our full manuscript. We confirm it is not under consideration elsewhere.",
+   "expected": "submission"
+  },
+  {
+   "id": "interested-01",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Your article",
+   "body": "This sounds interesting. Could you tell me more about the scope and timeline?",
+   "expected": "interested"
+  },
+  {
+   "id": "interested-02",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Special issue",
+   "body": "I would be interested in contributing. What are the formatting requirements?",
+   "expected": "interested"
+  },
+  {
+   "id": "interested-03",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Interested",
+   "body": "Thanks for reaching out. I'd like to hear more about publishing with you.",
+   "expected": "interested"
+  },
+  {
+   "id": "interested-04",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Invitation",
+   "body": "Yes, I'm interested in principle. Please send the details of the article processing charges.",
+   "expected": "interested"
+  },
+  {
+   "id": "interested-05",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Call for papers",
+   "body": "Interesting opportunity. My group may have something suitable next spring; please keep me informed.",
+   "expected": "interested"
+  },
+  {
+   "id": "interested-06",
+   "language": "en",
+   "kind": "reply",
+   "subject": "More information please",
+   "body": "I am interested. Can you send me the author guidelines?",
+   "expected": "interested"
+  },
+  {
+   "id": "interested-07",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Your journal",
+   "body": "Sounds good. Who is the guest editor for this issue? I may submit later this year.",
+   "expected": "interested"
+  },
+  {
+   "id": "interested-08",
+   "language": "es",
+   "kind": "reply",
+   "subject": "Re: Su artículo",
+   "body": "Me interesa. ¿Podría enviarme más información sobre la revista?",
+   "expected": "interested"
+  },
+  {
+   "id": "interested-09",
+   "language": "es",
+   "kind": "reply",
+   "subject": "Interesado",
+   "body": "Gracias por el mensaje, me gustaría conocer los plazos del número especial.",
+   "expected": "interested"
+  },
+  {
+   "id": "interested-10",
+   "language": "fr",
+   "kind": "reply",
+   "subject": "Re: Votre invitation",
+   "body": "Cela m'intéresse. Pourriez-vous m'envoyer les consignes aux auteurs ?",
+   "expected": "interested"
+  },
+  {
+   "id": "interested-11",
+   "language": "fr",
+   "kind": "reply",
+   "subject": "Intéressé",
+   "body": "Merci pour votre message. J'aimerais en savoir plus sur les délais.",
+   "expected": "interested"
+  },
+  {
+   "id": "interested-12",
+   "language": "de",
+   "kind": "reply",
+   "subject": "Re: Ihre Einladung",
+   "body": "Das klingt interessant. Können Sie mir mehr zum Zeitplan sagen?",
+   "expected": "interested"
+  },
+  {
+   "id": "interested-13",
+   "language": "de",
+   "kind": "reply",
+   "subject": "Interesse",
+   "body": "Vielen Dank, ich hätte grundsätzlich Interesse. Bitte senden Sie mir die Richtlinien.",
+   "expected": "interested"
+  },
+  {
+   "id": "interested-14",
+   "language": "pt",
+   "kind": "reply",
+   "subject": "Re: Convite",
+   "body": "Tenho interesse. Pode enviar mais informações sobre a revista?",
+   "expected": "interested"
+  },
+  {
+   "id": "interested-15",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Article invitation",
+   "body": "I may be interested. Is the journal indexed in Scopus?",
+   "expected": "interested"
+  },
+  {
+   "id": "interested-16",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Opportunity",
+   "body": "Keen to learn more. Is there a fee waiver for early career researchers?",
+   "expected": "interested"
+  },
+  {
+   "id": "interested-17",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Topical collection",
+   "body": "Count me in as interested; I'll check with my co-authors and get back to you.",
+   "expected": "interested"
+  },
+  {
+   "id": "interested-18",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Possible contribution",
+   "body": "We are considering a contribution. What is the expected review time?",
+   "expected": "interested"
+  },
+  {
+   "id": "interested-19",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Publication offer",
+   "body": "Interested in the offer. Please share the template and deadline.",
+   "expected": "interested"
+  },
+  {
+   "id": "interested-20",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Follow up",
+   "body": "Thanks, this could be a good fit for our new results. Please send more details.",
+   "expected": "interested"
+  },
+  {
+   "id": "reviewer_accepts-01",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Invitation to review",
+   "body": "I accept the invitation to review this manuscript. Please send the files.",
+   "expected": "reviewer_accepts"
+  },
+  {
+   "id": "reviewer_accepts-02",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Review invitation",
+   "body": "Happy to review. I can return my report within three weeks.",
+   "expected": "reviewer_accepts"
+  },
+  {
+   "id": "reviewer_accepts-03",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Reviewer request",
+   "body": "Yes, I will review the paper on wetland restoration.",
+   "expected": "reviewer_accepts"
+  },
+  {
+   "id": "reviewer_accepts-04",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Accepting review",
+   "body": "I agree to act as a reviewer for manuscript JX-2041.",
+   "expected": "reviewer_accepts"
+  },
+  {
+   "id": "reviewer_accepts-05",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Can you review?",
+   "body": "Sure, I can review it. Is the deadline flexible by a few days?",
+   "expected": "reviewer_accepts"
+  },
+  {
+   "id": "reviewer_accepts-06",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Peer review",
+   "body": "I'll take this one. Please give me access to the review system.",
+   "expected": "reviewer_accepts"
+  },
+  {
+   "id": "reviewer_accepts-07",
+   "language": "es",
+   "kind": "reply",
+   "subject": "Re: Invitación a revisar",
+   "body": "Acepto revisar el manuscrito. Envíeme los archivos, por favor.",
+   "expected": "reviewer_accepts"
+  },
+  {
+   "id": "reviewer_accepts-08",
+   "language": "es",
+   "kind": "reply",
+   "subject": "Revisión",
+   "body": "Con gusto seré revisor de este artículo.",
+   "expected": "reviewer_accepts"
+  },
+  {
+   "id": "reviewer_accepts-09",
+   "language": "fr",
+   "kind": "reply",
+   "subject": "Re: Invitation à évaluer",
+   "body": "J'accepte d'évaluer ce manuscrit. Merci de m'envoyer le texte.",
+   "expected": "reviewer_accepts"
+  },
+  {
+   "id": "reviewer_accepts-10",
+   "language": "fr",
+   "kind": "reply",
+   "subject": "Relecture",
+   "body": "Volontiers, je peux faire la relecture d'ici trois semaines.",
+   "expected": "reviewer_accepts"
+  },
+  {
+   "id": "reviewer_accepts-11",
+   "language": "de",
+   "kind": "reply",
+   "subject": "Re: Begutachtungsanfrage",
+   "body": "Ich übernehme gerne die Begutachtung des Manuskripts.",
+   "expected": "reviewer_accepts"
+  },
+  {
+   "id": "reviewer_accepts-12",
+   "language": "de",
+   "kind": "reply",
+   "subject": "Gutachten",
+   "body": "Ja, ich erstelle das Gutachten bis Ende des Monats.",
+   "expected": "reviewer_accepts"
+  },
+  {
+   "id": "reviewer_accepts-13",
+   "language": "pt",
+   "kind": "reply",
+   "subject": "Re: Convite para revisão",
+   "body": "Aceito revisar o manuscrito. Aguardo os arquivos.",
+   "expected": "reviewer_accepts"
+  },
+  {
+   "id": "reviewer_accepts-14",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Review",
+   "body": "Accepted. I have experience with this method and can review it.",
+   "expected": "reviewer_accepts"
+  },
+  {
+   "id": "reviewer_accepts-15",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Reviewer invitation JX-1188",
+   "body": "I am glad to accept and will submit my comments by the due date.",
+   "expected": "reviewer_accepts"
+  },
+  {
+   "id": "reviewer_accepts-16",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Yes to review",
+   "body": "Yes, I can review the submission. Please confirm the due date.",
+   "expected": "reviewer_accepts"
+  },
+  {
+   "id": "reviewer_accepts-17",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Review request",
+   "body": "Okay, I will review. Note I am travelling next week, so expect the report after that.",
+   "expected": "reviewer_accepts"
+  },
+  {
+   "id": "reviewer_accepts-18",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Invitation",
+   "body": "I accept to review the manuscript on solar desalination.",
+   "expected": "reviewer_accepts"
+  },
+  {
+   "id": "reviewer_accepts-19",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Review accepted",
+   "body": "Thank you for thinking of me; I'm happy to serve as referee.",
+   "expected": "reviewer_accepts"
+  },
+  {
+   "id": "reviewer_accepts-20",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Referee",
+   "body": "I can referee this paper. Send it over.",
+   "expected": "reviewer_accepts"
+  },
+  {
+   "id": "reviewer_declines-01",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Invitation to review",
+   "body": "Unfortunately I must decline; I am too busy this month.",
+   "expected": "reviewer_declines"
+  },
+  {
+   "id": "reviewer_declines-02",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Review request",
+   "body": "I have to decline this review because of a conflict of interest with the authors.",
+   "expected": "reviewer_declines"
+  },
+  {
+   "id": "reviewer_declines-03",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Declining review",
+   "body": "Sorry, I cannot review this manuscript as it is outside my expertise.",
+   "expected": "reviewer_declines"
+  },
+  {
+   "id": "reviewer_declines-04",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Reviewer request",
+   "body": "I'm unable to review at the moment. You might try a colleague in my department.",
+   "expected": "reviewer_declines"
+  },
+  {
+   "id": "reviewer_declines-05",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Peer review",
+   "body": "Thanks, but I'll have to pass on this one.",
+   "expected": "reviewer_declines"
+  },
+  {
+   "id": "reviewer_declines-06",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Cannot review",
+   "body": "I am on parental leave and cannot take on reviews until next year.",
+   "expected": "reviewer_declines"
+  },
+  {
+   "id": "reviewer_declines-07",
+   "language": "es",
+   "kind": "reply",
+   "subject": "Re: Invitación a revisar",
+   "body": "Lamentablemente no puedo revisar el manuscrito en este momento.",
+   "expected": "reviewer_declines"
+  },
+  {
+   "id": "reviewer_declines-08",
+   "language": "es",
+   "kind": "reply",
+   "subject": "Revisión",
+   "body": "Debo declinar la invitación por falta de tiempo.",
+   "expected": "reviewer_declines"
+  },
+  {
+   "id": "reviewer_declines-09",
+   "language": "fr",
+   "kind": "reply",
+   "subject": "Re: Invitation à évaluer",
+   "body": "Je dois malheureusement décliner cette invitation.",
+   "expected": "reviewer_declines"
+  },
+  {
+   "id": "reviewer_declines-10",
+   "language": "fr",
+   "kind": "reply",
+   "subject": "Relecture",
+   "body": "Je ne peux pas évaluer ce texte, il sort de mon domaine.",
+   "expected": "reviewer_declines"
+  },
+  {
+   "id": "reviewer_declines-11",
+   "language": "de",
+   "kind": "reply",
+   "subject": "Re: Begutachtungsanfrage",
+   "body": "Leider muss ich die Begutachtung ablehnen.",
+   "expected": "reviewer_declines"
+  },
+  {
+   "id": "reviewer_declines-12",
+   "language": "de",
+   "kind": "reply",
+   "subject": "Gutachten",
+   "body": "Ich kann das Gutachten derzeit nicht übernehmen.",
+   "expected": "reviewer_declines"
+  },
+  {
+   "id": "reviewer_declines-13",
+   "language": "pt",
+   "kind": "reply",
+   "subject": "Re: Convite para revisão",
+   "body": "Infelizmente não posso revisar este manuscrito.",
+   "expected": "reviewer_declines"
+  },
+  {
+   "id": "reviewer_declines-14",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Review JX-3301",
+   "body": "I decline: I reviewed an earlier version for another journal.",
+   "expected": "reviewer_declines"
+  },
+  {
+   "id": "reviewer_declines-15",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Referee",
+   "body": "Not able to referee this, sorry. Overloaded with teaching.",
+   "expected": "reviewer_declines"
+  },
+  {
+   "id": "reviewer_declines-16",
+   "language": "en",
+   "kind": "reply",
+   "subject": "No to review",
+   "body": "I will not be able to review this paper.",
+   "expected": "reviewer_declines"
+  },
+  {
+   "id": "reviewer_declines-17",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Invitation",
+   "body": "Please remove me from the reviewer list for this manuscript; I decline.",
+   "expected": "reviewer_declines"
+  },
+  {
+   "id": "reviewer_declines-18",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Review request",
+   "body": "Regretfully I can't review this. Good luck finding someone.",
+   "expected": "reviewer_declines"
+  },
+  {
+   "id": "reviewer_declines-19",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Decline",
+   "body": "I must decline the review invitation due to other commitments.",
+   "expected": "reviewer_declines"
+  },
+  {
+   "id": "reviewer_declines-20",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Can you review?",
+   "body": "Not this time, I'm afraid.",
+   "expected": "reviewer_declines"
+  },
+  {
+   "id": "question-01",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Your article",
+   "body": "What is the article processing charge for this journal?",
+   "expected": "question"
+  },
+  {
+   "id": "question-02",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Question about indexing",
+   "body": "Is your journal indexed in Web of Science?",
+   "expected": "question"
+  },
+  {
+   "id": "question-03",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Special issue",
+   "body": "When is the submission deadline for the special issue?",
+   "expected": "question"
+  },
+  {
+   "id": "question-04",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Query",
+   "body": "Do you accept preprints that are already on bioRxiv?",
+   "expected": "question"
+  },
+  {
+   "id": "question-05",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Call for papers",
+   "body": "What is the word limit for review articles?",
+   "expected": "question"
+  },
+  {
+   "id": "question-06",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Question",
+   "body": "How long does peer review usually take?",
+   "expected": "question"
+  },
+  {
+   "id": "question-07",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Invitation",
+   "body": "Which licence do you publish under, CC BY or CC BY-NC?",
+   "expected": "question"
+  },
+  {
+   "id": "question-08",
+   "language": "es",
+   "kind": "reply",
+   "subject": "Pregunta",
+   "body": "¿Cuál es el factor de impacto de la revista?",
+   "expected": "question"
+  },
+  {
+   "id": "question-09",
+   "language": "es",
+   "kind": "reply",
+   "subject": "Re: Su artículo",
+   "body": "¿Aceptan artículos en español?",
+   "expected": "question"
+  },
+  {
+   "id": "question-10",
+   "language": "fr",
+   "kind": "reply",
+   "subject": "Question",
+   "body": "Quels sont les frais de publication ?",
+   "expected": "question"
+  },
+  {
+   "id": "question-11",
+   "language": "fr",
+   "kind": "reply",
+   "subject": "Re: Votre revue",
+   "body": "La revue est-elle indexée dans Scopus ?",
+   "expected": "question"
+  },
+  {
+   "id": "question-12",
+   "language": "de",
+   "kind": "reply",
+   "subject": "Frage",
+   "body": "Wie hoch sind die Publikationsgebühren?",
+   "expected": "question"
+  },
+  {
+   "id": "question-13",
+   "language": "de",
+   "kind": "reply",
+   "subject": "Re: Ihre Zeitschrift",
+   "body": "Ist die Zeitschrift in PubMed gelistet?",
+   "expected": "question"
+  },
+  {
+   "id": "question-14",
+   "language": "pt",
+   "kind": "reply",
+   "subject": "Pergunta",
+   "body": "Qual é o prazo médio de revisão?",
+   "expected": "question"
+  },
+  {
+   "id": "question-15",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Your email",
+   "body": "Who is the editor in chief of the journal?",
+   "expected": "question"
+  },
+  {
+   "id": "question-16",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Data policy",
+   "body": "Do you require the raw data to be deposited in a repository?",
+   "expected": "question"
+  },
+  {
+   "id": "question-17",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Call for papers",
+   "body": "Can a paper be co-submitted to a conference?",
+   "expected": "question"
+  },
+  {
+   "id": "question-18",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Question on formatting",
+   "body": "Should references follow APA or Vancouver style?",
+   "expected": "question"
+  },
+  {
+   "id": "question-19",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Article",
+   "body": "Is there a discount for authors from low-income countries?",
+   "expected": "question"
+  },
+  {
+   "id": "question-20",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Quick question",
+   "body": "Does the journal publish negative results?",
+   "expected": "question"
+  },
+  {
+   "id": "unsubscribe-01",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Unsubscribe",
+   "body": "Please remove me from your mailing list.",
+   "expected": "unsubscribe"
+  },
+  {
+   "id": "unsubscribe-02",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Your article",
+   "body": "Not interested. Do not contact me again.",
+   "expected": "unsubscribe"
+  },
+  {
+   "id": "unsubscribe-03",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Stop",
+   "body": "Stop emailing me.",
+   "expected": "unsubscribe"
+  },
+  {
+   "id": "unsubscribe-04",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Call for papers",
+   "body": "Please unsubscribe me from these messages.",
+   "expected": "unsubscribe"
+  },
+  {
+   "id": "unsubscribe-05",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Remove",
+   "body": "Take my address off your list, thank you.",
+   "expected": "unsubscribe"
+  },
+  {
+   "id": "unsubscribe-06",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Invitation",
+   "body": "I do not wish to receive further emails from your journal.",
+   "expected": "unsubscribe"
+  },
+  {
+   "id": "unsubscribe-07",
+   "language": "es",
+   "kind": "reply",
+   "subject": "Darse de baja",
+   "body": "Por favor, elimínenme de su lista de correo.",
+   "expected": "unsubscribe"
+  },
+  {
+   "id": "unsubscribe-08",
+   "language": "es",
+   "kind": "reply",
+   "subject": "Re: Su artículo",
+   "body": "No me interesa. No me escriban más.",
+   "expected": "unsubscribe"
+  },
+  {
+   "id": "unsubscribe-09",
+   "language": "fr",
+   "kind": "reply",
+   "subject": "Désabonnement",
+   "body": "Merci de me retirer de votre liste de diffusion.",
+   "expected": "unsubscribe"
+  },
+  {
+   "id": "unsubscribe-10",
+   "language": "fr",
+   "kind": "reply",
+   "subject": "Re: Votre invitation",
+   "body": "Je ne souhaite plus recevoir vos messages.",
+   "expected": "unsubscribe"
+  },
+  {
+   "id": "unsubscribe-11",
+   "language": "de",
+   "kind": "reply",
+   "subject": "Abmelden",
+   "body": "Bitte nehmen Sie mich aus Ihrem Verteiler.",
+   "expected": "unsubscribe"
+  },
+  {
+   "id": "unsubscribe-12",
+   "language": "de",
+   "kind": "reply",
+   "subject": "Re: Ihre Einladung",
+   "body": "Kein Interesse. Bitte keine weiteren E-Mails.",
+   "expected": "unsubscribe"
+  },
+  {
+   "id": "unsubscribe-13",
+   "language": "pt",
+   "kind": "reply",
+   "subject": "Cancelar inscrição",
+   "body": "Por favor, removam meu e-mail da lista.",
+   "expected": "unsubscribe"
+  },
+  {
+   "id": "unsubscribe-14",
+   "language": "en",
+   "kind": "reply",
+   "subject": "unsubscribe",
+   "body": "unsubscribe",
+   "expected": "unsubscribe"
+  },
+  {
+   "id": "unsubscribe-15",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Special issue",
+   "body": "No thanks, and please don't send me any more of these.",
+   "expected": "unsubscribe"
+  },
+  {
+   "id": "unsubscribe-16",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Opt out",
+   "body": "I opt out of all future communications.",
+   "expected": "unsubscribe"
+  },
+  {
+   "id": "unsubscribe-17",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Your message",
+   "body": "Not interested, please delete my email address.",
+   "expected": "unsubscribe"
+  },
+  {
+   "id": "unsubscribe-18",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Publication offer",
+   "body": "Kindly stop sending me invitations.",
+   "expected": "unsubscribe"
+  },
+  {
+   "id": "unsubscribe-19",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Remove me",
+   "body": "Please remove me. I never signed up for this.",
+   "expected": "unsubscribe"
+  },
+  {
+   "id": "unsubscribe-20",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Journal",
+   "body": "I'm not interested in publishing with you. Remove me from your list.",
+   "expected": "unsubscribe"
+  },
+  {
+   "id": "complaint-01",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Complaint",
+   "body": "This is spam and I am reporting your journal to my university.",
+   "expected": "complaint"
+  },
+  {
+   "id": "complaint-02",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Your article",
+   "body": "How did you get my address? This is unacceptable.",
+   "expected": "complaint"
+  },
+  {
+   "id": "complaint-03",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Invitation",
+   "body": "Your invitations are predatory and I will report them.",
+   "expected": "complaint"
+  },
+  {
+   "id": "complaint-04",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Formal complaint",
+   "body": "I have received five of these this week. This harassment must stop or I will contact your provider.",
+   "expected": "complaint"
+  },
+  {
+   "id": "complaint-05",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Call for papers",
+   "body": "You misspelled my name and cited the wrong paper. Very unprofessional.",
+   "expected": "complaint"
+  },
+  {
+   "id": "complaint-06",
+   "language": "es",
+   "kind": "reply",
+   "subject": "Queja",
+   "body": "Esto es correo basura. Voy a denunciarlo.",
+   "expected": "complaint"
+  },
+  {
+   "id": "complaint-07",
+   "language": "es",
+   "kind": "reply",
+   "subject": "Re: Su invitación",
+   "body": "¿De dónde sacaron mi dirección? Es inaceptable.",
+   "expected": "complaint"
+  },
+  {
+   "id": "complaint-08",
+   "language": "fr",
+   "kind": "reply",
+   "subject": "Plainte",
+   "body": "Ces messages sont abusifs, je vais les signaler.",
+   "expected": "complaint"
+  },
+  {
+   "id": "complaint-09",
+   "language": "fr",
+   "kind": "reply",
+   "subject": "Re: Votre invitation",
+   "body": "Comment avez-vous obtenu mon adresse ? C'est inacceptable.",
+   "expected": "complaint"
+  },
+  {
+   "id": "complaint-10",
+   "language": "de",
+   "kind": "reply",
+   "subject": "Beschwerde",
+   "body": "Das ist Spam. Ich werde mich bei Ihrem Anbieter beschweren.",
+   "expected": "complaint"
+  },
+  {
+   "id": "complaint-11",
+   "language": "de",
+   "kind": "reply",
+   "subject": "Re: Ihre Einladung",
+   "body": "Woher haben Sie meine Adresse? Das ist nicht akzeptabel.",
+   "expected": "complaint"
+  },
+  {
+   "id": "complaint-12",
+   "language": "pt",
+   "kind": "reply",
+   "subject": "Reclamação",
+   "body": "Isto é spam e vou denunciar a revista.",
+   "expected": "complaint"
+  },
+  {
+   "id": "complaint-13",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Journal",
+   "body": "I'm reporting this as abuse to your hosting company.",
+   "expected": "complaint"
+  },
+  {
+   "id": "complaint-14",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Your email",
+   "body": "This is the third unsolicited message. I have flagged you as a scam.",
+   "expected": "complaint"
+  },
+  {
+   "id": "complaint-15",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Annoyed",
+   "body": "Your emails are clogging my inbox and I find them deeply irritating.",
+   "expected": "complaint"
+  },
+  {
+   "id": "complaint-16",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Special issue",
+   "body": "I am filing a complaint with the data protection authority about this email.",
+   "expected": "complaint"
+  },
+  {
+   "id": "complaint-17",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Invitation",
+   "body": "Stop pretending to be a real journal. Reported.",
+   "expected": "complaint"
+  },
+  {
+   "id": "complaint-18",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Complaint about your emails",
+   "body": "You emailed my deceased colleague. This is upsetting and careless.",
+   "expected": "complaint"
+  },
+  {
+   "id": "complaint-19",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Publication",
+   "body": "Your message violates our institution's policy. I am escalating this.",
+   "expected": "complaint"
+  },
+  {
+   "id": "complaint-20",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Your article",
+   "body": "Terrible practice. I have warned my colleagues about your journal.",
+   "expected": "complaint"
+  },
+  {
+   "id": "spam-01",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Make money fast",
+   "body": "Earn $5,000 a week from home. Click here to start.",
+   "expected": "spam"
+  },
+  {
+   "id": "spam-02",
+   "language": "en",
+   "kind": "reply",
+   "subject": "SEO services",
+   "body": "We can rank your journal website on Google's first page. Reply for prices.",
+   "expected": "spam"
+  },
+  {
+   "id": "spam-03",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Conference invitation",
+   "body": "Join the World Congress on Everything 2027 in Dubai. Early bird ends soon.",
+   "expected": "spam"
+  },
+  {
+   "id": "spam-04",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Crypto opportunity",
+   "body": "Invest in our new token and double your money.",
+   "expected": "spam"
+  },
+  {
+   "id": "spam-05",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Your invoice",
+   "body": "Please pay the attached invoice for web hosting immediately.",
+   "expected": "spam"
+  },
+  {
+   "id": "spam-06",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Lab equipment sale",
+   "body": "Huge discounts on pipettes and centrifuges this week only.",
+   "expected": "spam"
+  },
+  {
+   "id": "spam-07",
+   "language": "es",
+   "kind": "reply",
+   "subject": "Oferta especial",
+   "body": "Gane dinero desde casa sin experiencia.",
+   "expected": "spam"
+  },
+  {
+   "id": "spam-08",
+   "language": "fr",
+   "kind": "reply",
+   "subject": "Offre exclusive",
+   "body": "Gagnez un iPhone en cliquant sur ce lien.",
+   "expected": "spam"
+  },
+  {
+   "id": "spam-09",
+   "language": "de",
+   "kind": "reply",
+   "subject": "Sonderangebot",
+   "body": "Günstige Kredite ohne Schufa, jetzt anfragen.",
+   "expected": "spam"
+  },
+  {
+   "id": "spam-10",
+   "language": "pt",
+   "kind": "reply",
+   "subject": "Promoção",
+   "body": "Compre seguidores para o seu perfil agora.",
+   "expected": "spam"
+  },
+  {
+   "id": "spam-11",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Webinar",
+   "body": "Register for our free webinar on growing your podcast audience.",
+   "expected": "spam"
+  },
+  {
+   "id": "spam-12",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Partnership",
+   "body": "We are a marketing agency offering backlinks for academic sites.",
+   "expected": "spam"
+  },
+  {
+   "id": "spam-13",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Editing services",
+   "body": "Professional English editing for your authors at 50% off.",
+   "expected": "spam"
+  },
+  {
+   "id": "spam-14",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Award nomination",
+   "body": "You have been selected for the International Excellence Award. Pay the fee to receive it.",
+   "expected": "spam"
+  },
+  {
+   "id": "spam-15",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Domain renewal",
+   "body": "Your domain journal-site.example expires soon. Renew now.",
+   "expected": "spam"
+  },
+  {
+   "id": "spam-16",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Hello dear",
+   "body": "I am a widow with a large inheritance and need your help.",
+   "expected": "spam"
+  },
+  {
+   "id": "spam-17",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Software deal",
+   "body": "Lifetime license for our PDF converter, today only.",
+   "expected": "spam"
+  },
+  {
+   "id": "spam-18",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Followers",
+   "body": "Grow your Twitter followers by 10k in a week.",
+   "expected": "spam"
+  },
+  {
+   "id": "spam-19",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Office supplies",
+   "body": "Best prices on printer toner, order now.",
+   "expected": "spam"
+  },
+  {
+   "id": "spam-20",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Survey reward",
+   "body": "Complete this survey and receive a $100 gift card.",
+   "expected": "spam"
+  },
+  {
+   "id": "needs_person-01",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Your article",
+   "body": "Can we talk by phone next week about a possible collaboration and a data sharing agreement?",
+   "expected": "needs_person"
+  },
+  {
+   "id": "needs_person-02",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Invitation",
+   "body": "I am the corresponding author but I moved institution; my co-author handles this now.",
+   "expected": "needs_person"
+  },
+  {
+   "id": "needs_person-03",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Special issue",
+   "body": "Thanks. See attached letter from our legal department regarding copyright of the earlier paper.",
+   "expected": "needs_person"
+  },
+  {
+   "id": "needs_person-04",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Call for papers",
+   "body": "I think you meant to write to my colleague with the same name.",
+   "expected": "needs_person"
+  },
+  {
+   "id": "needs_person-05",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Your message",
+   "body": "ok",
+   "expected": "needs_person"
+  },
+  {
+   "id": "needs_person-06",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re:",
+   "body": "👍",
+   "expected": "needs_person"
+  },
+  {
+   "id": "needs_person-07",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Journal",
+   "body": "We need to discuss a correction to an article you published last year.",
+   "expected": "needs_person"
+  },
+  {
+   "id": "needs_person-08",
+   "language": "es",
+   "kind": "reply",
+   "subject": "Re: Su mensaje",
+   "body": "Gracias. Hablemos en persona en el congreso.",
+   "expected": "needs_person"
+  },
+  {
+   "id": "needs_person-09",
+   "language": "fr",
+   "kind": "reply",
+   "subject": "Re: Votre message",
+   "body": "Merci, je transmets à mon directeur de laboratoire.",
+   "expected": "needs_person"
+  },
+  {
+   "id": "needs_person-10",
+   "language": "de",
+   "kind": "reply",
+   "subject": "Re: Ihre Nachricht",
+   "body": "Danke, ich melde mich nach Rücksprache mit meinem Team.",
+   "expected": "needs_person"
+  },
+  {
+   "id": "needs_person-11",
+   "language": "pt",
+   "kind": "reply",
+   "subject": "Re: Sua mensagem",
+   "body": "Obrigado, vou pensar e respondo depois.",
+   "expected": "needs_person"
+  },
+  {
+   "id": "needs_person-12",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Article",
+   "body": "My student will reply on my behalf; please copy her in future.",
+   "expected": "needs_person"
+  },
+  {
+   "id": "needs_person-13",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Your article",
+   "body": "Is this about the 2019 paper or the 2021 one? Both were mine.",
+   "expected": "needs_person"
+  },
+  {
+   "id": "needs_person-14",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Invitation",
+   "body": "I'm the editor of a sister journal; would you consider a joint issue?",
+   "expected": "needs_person"
+  },
+  {
+   "id": "needs_person-15",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Special issue",
+   "body": "Please send the invitation to our society's office instead.",
+   "expected": "needs_person"
+  },
+  {
+   "id": "needs_person-16",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Call for papers",
+   "body": "Thanks!",
+   "expected": "needs_person"
+  },
+  {
+   "id": "needs_person-17",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Your email",
+   "body": "Received.",
+   "expected": "needs_person"
+  },
+  {
+   "id": "needs_person-18",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Publication",
+   "body": "We had a dispute with your publisher about an APC refund; who should I contact?",
+   "expected": "needs_person"
+  },
+  {
+   "id": "needs_person-19",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Invitation",
+   "body": "Could you invoice my grant directly? Details in the next email.",
+   "expected": "needs_person"
+  },
+  {
+   "id": "needs_person-20",
+   "language": "en",
+   "kind": "reply",
+   "subject": "Re: Journal",
+   "body": "Forwarding to my department head for a decision.",
+   "expected": "needs_person"
+  },
+  {
+   "id": "out_of_office-01",
+   "language": "en",
+   "kind": "auto_reply",
+   "subject": "Out of office",
+   "body": "I am out of the office until Monday with limited access to email.",
+   "expected": "out_of_office"
+  },
+  {
+   "id": "out_of_office-02",
+   "language": "en",
+   "kind": "auto_reply",
+   "subject": "Automatic reply: On leave",
+   "body": "I am on annual leave and will reply on my return.",
+   "expected": "out_of_office"
+  },
+  {
+   "id": "out_of_office-03",
+   "language": "es",
+   "kind": "auto_reply",
+   "subject": "Respuesta automática",
+   "body": "Estoy fuera de la oficina hasta el lunes.",
+   "expected": "out_of_office"
+  },
+  {
+   "id": "out_of_office-04",
+   "language": "fr",
+   "kind": "auto_reply",
+   "subject": "Réponse automatique",
+   "body": "Je suis absent jusqu'au 15 et je répondrai à mon retour.",
+   "expected": "out_of_office"
+  },
+  {
+   "id": "out_of_office-05",
+   "language": "de",
+   "kind": "auto_reply",
+   "subject": "Abwesenheitsnotiz",
+   "body": "Ich bin bis zum 20. nicht im Büro.",
+   "expected": "out_of_office"
+  },
+  {
+   "id": "out_of_office-06",
+   "language": "pt",
+   "kind": "auto_reply",
+   "subject": "Resposta automática",
+   "body": "Estou de férias e retorno na próxima semana.",
+   "expected": "out_of_office"
+  },
+  {
+   "id": "out_of_office-07",
+   "language": "en",
+   "kind": "auto_reply",
+   "subject": "Auto: Conference travel",
+   "body": "Travelling to a conference; responses will be delayed.",
+   "expected": "out_of_office"
+  },
+  {
+   "id": "out_of_office-08",
+   "language": "en",
+   "kind": "auto_reply",
+   "subject": "Automatic reply",
+   "body": "Thank you for your email. This mailbox is not monitored on weekends.",
+   "expected": "out_of_office"
+  },
+  {
+   "id": "out_of_office-09",
+   "language": "en",
+   "kind": "auto_reply",
+   "subject": "Away",
+   "body": "Away on fieldwork without internet until the end of the month.",
+   "expected": "out_of_office"
+  },
+  {
+   "id": "out_of_office-10",
+   "language": "en",
+   "kind": "auto_reply",
+   "subject": "Out of office: sabbatical",
+   "body": "I am on sabbatical and checking email rarely.",
+   "expected": "out_of_office"
+  },
+  {
+   "id": "out_of_office-11",
+   "language": "en",
+   "kind": "auto_reply",
+   "subject": "Automatic reply: Parental leave",
+   "body": "I am on parental leave. For urgent matters contact the department office.",
+   "expected": "out_of_office"
+  },
+  {
+   "id": "out_of_office-12",
+   "language": "en",
+   "kind": "auto_reply",
+   "subject": "Autoreply",
+   "body": "Your message has been received and will be answered within five working days.",
+   "expected": "out_of_office"
+  },
+  {
+   "id": "bounce-01",
+   "language": "en",
+   "kind": "bounce",
+   "subject": "Undelivered Mail Returned to Sender",
+   "body": "The mail system could not deliver your message: user unknown.",
+   "expected": "bounce"
+  },
+  {
+   "id": "bounce-02",
+   "language": "en",
+   "kind": "bounce",
+   "subject": "Delivery Status Notification (Failure)",
+   "body": "Address not found. The email account does not exist.",
+   "expected": "bounce"
+  },
+  {
+   "id": "bounce-03",
+   "language": "en",
+   "kind": "bounce",
+   "subject": "Mail delivery failed",
+   "body": "Mailbox full; message could not be delivered.",
+   "expected": "bounce"
+  },
+  {
+   "id": "bounce-04",
+   "language": "de",
+   "kind": "bounce",
+   "subject": "Unzustellbar",
+   "body": "Die Nachricht konnte nicht zugestellt werden: Empfänger unbekannt.",
+   "expected": "bounce"
+  },
+  {
+   "id": "bounce-05",
+   "language": "fr",
+   "kind": "bounce",
+   "subject": "Échec de la remise",
+   "body": "Le message n'a pas pu être remis : adresse inconnue.",
+   "expected": "bounce"
+  },
+  {
+   "id": "bounce-06",
+   "language": "es",
+   "kind": "bounce",
+   "subject": "No se pudo entregar",
+   "body": "El mensaje no se entregó: el buzón no existe.",
+   "expected": "bounce"
+  },
+  {
+   "id": "bounce-07",
+   "language": "en",
+   "kind": "bounce",
+   "subject": "Undeliverable",
+   "body": "Recipient address rejected: access denied.",
+   "expected": "bounce"
+  },
+  {
+   "id": "bounce-08",
+   "language": "en",
+   "kind": "bounce",
+   "subject": "Returned mail",
+   "body": "Host or domain name not found.",
+   "expected": "bounce"
+  },
+  {
+   "id": "bounce-09",
+   "language": "en",
+   "kind": "bounce",
+   "subject": "Delivery failure",
+   "body": "The recipient's server rejected the message as spam.",
+   "expected": "bounce"
+  },
+  {
+   "id": "bounce-10",
+   "language": "en",
+   "kind": "bounce",
+   "subject": "Undelivered mail",
+   "body": "Message expired after 5 days in the queue.",
+   "expected": "bounce"
+  },
+  {
+   "id": "bounce-11",
+   "language": "pt",
+   "kind": "bounce",
+   "subject": "Falha na entrega",
+   "body": "Endereço de destino inexistente.",
+   "expected": "bounce"
+  },
+  {
+   "id": "bounce-12",
+   "language": "en",
+   "kind": "bounce",
+   "subject": "Failure notice",
+   "body": "Sorry, we were unable to deliver your message to the following address.",
+   "expected": "bounce"
+  }
+ ]
+}
