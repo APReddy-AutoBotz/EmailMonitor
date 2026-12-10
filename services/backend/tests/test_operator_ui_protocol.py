@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from operator_ui_asgi import collect_replay, relay
-from operator_ui_protocol import ORIGIN, RequestFrame, encoded_reply
+from operator_ui_protocol import ORIGIN, UI_REQUEST_CAP, RequestFrame, encoded_reply
 from pydantic import ValidationError
 from starlette.responses import StreamingResponse
 
@@ -37,7 +37,7 @@ def request(**changes: object) -> RequestFrame:
         {"url": "http://app.example.test/api/v1/jobs"},
         {"method": "DELETE"},
         {"identifier": True},
-        {"identifier": 1001},
+        {"identifier": UI_REQUEST_CAP + 1},
         {"body": "GET-content"},
         {"headers": {"authorization": "unknown"}},
         {"headers": {"origin": "https://external.example"}},
@@ -133,7 +133,7 @@ def test_fixed_failure_and_stage_diagnostics_contain_no_request_content() -> Non
         {"api_statuses": [True]},
         {"api_statuses": [99]},
         {"api_statuses": [600]},
-        {"api_statuses": [200] * 513},
+        {"api_statuses": [200] * (UI_REQUEST_CAP + 1)},
         {"kind": "stage", "error": "TimeoutError"},
         {"kind": "stage", "error": None, "api_statuses": [200]},
     ],
@@ -332,6 +332,7 @@ def _owned_channel(timeout: float = 10.0) -> Any:
         "json": json,
         "Any": Any,
         "RPC_DEADLINE": timeout,
+        "UI_REQUEST_CAP": UI_REQUEST_CAP,
         "print": lambda *args, **kwargs: None,
     }
     exec(compile(ast.Module(body=[node], type_ignores=[]), "owned-channel", "exec"), namespace)
@@ -792,7 +793,7 @@ def test_owned_channel_request_limit_has_distinct_fixed_failure() -> None:
 
     async def run() -> None:
         channel = _owned_channel()
-        channel.identifier = 512
+        channel.identifier = UI_REQUEST_CAP
         with pytest.raises(RuntimeError, match="^UI diagnostic request cap exceeded$") as error:
             await channel.request({"kind": "control"})
         assert failure_reason(error.value) == "rpc_request_capacity"
@@ -800,7 +801,9 @@ def test_owned_channel_request_limit_has_distinct_fixed_failure() -> None:
             route_headers_reason(None, RuntimeError(": " + str(error.value)))
             == "rpc_request_capacity"
         )
-        assert channel.identifier == 512 and channel.admitted == 0 and not channel.pending
+        assert (
+            channel.identifier == UI_REQUEST_CAP and channel.admitted == 0 and not channel.pending
+        )
 
     asyncio.run(run())
 
