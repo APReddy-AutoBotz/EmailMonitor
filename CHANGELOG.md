@@ -1,3 +1,7 @@
+## Manager digest settings on the Dashboard (WP-6.2)
+
+- Owners and admins now have a "Manager digest" section on the Dashboard. There they can switch the digest on or off, choose daily at an hour (UTC) or hourly, pick the sending mailbox and type up to 20 recipients. They can also preview the next digest and send it now, after confirming. Until go-live it still goes only to seed addresses, and a period is never sent twice. Other members don't see the section.
+
 ## Measure why the installed sign-in check sometimes times out (CI diagnostics)
 
 - The automatic sign-in check in CI sometimes fails on a busy test machine, even for changes that don't touch sign-in. It now also measures how late the test program itself was during sign-in. The next failure will show whether the program was stuck or whether it was waiting on the app. Nothing in the app changes.
