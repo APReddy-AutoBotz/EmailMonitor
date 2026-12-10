@@ -1,3 +1,8 @@
+## Know which contacts were already emailed, and count only new ones towards a goal (WP-3.2)
+
+- The research export's Status column now says "Already contacted" when a campaign of the same organization has sent to that address. This comes before "Already exported", which comes before "New".
+- A job with a contact target can count only new contacts: addresses that were exported or emailed before the job started do not count. The wizard has a checkbox for it under the target, and the job page then says "New contacts found". A saved search keeps the choice for its repeats.
+
 ## Measure why the installed sign-in check sometimes times out (CI diagnostics)
 
 - The automatic sign-in check in CI sometimes fails on a busy test machine, even for changes that don't touch sign-in. It now also measures how late the test program itself was during sign-in. The next failure will show whether the program was stuck or whether it was waiting on the app. Nothing in the app changes.

@@ -9,7 +9,7 @@ export type GoalProgress = {
   contacts_found: number; articles_examined: number; yield_percent: number | null
   elapsed_seconds: number | null; eta_seconds: number | null
   stop_reason: 'quota_exhausted' | 'target_reached' | 'time_budget_reached' | null
-  contacts_basis: 'accepted_and_review_needed_associations'; elapsed_includes_pauses: true
+  contacts_basis: 'accepted_and_review_needed_associations' | 'new_accepted_and_review_needed_associations'; elapsed_includes_pauses: true
 }
 
 const whole = (value: string, low: number, high: number) => {
@@ -20,9 +20,10 @@ const whole = (value: string, low: number, high: number) => {
   return number
 }
 // Optional goal fields for the job request: omitted when blank (the server refuses null).
-export function goalOptions(targetContacts: string, budgetMinutes: string): { target_contacts?: number; time_budget_minutes?: number } {
+export function goalOptions(targetContacts: string, budgetMinutes: string, newOnly = false): { target_contacts?: number; time_budget_minutes?: number; count_new_contacts_only?: true } {
   const target = whole(targetContacts, 1, 10000), budget = whole(budgetMinutes, 1, 1440)
-  return { ...(target === undefined ? {} : { target_contacts: target }), ...(budget === undefined ? {} : { time_budget_minutes: budget }) }
+  // Only new contacts count towards a target; without a target the choice means nothing.
+  return { ...(target === undefined ? {} : { target_contacts: target }), ...(budget === undefined ? {} : { time_budget_minutes: budget }), ...(newOnly && target !== undefined ? { count_new_contacts_only: true as const } : {}) }
 }
 export function duration(seconds: number | null) {
   if (seconds === null || !Number.isFinite(seconds) || seconds < 0) return 'Unknown'
@@ -40,7 +41,7 @@ export function GoalPanel({ resource, organization, job, progress }: { resource:
     <p>{value.target_contacts === null && value.time_budget_minutes === null ? 'No goal set: the job runs until its article limit or the end of the results.' : `Goal: ${value.target_contacts === null ? '' : `${value.target_contacts} contacts`}${value.target_contacts !== null && value.time_budget_minutes !== null ? ' or ' : ''}${value.time_budget_minutes === null ? '' : `${value.time_budget_minutes} minutes`}, whichever comes first.`}</p>
     {value.stop_reason && <p className="notice">Stopped: {reasons[value.stop_reason]}.</p>}
     <div className="stats">
-      <div><strong>{value.contacts_found}</strong><span>Contacts found{value.target_contacts === null ? '' : ` of ${value.target_contacts}`}</span></div>
+      <div><strong>{value.contacts_found}</strong><span>{value.contacts_basis === 'new_accepted_and_review_needed_associations' ? 'New contacts found' : 'Contacts found'}{value.target_contacts === null ? '' : ` of ${value.target_contacts}`}</span></div>
       <div><strong>{value.articles_examined}</strong><span>Articles examined</span></div>
       <div><strong>{value.yield_percent === null ? 'Unknown' : `${value.yield_percent}%`}</strong><span>Yield (contacts per article)</span></div>
       <div><strong>{duration(value.elapsed_seconds)}</strong><span>Elapsed, pauses included</span></div>
