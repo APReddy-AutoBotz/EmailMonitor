@@ -1,3 +1,7 @@
+## Backup, restore and upgrade rehearsed automatically (document 99)
+
+- A new automatic check installs the previous release with sample data for two organizations, backs it up, restores it into a brand-new database, and upgrades it to the current release. It then confirms that nothing changed, that the organizations' data is still separated, and that a damaged or too-new backup is refused. It uses the real backup and restore commands from the install guide. Building and starting the full application is still the run on the owner's PC.
+
 ## Scheduler design for review, with its timing logic (document 107)
 
 - Document 107 proposes how automatic inbox checks, digests and saved searches would run without a person. Each organization would get its own narrow "scheduler" identity, so the audit log never says a person did what the system did. Nothing runs on a schedule yet, because the owner needs to review this first.

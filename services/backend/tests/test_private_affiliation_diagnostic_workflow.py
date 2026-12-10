@@ -384,4 +384,5 @@ def test_new_workflow_is_additional_to_all_seven_synthetic_gates_and_original_on
     assert {path.name for path in WORKFLOW.parent.glob("*.yml")} == existing | {
         WORKFLOW.name,
         "service-runtime.yml",
+        "selfhost-dry-run.yml",  # synthetic self-host backup/restore rehearsal (document 99)
     }
