@@ -2,6 +2,11 @@
 
 - The deployed service package holds 383 of its 384 allowed files, so the next modules (Outlook and Gmail sign-in, the scheduler) would be refused when packaged. The cap goes up to 512. The 16 MB size cap and the file-by-file checks are unchanged. The owner accepted it on 2026-12-10; document 19 records it.
 
+## End-to-end flow test, and a privacy gap it found
+
+- One test now runs the whole product in two tenants at once: search, contacts with evidence, export, a seed-only campaign, inbox ingestion, reply decisions, automatic suppression, the attention queue, a follow-up campaign, the reply dashboard and the usage statement. Both tenants find the same researchers. Each step checks that a reply, unsubscribe, bounce or privacy request in one tenant changes nothing in the other.
+- Fixed: a privacy request (contact or domain) made after a campaign was approved left that campaign stuck. Every send attempt for that person failed with "Resource unavailable", and nothing else in the campaign went out. The send step now marks that recipient as skipped ("contact unavailable") and moves on. The database also refuses to record a send to any address covered by an active privacy request (migration 0048).
+
 ## Two flaky CI checks fixed at the cause
 
 - The operator screen check sometimes failed with "request cap exceeded". The screen journey now makes 503 to 509 API calls, and the guard stopped at 512, so small timing differences tipped it over. The guard is now one shared budget of 1,024 used by the browser side, the relay and the receipt checks, with a test that keeps it at least twice the measured journey.

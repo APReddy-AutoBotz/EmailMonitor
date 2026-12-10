@@ -30,11 +30,11 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from sqlalchemy import Connection, text
+from sqlalchemy import Connection, RowMapping, text
 
 from emailmonitor.config import Settings
 from emailmonitor.fetching.safety import FetchDenied
-from emailmonitor.organizations.database import Database, TenantContext
+from emailmonitor.organizations.database import AuthorizationDenied, Database, TenantContext
 from emailmonitor.organizations.roles import Capability
 from emailmonitor.reach.templates import contact_values, fill
 from emailmonitor.results.service import Results
@@ -199,6 +199,31 @@ class SendResult(BaseModel):
     outcome: str
     association_id: UUID | None = None
     message_id: str | None = None
+
+
+def _skip_unavailable(
+    database: Database,
+    session: str,
+    organization_id: UUID,
+    campaign_id: UUID,
+    peek: RowMapping,
+    audit: Callable[[Connection, TenantContext, str, UUID], None],
+) -> SendResult:
+    association: UUID = peek["association_id"]
+    with database.tenant(session, organization_id, Capability.RUN_CAMPAIGNS) as (c, ctx):
+        if _campaign(c, organization_id, campaign_id, True).state != "approved":
+            raise HTTPException(409, "The campaign is not approved")
+        changed = c.execute(
+            text("""UPDATE emailmonitor.campaign_recipients
+SET state='skipped_suppressed',outcome='contact_unavailable'
+WHERE organization_id=:org AND campaign_id=:id AND association_id=:association
+AND state='pending'"""),
+            {"org": organization_id, "id": campaign_id, "association": association},
+        ).rowcount
+        if not changed:
+            return SendResult(outcome="recipient_taken")
+        audit(c, ctx, "campaign.skipped_unavailable", campaign_id)
+    return SendResult(outcome="skipped_unavailable", association_id=association)
 
 
 def _campaign(c: Connection, org: UUID, campaign_id: UUID, lock: bool) -> Campaign:
@@ -488,6 +513,11 @@ ORDER BY address LIMIT 1"""),
             )
         except FetchDenied as error:
             raise HTTPException(404, "Contact not found") from error
+        except AuthorizationDenied:
+            # The caller holds RUN_CAMPAIGNS, so a refused contact read means the contact
+            # itself is gone: fenced by a privacy request, retention or a deletion. Skip
+            # that recipient so it cannot be sent to and the campaign can move on.
+            return _skip_unavailable(database, session, organization_id, campaign_id, peek, audit)
         values = contact_values(contact)
         with database.tenant(session, organization_id, Capability.RUN_CAMPAIGNS) as (c, ctx):
             campaign = _campaign(c, organization_id, campaign_id, True)
