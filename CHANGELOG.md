@@ -1,3 +1,7 @@
+## Opt-outs by the unsubscribe address are applied when the inbox is read (WP-5.4)
+
+- Every campaign message carries an unsubscribe address. When someone uses it, their mail program sends a message with the subject "unsubscribe". Reading the inbox now turns such a message into an opt-out at once, but only when it comes from an address this mailbox actually sent to. A stranger writing "unsubscribe" adds nothing. The message body is never read for this, and each opt-out is recorded in the audit log.
+
 ## Measure why the installed sign-in check sometimes times out (CI diagnostics)
 
 - The automatic sign-in check in CI sometimes fails on a busy test machine, even for changes that don't touch sign-in. It now also measures how late the test program itself was during sign-in. The next failure will show whether the program was stuck or whether it was waiting on the app. Nothing in the app changes.
