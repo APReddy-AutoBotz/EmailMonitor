@@ -77,11 +77,14 @@ The manual routes now call shared functions (`mailbox_checker`, `decision_runner
 
 Instead of a separate Celery beat process, the API process runs the tick: with `"scheduler": true` in `api.json` (written by `provision tenant --scheduler`, off by default), `SchedulerLoop` calls `run_due` once a minute on a background thread, with the same pools, providers and switches the manual routes use. A failed tick counts an error and the next minute tries again; shutdown waits for the current tick. `provision tenant` now calls `provision_scheduler` for the tenant (idempotent) and prints the `scheduler_identity`. This needs no new container, broker queue or login, and until the owner approves the Microsoft 365 hosts an enabled schedule only records `reading_off`.
 
+## The screen
+
+Journals and mailboxes has an "Automatic checks" column: off, every 10 minutes or every hour, the last run with its outcome in plain words, and the next due time. An owner or admin (`schedule.manage`) chooses how often and turns checks on or off for each mailbox that is not disabled. The change carries the schedule revision, so a stale screen gets a conflict instead of overwriting someone else's change. Other members only see the state.
+
 ## Not built yet (partial)
 
 1. **Digests and saved searches.** The table accepts only `inbox_check`. The digest (WP-6.2) and saved searches (WP-3.2) follow the same pattern in later steps.
-2. **UI.** No screen turns schedules on or off yet; the routes are ready.
-3. **One API process.** The loop runs inside the API. A deployment with several API replicas would run one loop each; claims are row-locked and compare `next_due_at`, so an item still runs once, but the extra loops only add load. The self-host stack runs one API.
+2. **One API process.** The loop runs inside the API. A deployment with several API replicas would run one loop each; claims are row-locked and compare `next_due_at`, so an item still runs once, but the extra loops only add load. The self-host stack runs one API.
 
 ## Tests
 

@@ -32,6 +32,36 @@ export function mailboxInput(form: MailboxForm) {
   if (!form.username.trim()) throw new Error('Enter the user name.')
   return { journal_id: form.journal_id, address: typed, connector: form.connector, imap_host: imap, imap_port: 993, smtp_host: smtp, smtp_port: Number(form.smtp_port), username: form.username.trim() }
 }
+// Document 107: automatic inbox checks per mailbox, off until an owner or admin turns them on.
+export type Schedule = {
+  id: string; kind: 'inbox_check'; mailbox_id: string; every: '10_minutes' | 'hourly'; enabled: boolean
+  next_due_at: string | null; last_run_at: string | null; last_outcome: string | null; revision: number; updated_at: string
+}
+const cadences = { '10_minutes': 'Every 10 minutes', hourly: 'Every hour' } as const
+const outcomes: Record<string, string> = {
+  completed: 'checked', mailbox_missing: 'mailbox not found', mailbox_not_ready: 'mailbox not ready (run the check first)',
+  reading_off: 'reading mail is not switched on for this server', check_refused: 'check refused',
+}
+/** Turn automatic checks on or off, with the schedule's revision (0 before the first change). */
+export function setSchedule(c: Context, mailbox: Mailbox, current: Schedule | undefined, every: Schedule['every'], enabled: boolean) {
+  return c.act(enabled ? 'Turn on automatic checks' : 'Turn off automatic checks',
+    () => c.scope.write('/schedules', { mailbox_id: mailbox.id, every, enabled, expected_revision: current?.revision ?? 0 }),
+    enabled ? `Automatic checks on: ${cadences[every].toLowerCase()}. They run only when this server's scheduler is switched on. They read and sort mail and never send campaign mail.` : 'Automatic checks off.')
+}
+function Automatic({ c, row, schedule, manager }: { c: Context; row: Mailbox; schedule: Schedule | undefined; manager: boolean }) {
+  const [every, setEvery] = useState<Schedule['every']>(schedule?.every ?? '10_minutes')
+  const on = schedule?.enabled === true
+  return <>
+    {on ? cadences[schedule.every] : 'Off'}
+    {schedule?.last_run_at && <>; last run <Time value={schedule.last_run_at} zone={c.zone} />{schedule.last_outcome ? `: ${outcomes[schedule.last_outcome] ?? schedule.last_outcome}` : ''}</>}
+    {on && schedule.next_due_at && <>; next <Time value={schedule.next_due_at} zone={c.zone} /></>}
+    {manager && row.state !== 'disabled' && <div role="group" aria-label={`Automatic checks for ${row.address}`}>
+      {!on && <label>How often<select value={every} onChange={event => setEvery(event.target.value as Schedule['every'])}>{Object.entries(cadences).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}
+      <button type="button" onClick={() => void setSchedule(c, row, schedule, on ? schedule.every : every, !on)}>{on ? 'Turn off automatic checks' : 'Turn on automatic checks'}</button>
+    </div>}
+  </>
+}
+
 export function storeSecret(c: Context, row: Mailbox, secret: string) {
   if (!secret || secret.length > 1000) throw new Error('Enter the password or app password.')
   return c.act('Store password', () => c.scope.write(`/mailboxes/${uid(row.id)}/secret`, { secret, expected_revision: row.row_version }), 'Password stored encrypted. It will not be shown again.')
@@ -42,12 +72,13 @@ export function checkMailbox(c: Context, row: Mailbox, selector: string) {
   return c.act('Check mailbox', () => c.scope.write(`/mailboxes/${uid(row.id)}/check`, { expected_revision: row.row_version, ...(dkim ? { dkim_selector: dkim } : {}) }), 'Check finished. Nothing was sent.')
 }
 
-function Row({ c, row, manager }: { c: Context; row: Mailbox; manager: boolean }) {
+function Row({ c, row, manager, schedule, scheduler }: { c: Context; row: Mailbox; manager: boolean; schedule: Schedule | undefined; scheduler: boolean }) {
   const [secret, setSecret] = useState(''), [selector, setSelector] = useState(''), [problem, setProblem] = useState('')
   const guarded = (work: () => unknown) => { setProblem(''); try { void work() } catch (error) { setProblem(error instanceof Error ? error.message : String(error)) } }
   return <tr>
     <td>{row.address}</td><td>{connectors[row.connector]}</td><td>{states[row.state]}</td>
     <td>{row.last_check_at ? <><Time value={row.last_check_at} zone={c.zone} />: login {row.last_check?.login ?? 'not run'}{row.last_check?.warnings?.length ? <ul>{row.last_check.warnings.map(code => <li key={code} className="warning">{warnings[code] ?? code}</li>)}</ul> : ' and no DNS warnings'}</> : 'Not checked'}</td>
+    <td><Automatic c={c} row={row} schedule={schedule} manager={scheduler} /></td>
     <td>{problem && <p role="alert" className="error">{problem}</p>}{manager && row.state !== 'disabled' && <>
       {row.connector === 'imap_smtp' && <label>Password or app password<input type="password" autoComplete="new-password" value={secret} onChange={event => setSecret(event.target.value)} /><button type="button" onClick={() => guarded(() => { const typed = secret; setSecret(''); return storeSecret(c, row, typed) })}>Store</button></label>}
       <label>DKIM selector<input value={selector} maxLength={63} onChange={event => setSelector(event.target.value)} /></label>
@@ -62,11 +93,12 @@ export function Mailboxes({ context: c }: { context: Context }) {
   const [form, setForm] = useState<MailboxForm>({ journal_id: '', address: '', connector: 'imap_smtp', imap_host: '', smtp_host: '', smtp_port: '587', username: '' })
   const journals = useResource<Journal[]>(c.scope, open ? '/journals' : null, c.revision)
   const rows = useResource<Mailbox[]>(c.scope, open ? '/mailboxes' : null, c.revision)
-  const manager = c.can('mailbox.manage')
+  const schedules = useResource<Schedule[]>(c.scope, open ? '/schedules' : null, c.revision)
+  const manager = c.can('mailbox.manage'), scheduler = c.can('schedule.manage')
   const guarded = (work: () => unknown) => { setProblem(''); try { void work() } catch (error) { setProblem(error instanceof Error ? error.message : String(error)) } }
   const set = (key: keyof MailboxForm) => (event: { target: { value: string } }) => setForm(previous => ({ ...previous, [key]: event.target.value }))
   return <section className="mailboxes" aria-labelledby="mailboxes-title"><h4 id="mailboxes-title">Journals and mailboxes</h4>
-    <p>Each journal sends from and monitors its own mailboxes. Passwords are stored encrypted for this organization and are never shown again. The check logs in without sending anything and looks up SPF, DKIM and DMARC for the sending domain.</p>
+    <p>Each journal sends from and monitors its own mailboxes. Passwords are stored encrypted for this organization and are never shown again. The check logs in without sending anything and looks up SPF, DKIM and DMARC for the sending domain. Automatic checks read and sort new mail on a timer; they are off until an owner or admin turns them on.</p>
     {problem && <p role="alert" className="error">{problem}</p>}
     <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide mailboxes' : 'Show mailboxes'}</button>
     {open && <>
@@ -81,7 +113,7 @@ export function Mailboxes({ context: c }: { context: Context }) {
         </div>}
         {!list.length && <Empty>No journals yet.</Empty>}
       </>}</Load>
-      <Load resource={rows}>{data => data.length ? <table><caption>Mailboxes for this organization</caption><thead><tr><th>Address</th><th>Connection</th><th>State</th><th>Last check</th><th>Action</th></tr></thead><tbody>{data.map(row => <Row key={row.id + row.row_version} c={c} row={row} manager={manager} />)}</tbody></table> : <Empty>No mailboxes yet.</Empty>}</Load>
+      <Load resource={schedules}>{plans => <Load resource={rows}>{data => data.length ? <table><caption>Mailboxes for this organization</caption><thead><tr><th>Address</th><th>Connection</th><th>State</th><th>Last check</th><th>Automatic checks</th><th>Action</th></tr></thead><tbody>{data.map(row => { const schedule = plans.find(p => p.mailbox_id === row.id); return <Row key={row.id + row.row_version + '/' + (schedule?.revision ?? 0)} c={c} row={row} manager={manager} schedule={schedule} scheduler={scheduler} /> })}</tbody></table> : <Empty>No mailboxes yet.</Empty>}</Load>}</Load>
     </>}
   </section>
 }
