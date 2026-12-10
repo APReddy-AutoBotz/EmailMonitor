@@ -50,8 +50,11 @@ OPT_OUT = (
 CAMPAIGN_COLUMNS = (
     "id,organization_id,name,template_id,template_version,mailbox_id,state,daily_cap,"
     "min_gap_seconds,window_start,window_end,time_zone,created_by,created_at,approved_by,"
-    "approved_at,row_version"
+    "approved_at,row_version,warm_up"
 )
+# NR-R07: optional warm-up ramp. On the n-th local day since the mailbox's first sent
+# message it may send WARM_UP_START * 2**n messages, never more than the daily cap.
+WARM_UP_START = 20
 
 
 class SendRefused(Exception):
@@ -80,6 +83,17 @@ def pacing_refusal(
     if last_sent is not None and now - last_sent < timedelta(seconds=min_gap_seconds):
         return "minimum_gap"
     return None
+
+
+def warm_up_cap(daily_cap: int, first_sent: datetime | None, now: datetime, zone: ZoneInfo) -> int:
+    """Today's allowance under the warm-up ramp (the first sending day is day 0)."""
+    if first_sent is None:
+        return min(daily_cap, WARM_UP_START)
+    days = (now.astimezone(zone).date() - first_sent.astimezone(zone).date()).days
+    if days >= 16:  # 20 * 2**16 is far above any allowed cap
+        return daily_cap
+    allowance: int = WARM_UP_START * 2 ** max(0, days)
+    return min(daily_cap, allowance)
 
 
 def local_day_start(now: datetime, zone: ZoneInfo) -> datetime:
@@ -131,6 +145,7 @@ class CampaignInput(BaseModel):
     window_start: int = Field(default=9, ge=0, le=23)
     window_end: int = Field(default=17, ge=1, le=24)
     time_zone: str = Field(default="UTC", min_length=1, max_length=64)
+    warm_up: bool = False
 
     @field_validator("name")
     @classmethod
@@ -191,6 +206,7 @@ class Campaign(BaseModel):
     approved_by: UUID | None
     approved_at: datetime | None
     row_version: int
+    warm_up: bool
     counts: dict[str, int]
 
 
@@ -424,8 +440,8 @@ WHERE organization_id=:org AND id=:id"""),
             c.execute(
                 text("""
 INSERT INTO emailmonitor.campaigns(id,organization_id,name,template_id,template_version,mailbox_id,
-state,daily_cap,min_gap_seconds,window_start,window_end,time_zone,created_by)
-VALUES(:id,:org,:name,:template,:version,:mailbox,'draft',:cap,:gap,:start,:end,:zone,:actor)
+state,daily_cap,min_gap_seconds,window_start,window_end,time_zone,created_by,warm_up)
+VALUES(:id,:org,:name,:template,:version,:mailbox,'draft',:cap,:gap,:start,:end,:zone,:actor,:warm_up)
 """),
                 {
                     "id": campaign_id,
@@ -440,6 +456,7 @@ VALUES(:id,:org,:name,:template,:version,:mailbox,'draft',:cap,:gap,:start,:end,
                     "end": body.window_end,
                     "zone": body.time_zone,
                     "actor": ctx.identity_id,
+                    "warm_up": body.warm_up,
                 },
             )
             for item, address in chosen:
@@ -550,7 +567,7 @@ WHERE organization_id=:org AND id=:id FOR UPDATE"""),
             now = clock()
             zone = ZoneInfo(campaign.time_zone)
             pacing = c.execute(
-                text("""SELECT count(*) FILTER (WHERE r.sent_at>=:day), max(r.sent_at)
+                text("""SELECT count(*) FILTER (WHERE r.sent_at>=:day),max(r.sent_at),min(r.sent_at)
 FROM emailmonitor.campaign_recipients r JOIN emailmonitor.campaigns k
 ON k.organization_id=r.organization_id AND k.id=r.campaign_id
 WHERE r.organization_id=:org AND k.mailbox_id=:mailbox AND r.state='sent'"""),
@@ -571,6 +588,12 @@ WHERE r.organization_id=:org AND k.mailbox_id=:mailbox AND r.state='sent'"""),
                 last_sent,
                 campaign.min_gap_seconds,
             )
+            if (
+                refusal is None
+                and campaign.warm_up
+                and sent_today >= warm_up_cap(campaign.daily_cap, pacing[2], now, zone)
+            ):
+                refusal = "warm_up_cap_reached"
             if refusal is not None:
                 return SendResult(outcome=refusal)
             recipient = (

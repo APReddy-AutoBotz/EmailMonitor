@@ -1,10 +1,11 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiScope } from './client'
-import { approveCampaign, Campaigns, changeCampaign, seedInput, sendNext, type Campaign } from './campaigns'
+import { approveCampaign, campaignInput, Campaigns, changeCampaign, contactsPath, emptyCampaignForm, seedInput, sendNext, type Campaign } from './campaigns'
+import type { Contact } from './models'
 import type { Context } from './ui'
 const org = '00000000-0000-4000-8000-000000000001'
-const row: Campaign = { id: '00000000-0000-4000-8000-000000000002', name: 'Seed test', template_id: 't', template_version: 3, mailbox_id: 'm', state: 'draft', daily_cap: 100, min_gap_seconds: 45, window_start: 9, window_end: 17, time_zone: 'UTC', created_at: '2026-12-09T00:00:00Z', approved_at: null, row_version: 1, counts: { pending: 2 } }
+const row: Campaign = { id: '00000000-0000-4000-8000-000000000002', name: 'Seed test', template_id: 't', template_version: 3, mailbox_id: 'm', state: 'draft', daily_cap: 100, min_gap_seconds: 45, window_start: 9, window_end: 17, time_zone: 'UTC', created_at: '2026-12-09T00:00:00Z', approved_at: null, row_version: 1, warm_up: false, counts: { pending: 2 } }
 function setup(capabilities: string[] = ['campaign.run', 'campaign.approve'], reply: unknown = row) {
   const scope = new ApiScope(org, 'synthetic-only'), confirm = vi.fn(), refresh = vi.fn()
   const write = vi.spyOn(scope, 'write').mockResolvedValue(reply)
@@ -28,6 +29,22 @@ describe('campaigns screen', () => {
   it('accepts a seed address only as typed', () => {
     expect(seedInput(' Me@Example.org ')).toBe('me@example.org')
     expect(() => seedInput('me at example')).toThrow('exactly')
+  })
+  it('builds a campaign only from accepted contacts chosen by id', () => {
+    const contact = { batch_id: 'b1', association_id: 'a1', state: 'accepted', raw_address: 'x@example.org', normalized_address: 'x@example.org' } as Contact
+    const form = { ...emptyCampaignForm, name: ' First ', template_id: 't', mailbox_id: 'm', warm_up: true }
+    expect(campaignInput(form, [contact])).toEqual({ name: 'First', template_id: 't', mailbox_id: 'm', recipients: [{ batch_id: 'b1', association_id: 'a1' }], daily_cap: 100, min_gap_seconds: 45, window_start: 9, window_end: 17, time_zone: 'UTC', warm_up: true })
+    expect(() => campaignInput(form, [])).toThrow('at least one')
+    expect(() => campaignInput(form, [{ ...contact, state: 'needs_review' }])).toThrow('accepted')
+    expect(() => campaignInput({ ...form, template_id: '' }, [contact])).toThrow('template')
+    expect(() => campaignInput({ ...form, daily_cap: '0' }, [contact])).toThrow('Daily cap')
+    expect(() => campaignInput({ ...form, window_start: '17', window_end: '9' }, [contact])).toThrow('end after')
+    expect(contactsPath(' 00000000-0000-4000-8000-000000000009 ')).toContain('state=accepted')
+    expect(contactsPath('00000000-0000-4000-8000-000000000009')).toContain('job_id=00000000-0000-4000-8000-000000000009')
+  })
+  it('explains the warm-up refusal', async () => {
+    const t = setup(undefined, { outcome: 'warm_up_cap_reached' })
+    expect(await sendNext(t.context, row)).toContain('warming up')
   })
   it('loads nothing until asked', () => {
     expect(renderToStaticMarkup(<Campaigns context={setup().context} />)).toContain('Show campaigns')
