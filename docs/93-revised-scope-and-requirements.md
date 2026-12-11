@@ -121,7 +121,7 @@ Sources: [NCBI E-utilities](https://www.ncbi.nlm.nih.gov/books/NBK25497/); [Unpa
 |---|---|---|
 | D1 | Fast-forward `main` to the newest branch (WP-0.1) | Claude Code prepares it; owner approves the push |
 | D2 | Starter list of approved publisher hosts | Proposed in WP-2.4; nothing outside it is fetched |
-| D3 | Default author role: corresponding only, or all authors with a published email | Corresponding only |
+| D3 | Default author role: corresponding only, or all authors with a published email | **Decided 2026-12-11 by the owner: all authors with a published email.** The keyword and Open Access wizards default to it; a job can still choose corresponding or first authors. |
 | D4 | Keys and identities: OpenAlex key + daily cap, NCBI key, contact role mailbox for Crossref/Unpaywall/User-Agent, OpenRouter key | Sources needing them stay off |
 | D5 | Hosted Gmail: go through Google verification + CASA, or require each publisher to register its own Google app | Self-hosted / own-app only |
 | D6 | Legal review of cold outreach for target countries (GDPR, CAN-SPAM, India DPDP Act) and the customer contract template | Sending limited to seed addresses (NR-R10) |

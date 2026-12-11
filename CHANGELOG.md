@@ -1,3 +1,7 @@
+## New searches look for all authors with a published email by default (decision D3)
+
+- The owner decided on 2026-12-11 that new keyword searches should collect every author who published an email address, not just first and corresponding authors. The New extraction and Open Access wizards now start with "All authors with a published email". You can still choose corresponding or first authors for a job. Every contact still needs its own evidence, and a first author never inherits a correspondent's address.
+
 ## Manager digest settings on the Dashboard (WP-6.2)
 
 - Owners and admins now have a "Manager digest" section on the Dashboard. There they can switch the digest on or off, choose daily at an hour (UTC) or hourly, pick the sending mailbox and type up to 20 recipients. They can also preview the next digest and send it now, after confirming. Until go-live it still goes only to seed addresses, and a period is never sent twice. Other members don't see the section.

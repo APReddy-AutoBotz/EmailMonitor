@@ -18,7 +18,7 @@ Preserve `original_query` and `effective_query`; a spelling suggestion is presen
 
 ### Step 2 — Scope and options
 
-Choose max articles, max search pages, author target (`corresponding`, `first`, `both`, `all`), enabled permitted HTML/PDF/browser routes, and whether unresolved results remain in the output. Default author target is `both`; this never assigns a correspondent's email to the first author. Wider-web expansion and OCR are unavailable until their own feature/source approvals exist.
+Choose max articles, max search pages, author target (`corresponding`, `first`, `both`, `all`), enabled permitted HTML/PDF/browser routes, and whether unresolved results remain in the output. Default author target is `all` (all authors with a published email; owner decision D3, 2026-12-11); no target ever assigns a correspondent's email to the first author. Wider-web expansion and OCR are unavailable until their own feature/source approvals exist.
 
 A homepage URL gives a useful refinement state: enter a keyword or paste a search/article URL. Do not launch a domain crawl. Unknown domains can enter source onboarding, not unrestricted extraction.
 
