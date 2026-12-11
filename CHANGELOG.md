@@ -1,3 +1,8 @@
+## An Inbox screen for the messages read from your mailboxes (WP-5.1)
+
+- A new Inbox screen lists the stored messages. Choose a mailbox (or all), a kind (reply, bounce, automatic reply or new message, or all) and a period (the last day, 7, 30 or 90 days), then press "Show messages".
+- Each message can be opened to read its text as received. Nothing in a message is followed or acted on, and the screen changes nothing.
+
 ## Open the messages behind the reply numbers, in your own time zone (WP-6.1)
 
 - On the Dashboard, the reply and bounce numbers for each mailbox (and the totals) now open the matching messages: when each arrived, who sent it, the subject and its kind. "Show" displays the message text as received. Nothing in a message is followed or acted on.
