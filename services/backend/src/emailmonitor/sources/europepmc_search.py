@@ -31,6 +31,8 @@ MAX_PAGE_SIZE = 100
 MAX_CORE_PAGE_SIZE = 25
 MAX_PAYLOAD_BYTES = 5_242_880
 MAX_QUERY_LENGTH = 1_000
+# Europe PMC query syntax: sort the hits by date, newest first (not a search term).
+SORT_NEWEST_FIRST = "sort_date:y"
 _PMCID = re.compile(r"^PMC\d{3,10}$")
 _YEAR = re.compile(r"^(1[89]\d\d|20\d\d|2100)$")
 
@@ -55,6 +57,9 @@ class EuropePmcSearchRequest(Contract):
     date_field: Literal["FIRST_PDATE", "E_PDATE", "P_PDATE"] | None = None
     date_from: date | None = None
     date_to: date | None = None
+    # WP-3.1: newest articles first (NR-F03, F04). Europe PMC sorts by date when the
+    # query carries the ``sort_date:y`` clause; without it the order is relevance.
+    newest_first: bool = False
 
     @model_validator(mode="after")
     def core_page_size(self) -> EuropePmcSearchRequest:
@@ -95,7 +100,8 @@ class EuropePmcSearchRequest(Contract):
             low_date = (self.date_from or date(1800, 1, 1)).isoformat()
             high_date = (self.date_to or date(2100, 12, 31)).isoformat()
             clauses.append(f"{self.date_field}:[{low_date} TO {high_date}]")
-        return " AND ".join(clauses)
+        joined = " AND ".join(clauses)
+        return f"{joined} {SORT_NEWEST_FIRST}" if self.newest_first else joined
 
     def plan_url(self) -> str:
         params = {

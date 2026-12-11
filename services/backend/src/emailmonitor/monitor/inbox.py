@@ -4,7 +4,10 @@
 stores each once per Message-ID. Rules mark bounces, automatic replies and real
 attachments; a reply or bounce is linked to the campaign message it answers. A
 failed delivery suppresses the bounced address, but only an address this tenant
-actually sent to, so a forged report cannot reach anything else. The source is
+actually sent to, so a forged report cannot reach anything else. A message whose
+subject is only "unsubscribe" (what the ``List-Unsubscribe`` mailto asks for) from an
+address this mailbox sent to suppresses that address as an opt-out at once (NR-R08,
+WP-5.4). The source is
 passed in: tests replay synthetic mailboxes, and no deployment has one until the
 owner approves the outbound connection, so "check now" is refused there.
 """
@@ -130,7 +133,57 @@ VALUES(:org,:address,'bounce',:actor) ON CONFLICT DO NOTHING
                     {"org": org, "address": address, "actor": ctx.identity_id},
                 ).rowcount
             )
+    if inserted and not suppressed and unsubscribe_request(checked):
+        suppressed = opt_out(c, ctx, org, mailbox, checked.from_address)
     return bool(inserted), campaign is not None, suppressed
+
+
+def unsubscribe_request(checked: Checked) -> bool:
+    """A reply that is only the opt-out request the ``List-Unsubscribe`` mailto asks for.
+
+    The subject must be the single word "unsubscribe" (any case, surrounding spaces
+    and one "Re:" allowed). Bounces and automatic replies never count. The body is
+    not read: message text is data, never an instruction.
+    """
+    # A mail client following the mailto writes a new message (no References), so
+    # "other" counts as well as "reply".
+    if checked.kind not in ("reply", "other") or checked.from_address is None:
+        return False
+    subject = " ".join(checked.subject.split()).casefold()
+    if subject.startswith("re:"):
+        subject = subject[3:].strip()
+    return subject == "unsubscribe"
+
+
+def opt_out(
+    c: Connection, ctx: TenantContext, org: UUID, mailbox: UUID, address: str | None
+) -> bool:
+    """Suppresses ``address`` as an opt-out, but only if this mailbox sent to it.
+
+    The address is the message's own sender, compared with the send log; a stranger
+    writing "unsubscribe" adds nothing.
+    """
+    sent_here = (
+        address is not None
+        and c.execute(
+            text("""SELECT EXISTS(SELECT 1 FROM emailmonitor.campaign_recipients r
+JOIN emailmonitor.campaigns k ON k.organization_id=r.organization_id AND k.id=r.campaign_id
+WHERE r.organization_id=:org AND r.address=:address AND r.state='sent'
+AND k.mailbox_id=:mailbox)"""),
+            {"org": org, "address": address, "mailbox": mailbox},
+        ).scalar_one()
+    )
+    if not sent_here:
+        return False
+    return bool(
+        c.execute(
+            text("""
+INSERT INTO emailmonitor.suppressions(organization_id,address,reason,added_by)
+VALUES(:org,:address,'opt_out',:actor) ON CONFLICT DO NOTHING
+"""),
+            {"org": org, "address": address, "actor": ctx.identity_id},
+        ).rowcount
+    )
 
 
 def mailbox_checker(
@@ -189,6 +242,8 @@ def mailbox_checker(
                 result.auto_replies += item.kind == "auto_reply"
                 result.matched += matched
                 result.suppressed += suppressed
+                if suppressed and item.kind != "bounce":
+                    audit(c, ctx, "inbox.unsubscribe_applied", mailbox_id)
             audit(c, ctx, "inbox.checked", mailbox_id)
         return result
 

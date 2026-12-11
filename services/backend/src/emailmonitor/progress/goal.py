@@ -2,7 +2,9 @@
 
 The stop itself is decided in SQL when the next item is claimed (migration
 ``0036_goal_stops``). This view only reports it: contacts found (accepted and
-review-waiting associations, the count the stop uses), articles examined, the yield,
+review-waiting associations, the count the stop uses; with
+``count_new_contacts_only`` only addresses not exported or sent to before the job,
+migration ``0054_known_contacts``), articles examined, the yield,
 the time since the job started (pauses included, as the stop counts it), and a
 naive estimate of the time left when the job is still running.
 """
@@ -42,9 +44,10 @@ class GoalProgress(BaseModel):
     elapsed_seconds: float | None = Field(default=None, ge=0)
     eta_seconds: float | None = Field(default=None, ge=0)
     stop_reason: StopReason | None = None
-    contacts_basis: Literal["accepted_and_review_needed_associations"] = (
-        "accepted_and_review_needed_associations"
-    )
+    contacts_basis: Literal[
+        "accepted_and_review_needed_associations",
+        "new_accepted_and_review_needed_associations",
+    ] = "accepted_and_review_needed_associations"
     elapsed_includes_pauses: Literal[True] = True
 
 
@@ -94,4 +97,9 @@ def project_goal(
         elapsed_seconds=None if elapsed is None else round(elapsed, 1),
         eta_seconds=eta,
         stop_reason=STOP_REASONS.get(stop_reason or ""),
+        contacts_basis=(
+            "new_accepted_and_review_needed_associations"
+            if options.get("count_new_contacts_only") is True
+            else "accepted_and_review_needed_associations"
+        ),
     )

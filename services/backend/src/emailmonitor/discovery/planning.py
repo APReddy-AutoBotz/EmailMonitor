@@ -88,6 +88,7 @@ def plan_input(request: JobRequest) -> InputPlan:
             ),
             date_from=filters.publication_from if dated else None,
             date_to=filters.publication_to if dated else None,
+            newest_first=True,
         ).plan_url()
         return InputPlan(
             "search_results", "live_europe_pmc", live_url, value.original_query, effective
