@@ -38,7 +38,13 @@ from sqlalchemy import Connection, text
 
 from emailmonitor.fetching.egress import EgressProxy
 from emailmonitor.organizations.database import TenantContext
-from emailmonitor.reach.checks import Resolver, public_mail_host, system_resolver
+from emailmonitor.reach.checks import (
+    LoginProbe,
+    LoginTarget,
+    Resolver,
+    public_mail_host,
+    system_resolver,
+)
 from emailmonitor.reach.secrets import Sealed, SecretBox, SecretUnavailable
 
 FOLDER = "INBOX"
@@ -285,3 +291,36 @@ def _bytes(part: Any) -> bytes:
     if isinstance(part, tuple):
         return b" ".join(p for p in part if isinstance(p, bytes))
     return part if isinstance(part, bytes) else b""
+
+
+def imap_login(connect: IMAPFactory, resolve: Resolver | None = system_resolver) -> LoginProbe:
+    """The setup check with IMAP only (decision M3): no SMTP connection until sending
+    goes live. Logs in and out; selects nothing and reads nothing."""
+
+    def probe(target: LoginTarget, secret: str) -> str:
+        if resolve is not None:
+            refused = public_mail_host(target.imap_host, target.imap_port, resolve)
+            if refused is not None:
+                return refused
+        try:
+            client = connect(
+                target.imap_host, target.imap_port, ssl.create_default_context(), TIMEOUT_SECONDS
+            )
+        except ReadFailed as error:
+            return str(error)
+        except (TimeoutError, OSError, ssl.SSLError):
+            return "imap_unreachable"
+        try:
+            client.login(target.username, secret)
+        except imaplib.IMAP4.error:
+            return "imap_login_refused"
+        except (TimeoutError, OSError, ssl.SSLError):
+            return "imap_unreachable"
+        finally:
+            try:
+                client.logout()
+            except Exception:  # the connection may already be gone
+                pass
+        return "ok"
+
+    return probe

@@ -117,6 +117,10 @@ def app_mode() -> dict[str, str]:
         "proxy_port_80": connect(f"{ebi}:80"),
         "proxy_port_8443": connect(f"{ebi}:8443"),
         "proxy_port_22": connect(f"{ebi}:22"),
+        # 7. Port 993 (IMAP over TLS, document 108): only for mail-allowlist names.
+        #    An HTTPS-allowlisted host and an unlisted mail host are both refused.
+        "proxy_port_993_https_host": connect(f"{ebi}:993"),
+        "proxy_port_993_unlisted": connect("imap.gmail.com:993"),
         "proxy_plain_http_get": proxy_request(
             f"GET http://{ebi}/europepmc/webservices/rest/search"
             "?query=x&api_key=SECRETPROBE HTTP/1.1\r\n"

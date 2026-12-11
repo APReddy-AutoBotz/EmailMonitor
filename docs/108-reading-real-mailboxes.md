@@ -1,6 +1,6 @@
 # 108 — Reading real mailboxes: what is built and what needs approval
 
-**Status:** Built and switched off, 2026-12-11 (WP-5.1). Migration 0056 and `monitor/imap_reader.py` are in place. No deployment has a reader, and the egress proxy still allows only port 443. Nothing connects to a mail server until the owner approves decisions M1 to M4 below in the conversation.
+**Status:** Decisions M1 to M4 were approved by the owner on 2026-12-11, as recommended. The reader (migration 0056, `monitor/imap_reader.py`) and the switch-on are built. **Off by default.** Every installation reads no mail until its operator follows "Switching it on" below. While `approved-mail-hosts.txt` is empty, the proxy's mail allowlist holds only a `.invalid` placeholder, so no mail server can be reached even then.
 
 ## What is built
 
@@ -10,7 +10,8 @@
 | Read cursor | migration `0056_mailbox_read_cursor` | One row per mailbox holds UIDVALIDITY and the last UID read. It is saved in the same transaction as the messages, so a check that fails reads them again, and the message store keeps each Message-ID once. Row-level security applies, the guard refuses deletes, and within one UIDVALIDITY the cursor never goes backwards. |
 | Sealed login for the reader | `mailbox_reader_secret(org, mailbox)` (0056) | Operators and the scheduler may check a mailbox but cannot see the secret rows (0041). This function gives them the AES-GCM ciphertext of a ready IMAP mailbox only, and the application opens it with the deployment's key. Nobody receives the plain text. |
 | Through the egress proxy | `proxied_imap(proxy)` | Opens one `CONNECT host:993` tunnel through the deployment's egress proxy, then TLS inside it. The proxy's allowlist and its refusal of private and metadata addresses (R3 to R5 in `squid.conf`) apply. Without a proxy (tests only), the reader refuses any host that resolves to a non-public address. |
-| Wiring | `Foundation.mail_reader` | The "Check now" route and the 10-minute scheduler (document 107) use the reader when one is set. It is unset everywhere. |
+| Wiring | `Foundation.mail_reader`, `runtime/production_api.py` (`mail_parts`) | The "Check now" route and the 10-minute scheduler (document 107) use the reader when one is set. The production API sets it only when `api.json` has both `mailbox_master_key` and `mail_reading: true`. The same switch replaces the IMAP-and-SMTP setup check with `imap_login`, which checks IMAP only. |
+| Proxy | `squid.conf`, `mail-allowlist.txt`, `approved-mail-hosts.txt` | Port 993 is allowed only to names on the mail allowlist, and port 443 only to names on the web allowlist. A web host cannot be reached on 993, and a mail host cannot be reached on 443. The egress probe checks both refusals. |
 | Tests | `tests/test_imap_reader_tenant.py` | A fake IMAP server and two tenants cover: read-only selection, PEEK fetches, the 7-day first read, reading only newer UIDs, a UIDVALIDITY reset, oversized messages, a refused login, a private address never connected to, tenant B neither reading nor seeing A's mailbox, cursor rows per tenant, and the exact CONNECT line sent to the proxy. |
 
 Microsoft 365 (Graph) and Gmail mailboxes use OAuth (document 106) and are not read yet. Only IMAP with a password or app password is read.
@@ -24,18 +25,20 @@ Microsoft 365 (Graph) and Gmail mailboxes use OAuth (document 106) and are not r
 | M3 | The setup check also logs in to SMTP (port 465 or 587). Open those ports now as well? | **IMAP only for now.** Change the setup check to test IMAP alone until sending goes live, so no SMTP connection opens before your go-live decision on sending. |
 | M4 | How far back should a mailbox's first read go? | **7 days** (as built). Older mail stays in the mailbox and is never read. |
 
-## Switching it on (after approval)
+## Switching it on
 
-1. **Proxy:** in `deploy/compose/egress-proxy/squid.conf`, add `acl imaps_port port 993`, then change `http_access deny !https_port` to `http_access deny !https_port !imaps_port`. Keep every other rule.
-2. **Allowlist:** add the approved IMAP host names (M2).
-3. **Key:** load the 32-byte mailbox master key from the deployment's secrets folder. This is not in Git, and the deployment does not load it yet (WP-4.1).
-4. **Reader:** set `EM_MAIL_READING=on` to create `IMAPReader(key, proxied_imap(proxy), resolve=None)`. Unset means no reader, which is the default.
-5. **First check:** set up your own test mailbox, press "Check now" once, and look at the Inbox screen. Only then enable its 10-minute schedule.
+The owner approved M1 to M4 on 2026-12-11. These steps are built; the operator runs them for one installation.
+
+1. **Mail host:** add the test mailbox's IMAP host name to `deploy/compose/egress-proxy/approved-mail-hosts.txt`, then run `scripts/deploy/generate_egress_allowlist.py`. This rewrites `mail-allowlist.txt`. In `squid.conf`, port 993 is open only to names on that list (`imaps_port` with `mail_hosts`), and web hosts stay on port 443 only.
+2. **Key:** run `python -m emailmonitor.runtime.provision mail-key --secrets <folder>` once. It writes 32 random bytes as hex to `mailbox_master_key` and never overwrites the file, because stored logins can only be opened with the key that sealed them.
+3. **Configuration:** provision `api.json` with `--mail-reading`. It records `mailbox_master_key` when the key file exists. With the key but without `--mail-reading`, owners can store mailbox logins, but nothing is checked or read.
+4. **Compose:** add `-f compose.mail-reading.yaml`, which mounts the key into the API container. Without it, the API has no key.
+5. **First check:** set up the test mailbox. Its setup check logs in to IMAP only, through the proxy, and opens no SMTP connection (M3). Press "Check now" once and look at the Inbox screen. Only then enable its 10-minute schedule.
 
 ## Switching it off
 
-- Unset `EM_MAIL_READING` and restart: "Check now" and the schedule then answer "Reading mail is not switched on".
-- Or remove a host from the allowlist: that mailbox's checks fail with `egress_proxy_refused` and nothing else changes.
+- Provision `api.json` without `--mail-reading`, or start without `compose.mail-reading.yaml`, and restart. "Check now" and the schedule then answer "Reading mail is not switched on".
+- Or remove a host from `approved-mail-hosts.txt` and regenerate: that mailbox's checks fail with `egress_proxy_refused` and nothing else changes.
 - Turning off a mailbox's schedule stops its automatic checks only.
 
 Stored messages and cursors stay as they are. Message text is always data: nothing in a message is followed, run or acted on (NR-M09).

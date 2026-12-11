@@ -216,6 +216,20 @@ def test_cli_refusal_never_prints_a_url(tmp_path: Path, capsys: pytest.CaptureFi
     assert "synthetic-pass" not in output.out + output.err
 
 
+def test_mail_key_is_created_once_and_needs_no_database(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "out"
+    assert provision.main(["mail-key", "--secrets", str(out)]) == 0
+    key = (out / "mailbox_master_key").read_text(encoding="ascii")
+    assert len(bytes.fromhex(key.strip())) == 32
+    assert key.strip() not in capsys.readouterr().out
+    # Never overwritten: stored logins can only be opened with the key that sealed them.
+    assert provision.main(["mail-key", "--secrets", str(out)]) == 2
+    assert (out / "mailbox_master_key").read_text(encoding="ascii") == key
+    assert provision.main(["logins", "--secrets", str(out)]) == 2
+
+
 # ------------------------------------------------------- provisioning SQL (CI)
 
 

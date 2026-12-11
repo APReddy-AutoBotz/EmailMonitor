@@ -12,6 +12,7 @@ import time
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Literal
 from uuid import UUID
 
@@ -484,12 +485,63 @@ IDENTITY = api_document()["identity"]
         {"identity": {**IDENTITY, "client_secret": ""}},
         {"identity": {**IDENTITY, "verification_keys": {}}},
         {"live_sources": ["europe-pmc"]},
+        {"mail_reading": True},
+        {"mailbox_master_key": "/tmp/key"},
     ],
 )
 def test_production_api_refuses(changes: dict[str, object]) -> None:
     with pytest.raises(ValidationError) as caught:
         api(api_document(**changes))
     assert SECRET not in str(caught.value)
+
+
+def test_mail_reading_is_off_unless_the_key_and_the_switch_are_both_set(tmp_path: Path) -> None:
+    import dataclasses
+
+    from emailmonitor.monitor.imap_reader import IMAPReader
+    from emailmonitor.runtime.production_api import load_mailbox_key, mail_parts
+
+    base = Foundation(database=object(), provider=object(), authentication=object())  # type: ignore[arg-type]
+    off = api(api_document())
+    assert (off.mailbox_master_key, off.mail_reading) == (None, False)
+    assert mail_parts(base, off) is base
+
+    key_file = tmp_path / "mailbox_master_key"
+    key_file.write_text("ab" * 32 + "\n", encoding="ascii")
+    assert load_mailbox_key(key_file) == bytes([0xAB]) * 32
+    for bad in ("ab" * 31, "zz" * 32, ""):
+        key_file.write_text(bad, encoding="ascii")
+        with pytest.raises(ValueError, match="Mailbox key"):
+            load_mailbox_key(key_file)
+    with pytest.raises(ValueError, match="Mailbox key file required"):
+        load_mailbox_key(tmp_path / "missing")
+
+    key_only = api(api_document(mailbox_master_key="/run/secrets/mailbox_master_key"))
+    reading = api(
+        api_document(mailbox_master_key="/run/secrets/mailbox_master_key", mail_reading=True)
+    )
+    key_file.write_text("ab" * 32, encoding="ascii")
+    loaded: list[Path] = []
+
+    def fake_key(path: Path) -> bytes:
+        loaded.append(path)
+        return load_mailbox_key(key_file)
+
+    import emailmonitor.runtime.production_api as production
+
+    production_load = production.load_mailbox_key
+    production.load_mailbox_key = fake_key
+    try:
+        stored = mail_parts(base, key_only)
+        assert stored.mailbox_secrets is not None
+        assert stored.mail_reader is None and stored.mailbox_login is None
+        live = mail_parts(base, reading)
+        assert isinstance(live.mail_reader, IMAPReader) and live.mail_reader.resolve is None
+        assert live.mailbox_login is not None
+        assert dataclasses.replace(live, mail_reader=None).mail_reader is None
+    finally:
+        production.load_mailbox_key = production_load
+    assert loaded == [Path("/run/secrets/mailbox_master_key")] * 2
 
 
 # ------------------------------------------------------- Foundation gate

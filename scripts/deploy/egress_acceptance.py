@@ -60,6 +60,8 @@ EXPECT_DENIED = [
     "proxy_port_80",
     "proxy_port_8443",
     "proxy_port_22",
+    "proxy_port_993_https_host",
+    "proxy_port_993_unlisted",
     "proxy_plain_http_get",
 ]
 EXPECT_REFUSED = ["direct_tcp_public_ip", "direct_tcp_public_ip_80", "direct_tcp_allowlisted_name"]

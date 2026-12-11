@@ -93,6 +93,24 @@ def test_allowlist_rejects_non_exact_hosts(value: str) -> None:
         _generator().valid_host(value)
 
 
+def test_mail_allowlist_is_generated_and_holds_only_approved_mail_hosts(tmp_path: Path) -> None:
+    generator = _generator()
+    committed = (COMPOSE / "egress-proxy" / "mail-allowlist.txt").read_text(encoding="utf-8")
+    assert committed == generator.generate_mail()
+    # No mailbox approved yet: only the placeholder that never resolves (RFC 6761).
+    assert _hosts(COMPOSE / "egress-proxy" / "mail-allowlist.txt") == ["no-mail-host.invalid"]
+    assert not set(_hosts(COMPOSE / "egress-proxy" / "mail-allowlist.txt")) & set(
+        _hosts(COMPOSE / "egress-proxy" / "allowlist.txt")
+    )
+    (tmp_path / "approved-mail-hosts.txt").write_text(
+        "# test\nimap.mail.example\n", encoding="utf-8"
+    )
+    assert generator.generate_mail(tmp_path).splitlines()[-1] == "imap.mail.example"
+    (tmp_path / "approved-mail-hosts.txt").write_text("10.0.0.1\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="IP literal"):
+        generator.generate_mail(tmp_path)
+
+
 def test_unknown_source_cannot_add_hosts(tmp_path: Path) -> None:
     (tmp_path / "approved-sources.json").write_text(
         '{"sources": [{"source": "openalex", "decision": "x"}]}', encoding="utf-8"
@@ -115,15 +133,21 @@ def test_squid_rules_deny_in_the_proven_order() -> None:
     assert rules == [
         "http_access deny !app_net",
         "http_access deny !CONNECT",
-        "http_access deny !https_port",
+        "http_access deny !https_port !imaps_port",
         "http_access deny ip_literal_v4",
         "http_access deny ip_literal_v6",
-        "http_access deny !allowed_hosts",
+        "http_access deny https_port !allowed_hosts",
+        "http_access deny imaps_port !mail_hosts",
         "http_access deny blocked_dst",
-        "http_access allow CONNECT allowed_hosts",
+        "http_access allow CONNECT https_port allowed_hosts",
+        "http_access allow CONNECT imaps_port mail_hosts",
         "http_access deny all",
     ]
     assert re.search(r"^acl https_port port 443$", SQUID, flags=re.M)
+    assert re.search(r"^acl imaps_port port 993$", SQUID, flags=re.M)
+    assert re.search(
+        r'^acl mail_hosts dstdomain -n "/etc/squid/em/mail-allowlist.txt"$', SQUID, flags=re.M
+    )
     assert re.search(
         r'^acl allowed_hosts dstdomain -n "/etc/squid/em/allowlist.txt"$', SQUID, flags=re.M
     )
