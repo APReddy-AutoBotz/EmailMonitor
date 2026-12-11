@@ -5,6 +5,9 @@
 -- choose the decision provider, work the attention queue or export.
 SET ROLE emailmonitor_owner;
 
+-- guard_campaign below is the 0051 definition with 0055's warm_up kept among the values
+-- fixed at approval, plus the manager branch.
+
 ALTER TABLE emailmonitor.memberships DROP CONSTRAINT memberships_role_check;
 ALTER TABLE emailmonitor.memberships ADD CONSTRAINT memberships_role_check
  CHECK (role IN ('owner','admin','data_steward','operator','manager','reviewer','viewer','scheduler'));
@@ -60,9 +63,9 @@ BEGIN
       (OLD.id,OLD.organization_id,OLD.created_by,OLD.created_at) THEN RAISE EXCEPTION 'CAMPAIGN_IMMUTABLE'; END IF;
    IF OLD.state IN ('completed','cancelled') THEN RAISE EXCEPTION 'CAMPAIGN_CLOSED'; END IF;
    IF OLD.state<>'draft' AND (NEW.name,NEW.template_id,NEW.template_version,NEW.mailbox_id,NEW.daily_cap,
-      NEW.min_gap_seconds,NEW.window_start,NEW.window_end,NEW.time_zone,NEW.unsubscribe_url,NEW.approved_by,
+      NEW.min_gap_seconds,NEW.window_start,NEW.window_end,NEW.time_zone,NEW.unsubscribe_url,NEW.warm_up,NEW.approved_by,
       NEW.approved_at) IS DISTINCT FROM (OLD.name,OLD.template_id,OLD.template_version,OLD.mailbox_id,
-      OLD.daily_cap,OLD.min_gap_seconds,OLD.window_start,OLD.window_end,OLD.time_zone,OLD.unsubscribe_url,
+      OLD.daily_cap,OLD.min_gap_seconds,OLD.window_start,OLD.window_end,OLD.time_zone,OLD.unsubscribe_url,OLD.warm_up,
       OLD.approved_by,OLD.approved_at) THEN RAISE EXCEPTION 'CAMPAIGN_APPROVED_IMMUTABLE'; END IF;
    IF NEW.state<>OLD.state THEN
      IF NOT ((OLD.state,NEW.state) IN (('draft','approved'),('approved','paused'),('paused','approved'),
