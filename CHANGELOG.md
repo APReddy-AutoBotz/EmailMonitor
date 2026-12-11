@@ -1,3 +1,8 @@
+## Create campaigns on the screen, with an optional warm-up for new mailboxes (WP-4.3)
+
+- The Campaigns section now has a "New campaign" form. You pick a name, a template, a checked mailbox and the pacing, then enter a job ID and tick its accepted contacts. Addresses come only from results and can't be typed. The campaign is saved as a draft, and an owner or admin still approves it before anything is sent. Sending stays limited to seed addresses until go-live.
+- A campaign can warm up a new mailbox. On the mailbox's first sending day it may send 20 messages, then 40, then 80, doubling each day until it reaches the daily cap. The ramp is counted from the send log in the campaign's time zone, so it holds after restarts. Warm-up cannot be changed after approval. A send held back by it reports "warming up".
+
 ## Know which contacts were already emailed, and count only new ones towards a goal (WP-3.2)
 
 - The research export's Status column now says "Already contacted" when a campaign of the same organization has sent to that address. This comes before "Already exported", which comes before "New".
