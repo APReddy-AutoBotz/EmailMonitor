@@ -26,7 +26,6 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.exc import DBAPIError
 from test_campaigns_tenant import Clock
 from test_decisions_tenant import _client, _p, _ready_mailbox
-from test_inbox_tenant import NOON
 from test_tenant_foundation import ORIGIN, Scenario
 from test_tenant_foundation import scenario as scenario
 
@@ -43,7 +42,9 @@ def test_next_digest_is_the_end_of_the_current_period() -> None:
 def test_scheduler_sends_each_period_once_as_the_tenant_scheduler(scenario: Scenario) -> None:
     a, b = scenario.organizations
     clock = Clock()
-    clock.now = NOON + timedelta(days=1)
+    # A day ahead of the wall clock, on the hour: the database compares next_due_at
+    # with its own now(), so a fixed date here would fall due once that date passes.
+    clock.now = datetime.now(UTC).replace(minute=0, second=0, microsecond=0) + timedelta(days=1)
     sent: list[EmailMessage] = []
     parts: dict[str, Any] = {
         "mailbox_secrets": SecretBox(bytes(32)),
