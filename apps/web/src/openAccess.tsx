@@ -39,7 +39,7 @@ export type OaForm = {
   query: string; source: OaSource; roles: OaRoles; maxResults: number; fromYear: string; untilYear: string
   excludeJournals: string; suppressedEmails: string; suppressedDomains: string
 }
-export const defaultForm: OaForm = { query: '', source: 'auto', roles: 'both', maxResults: 25, fromYear: '', untilYear: '', excludeJournals: '', suppressedEmails: '', suppressedDomains: '' }
+export const defaultForm: OaForm = { query: '', source: 'auto', roles: 'all', maxResults: 25, fromYear: '', untilYear: '', excludeJournals: '', suppressedEmails: '', suppressedDomains: '' }
 export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 const TABS = [['search', 'Search open access'], ['document', 'Analyze a document'], ['researchers', 'Researchers']] as const
 
@@ -202,7 +202,7 @@ export function OpenAccessWorkspace({ context }: { context: Context }) {
       <div className="formgrid">
         <label>Keyword, DOI or PMCID<input required maxLength={1000} value={form.query} placeholder="e.g. CRISPR base editing · 10.1038/… · PMC10293847" onChange={e => update('query', e.target.value)} /></label>
         <label>Source<select value={form.source} onChange={e => update('source', e.target.value as OaSource)}><option value="auto">Automatic (identifier-aware)</option><option value="all">All sources, merged (Europe PMC + OpenAlex + Crossref)</option><option value="europe-pmc">Europe PMC full text</option><option value="openalex">OpenAlex</option><option value="crossref">Crossref</option><option value="biorxiv">bioRxiv preprints</option></select></label>
-        <label>Authors<select value={form.roles} onChange={e => update('roles', e.target.value as OaRoles)}><option value="both">First or corresponding</option><option value="corresponding">Corresponding only</option><option value="first">First only</option><option value="all">All observed, including unlinked</option></select></label>
+        <label>Authors<select value={form.roles} onChange={e => update('roles', e.target.value as OaRoles)}><option value="all">All authors with a published email (default)</option><option value="both">First or corresponding</option><option value="corresponding">Corresponding only</option><option value="first">First only</option></select></label>
         <label>Maximum articles<input type="number" min={1} max={100} value={form.maxResults} onChange={e => update('maxResults', Number(e.target.value))} /></label>
         <label>From year<input inputMode="numeric" maxLength={4} value={form.fromYear} onChange={e => update('fromYear', e.target.value)} /></label>
         <label>Until year<input inputMode="numeric" maxLength={4} value={form.untilYear} onChange={e => update('untilYear', e.target.value)} /></label>
