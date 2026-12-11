@@ -8,8 +8,9 @@ actually sent to, so a forged report cannot reach anything else. A message whose
 subject is only "unsubscribe" (what the ``List-Unsubscribe`` mailto asks for) from an
 address this mailbox sent to suppresses that address as an opt-out at once (NR-R08,
 WP-5.4). The source is
-passed in: tests replay synthetic mailboxes, and no deployment has one until the
-owner approves the outbound connection, so "check now" is refused there.
+passed in: tests replay synthetic mailboxes. A deployment reads real mail only
+through ``IMAPReader`` (``imap_reader.py``), which it gets only once the owner
+approves outbound connections to mail servers; until then "check now" is refused.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
 from sqlalchemy import Connection, text
 
+from emailmonitor.monitor.imap_reader import IMAPReader, ReadBatch, ReadFailed
 from emailmonitor.monitor.rules import Checked, check
 from emailmonitor.organizations.database import Database, TenantContext
 from emailmonitor.organizations.roles import Capability
@@ -191,6 +193,7 @@ def mailbox_checker(
     audit: Callable[[Connection, TenantContext, str, UUID], None],
     source: MailSource | None = None,
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    reader: IMAPReader | None = None,
 ) -> Callable[[str, UUID, UUID], CheckResult]:
     """Runs "check now" for one tenant session; the route and the scheduler share it."""
 
@@ -206,7 +209,20 @@ def mailbox_checker(
             raise HTTPException(404, "Mailbox not found")
         if state != "ready":
             raise HTTPException(409, "The mailbox has not passed its check")
-        if source is None:
+        batch: ReadBatch | None = None
+        raws: Iterable[bytes | None]
+        if reader is not None:
+            # The connection to the mail server runs outside any database transaction.
+            try:
+                with database.tenant(session, organization_id, Capability.CHECK_INBOX) as (c, _):
+                    plan = reader.plan(c, organization_id, mailbox_id)
+                batch = reader.fetch(organization_id, mailbox_id, plan)
+            except ReadFailed as error:
+                raise HTTPException(502, f"The mailbox could not be read: {error}") from None
+            raws = batch.messages
+        elif source is not None:
+            raws = source(mailbox_id)
+        else:
             raise HTTPException(503, "Reading mail is not switched on for this deployment")
         result = CheckResult(
             fetched=0,
@@ -219,7 +235,7 @@ def mailbox_checker(
             suppressed=0,
         )
         checked: list[Checked] = []
-        for raw in source(mailbox_id):
+        for raw in raws:
             result.fetched += 1
             if result.fetched > MAX_BATCH:
                 break
@@ -244,6 +260,8 @@ def mailbox_checker(
                 result.suppressed += suppressed
                 if suppressed and item.kind != "bounce":
                     audit(c, ctx, "inbox.unsubscribe_applied", mailbox_id)
+            if batch is not None and reader is not None:
+                reader.save(c, ctx, mailbox_id, batch)
             audit(c, ctx, "inbox.checked", mailbox_id)
         return result
 
@@ -257,11 +275,12 @@ def inbox_router(
     audit: Callable[[Connection, TenantContext, str, UUID], None],
     source: MailSource | None = None,
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    reader: IMAPReader | None = None,
 ) -> APIRouter:
     router = APIRouter()
     base = "/organizations/{organization_id}"
 
-    check_mailbox = mailbox_checker(database, audit, source, clock)
+    check_mailbox = mailbox_checker(database, audit, source, clock, reader)
 
     @router.post(base + "/mailboxes/{mailbox_id}/check-now")
     def check_now(request: Request, organization_id: UUID, mailbox_id: UUID) -> CheckResult:

@@ -29,6 +29,7 @@ from emailmonitor.monitor.actions import acknowledgement_router, acknowledgement
 from emailmonitor.monitor.dashboard import dashboard_router
 from emailmonitor.monitor.decision_routes import ProviderFor, decision_router, decision_runner
 from emailmonitor.monitor.digest import digest_router, digest_sender
+from emailmonitor.monitor.imap_reader import IMAPReader
 from emailmonitor.monitor.inbox import MailSource, inbox_router, mailbox_checker
 from emailmonitor.monitor.queue import attention_router
 from emailmonitor.operator.api import operator_router
@@ -126,6 +127,9 @@ class Foundation:
     reach_clock: Callable[[], datetime] | None = None
     # WP-5.1: where "check now" reads new mail from; none until the owner approves it.
     mail_source: MailSource | None = None
+    # WP-5.1: the real IMAP reader; none until the owner approves outbound
+    # connections to mail servers (document 108). Takes precedence over mail_source.
+    mail_reader: IMAPReader | None = None
     # WP-5.2: the external decision provider per tenant; none until the owner approves.
     decision_providers: ProviderFor | None = None
     # WP-5.2b: a tenant's daily spend on external decisions; reaching it sends replies
@@ -144,7 +148,9 @@ class Foundation:
         return SchedulerRunner(
             self.authentication,
             self.database,
-            mailbox_checker(self.database, schedule_audit, self.mail_source, clock),
+            mailbox_checker(
+                self.database, schedule_audit, self.mail_source, clock, self.mail_reader
+            ),
             decision_runner(
                 self.database,
                 schedule_audit,
@@ -641,6 +647,7 @@ AND identity_id=:actor
                 audit,
                 self.mail_source,
                 self.reach_clock or (lambda: datetime.now(UTC)),
+                self.mail_reader,
             )
         )
         router.include_router(
