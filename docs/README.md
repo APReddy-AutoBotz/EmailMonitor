@@ -101,3 +101,4 @@ Versioning: documents use Git history; public API uses `/api/v1`; event/schema r
 - [106 — OAuth sign-in for Microsoft 365 mailboxes](106-oauth-mailboxes.md)
 - [107 — Scheduler and its service identity](107-scheduler-service-identity.md)
 - [108 — Reading real mailboxes: what is built and what needs approval](108-reading-real-mailboxes.md)
+- [109 — The Manager role: design and decisions](109-manager-role.md)

@@ -1,7 +1,7 @@
 import { ApiError } from './client'
 import type { Session } from './models'
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
-const roles = new Set(['owner', 'admin', 'data_steward', 'operator', 'reviewer', 'viewer'])
+const roles = new Set(['owner', 'admin', 'manager', 'data_steward', 'operator', 'reviewer', 'viewer'])
 /** Environment/session syntax only. The server remains the authorization authority. */
 export function validatedSession(value: unknown): Session {
   if (!value || typeof value !== 'object') throw new ApiError(0, 'Unsupported session response.')
