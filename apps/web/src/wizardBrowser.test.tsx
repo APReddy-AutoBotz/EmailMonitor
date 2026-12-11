@@ -40,7 +40,7 @@ function setup(canAcquire = true, option = 'allow_browser') {
     act: vi.fn((_label, work) => { pending = work(); return pending.then(() => undefined) }),
   }
   const render = () => { hooks.index = 0; return Wizard({ context }) }
-  const checkbox = () => elements(render()).filter(element => element.type === 'input' && element.props.type === 'checkbox' && element.props.onChange && element.props.checked !== undefined)[option === 'allow_browser' ? 0 : 1]!
+  const checkbox = () => elements(render()).filter(element => element.type === 'input' && element.props.type === 'checkbox' && element.props['aria-label'] !== 'Count only new contacts' && element.props.onChange && element.props.checked !== undefined)[option === 'allow_browser' ? 0 : 1]!
   const toggle = (checked: boolean) => { checkbox().props.onChange!({ target: { checked } }); render() }
   const submit = () => { render().props.onSubmit({ preventDefault: vi.fn() }); return pending }
   const hasPlan = () => elements(render()).some(element => element.props['aria-label'] === 'Server source plan')

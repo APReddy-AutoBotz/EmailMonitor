@@ -166,7 +166,11 @@ RESEARCH_HEADER = [
     "Status",
     "Found at",
 ]
-STATUS = {"new": "New", "already_exported": "Already exported"}
+STATUS = {
+    "new": "New",
+    "already_exported": "Already exported",
+    "already_contacted": "Already contacted",
+}
 
 
 def split_name(name: str) -> tuple[str, str]:

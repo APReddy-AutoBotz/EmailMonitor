@@ -142,8 +142,11 @@
       "title": "Stop Reason"
     },
     "contacts_basis": {
-      "const": "accepted_and_review_needed_associations",
       "default": "accepted_and_review_needed_associations",
+      "enum": [
+        "accepted_and_review_needed_associations",
+        "new_accepted_and_review_needed_associations"
+      ],
       "title": "Contacts Basis",
       "type": "string"
     },
