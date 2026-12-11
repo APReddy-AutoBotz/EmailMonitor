@@ -1,3 +1,9 @@
+## A Manager role for approving campaigns (document 109)
+
+- Owners and admins can now give a member the Manager role. A manager approves campaigns, sets up and sends the manager digest, and reads the monthly usage statement. Like every member, a manager also reads results, the dashboard and the inbox.
+- A manager can't prepare, send or pause campaigns, manage members, mailboxes or their passwords, switch the decision provider on, work the reply queue or export contacts. The database enforces this as well as the screens: a manager's approval can change nothing in the campaign except its approval.
+- The owner approved this on 2026-12-11 (decision R1, option A). A campaign doesn't need a second approver (R2), and managers don't export (R3).
+
 ## The sign-in check now reports the browser container's task count when it fails (CI)
 
 - The installed sign-in check sometimes stalls after the callback page has arrived, even when CPU and memory are idle. Giving the browser 2 CPUs did not help, so that change was closed. The browser container is limited to 128 tasks (processes and threads together), and a full Chromium with one page already uses about 100. When the limit is reached, a new renderer can't start and the navigation never finishes.

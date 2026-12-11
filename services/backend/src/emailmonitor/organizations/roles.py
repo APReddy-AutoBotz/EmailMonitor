@@ -6,6 +6,8 @@ class Role(StrEnum):
     ADMIN = "admin"
     DATA_STEWARD = "data_steward"
     OPERATOR = "operator"
+    # Document 109: approves campaigns, runs the manager digest and reads usage.
+    MANAGER = "manager"
     REVIEWER = "reviewer"
     VIEWER = "viewer"
     # Document 107 (S1): a tenant's own scheduler service principal. Provisioned by the
@@ -61,11 +63,11 @@ for permitted_role in (Role.OWNER, Role.ADMIN):
 for permitted_role in (Role.OWNER, Role.ADMIN):
     ROLE_CAPABILITIES[permitted_role] |= {Capability.MANAGE_MAILBOXES}
 
-# WP-4.3: owner, admin and operator prepare and dispatch campaigns; owner and admin
-# (the Manager role of document 93) approve them; only the owner keeps the seed list.
+# WP-4.3: owner, admin and operator prepare and dispatch campaigns; owner, admin and
+# manager (document 109) approve them; only the owner keeps the seed list.
 for permitted_role in (Role.OWNER, Role.ADMIN, Role.OPERATOR):
     ROLE_CAPABILITIES[permitted_role] |= {Capability.RUN_CAMPAIGNS}
-for permitted_role in (Role.OWNER, Role.ADMIN):
+for permitted_role in (Role.OWNER, Role.ADMIN, Role.MANAGER):
     ROLE_CAPABILITIES[permitted_role] |= {Capability.APPROVE_CAMPAIGNS}
 ROLE_CAPABILITIES[Role.OWNER] |= {Capability.MANAGE_SEED_ADDRESSES}
 
@@ -77,12 +79,12 @@ for permitted_role in (Role.OWNER, Role.ADMIN, Role.OPERATOR):
 for permitted_role in (Role.OWNER, Role.ADMIN):
     ROLE_CAPABILITIES[permitted_role] |= {Capability.MANAGE_DECISIONS}
 
-# WP-6.2: owner and admin (the managers) set up, preview and send the reply digest.
-for permitted_role in (Role.OWNER, Role.ADMIN):
+# WP-6.2: owner, admin and manager set up, preview and send the reply digest.
+for permitted_role in (Role.OWNER, Role.ADMIN, Role.MANAGER):
     ROLE_CAPABILITIES[permitted_role] |= {Capability.MANAGE_DIGEST}
 
-# WP-7.2: owner and admin read the monthly usage statement (hosted pricing basis).
-for permitted_role in (Role.OWNER, Role.ADMIN):
+# WP-7.2: owner, admin and manager read the monthly usage statement (hosted pricing basis).
+for permitted_role in (Role.OWNER, Role.ADMIN, Role.MANAGER):
     ROLE_CAPABILITIES[permitted_role] |= {Capability.READ_BILLING}
 
 # WP-4.2: owner, admin and operator write message templates; every member reads them.
