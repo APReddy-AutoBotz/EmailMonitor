@@ -320,7 +320,7 @@ class ResearchRow(Record):
     publication_date: str | None = Field(max_length=100)
     keyword: str | None = Field(max_length=2048)
     excerpt: str | None = Field(max_length=1000)
-    status: Literal["new", "already_exported"]
+    status: Literal["new", "already_exported", "already_contacted"]
 
 
 class ExportSnapshot(Record):

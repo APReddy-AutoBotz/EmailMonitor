@@ -10,6 +10,8 @@ describe('goal-driven job fields and progress', () => {
   it('omits blank goal fields and refuses out-of-range values', () => {
     expect(goalOptions('', ' ')).toEqual({})
     expect(goalOptions('100', '30')).toEqual({ target_contacts: 100, time_budget_minutes: 30 })
+    expect(goalOptions('100', '', true)).toEqual({ target_contacts: 100, count_new_contacts_only: true })
+    expect(goalOptions('', '30', true)).toEqual({ time_budget_minutes: 30 })
     for (const [contacts, minutes] of [['0', ''], ['10001', ''], ['', '1441'], ['1.5', ''], ['-3', ''], ['abc', '']]) expect(() => goalOptions(contacts, minutes)).toThrow('whole number')
   })
   it('shows contacts, articles, yield, elapsed and estimate', () => {

@@ -158,7 +158,7 @@ def test_search_request_carries_window_and_open_access(tmp_path: Path) -> None:
     assert operation is Operation.SEARCH and url.host == "www.ebi.ac.uk"
     assert parse_qs(urlsplit(url.normalized).query)["query"] == [
         "((myocardial infarction) AND FIRST_PDATE:[2024-12-05 TO 2026-12-05])"
-        " AND OPEN_ACCESS:y AND IN_EPMC:y"
+        " AND OPEN_ACCESS:y AND IN_EPMC:y sort_date:y"
     ]
     assert {u.host for u, _, _ in factory.transport.requests} == {"www.ebi.ac.uk"}
     assert summary["requests_made"] == len(factory.transport.requests) == 3

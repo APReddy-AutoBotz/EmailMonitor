@@ -2,6 +2,20 @@
 
 - Every campaign message carries an unsubscribe address. When someone uses it, their mail program sends a message with the subject "unsubscribe". Reading the inbox now turns such a message into an opt-out at once, but only when it comes from an address this mailbox actually sent to. A stranger writing "unsubscribe" adds nothing. The message body is never read for this, and each opt-out is recorded in the audit log.
 
+## Create campaigns on the screen, with an optional warm-up for new mailboxes (WP-4.3)
+
+- The Campaigns section now has a "New campaign" form. You pick a name, a template, a checked mailbox and the pacing, then enter a job ID and tick its accepted contacts. Addresses come only from results and can't be typed. The campaign is saved as a draft, and an owner or admin still approves it before anything is sent. Sending stays limited to seed addresses until go-live.
+- A campaign can warm up a new mailbox. On the mailbox's first sending day it may send 20 messages, then 40, then 80, doubling each day until it reaches the daily cap. The ramp is counted from the send log in the campaign's time zone, so it holds after restarts. Warm-up cannot be changed after approval. A send held back by it reports "warming up".
+
+## Know which contacts were already emailed, and count only new ones towards a goal (WP-3.2)
+
+- The research export's Status column now says "Already contacted" when a campaign of the same organization has sent to that address. This comes before "Already exported", which comes before "New".
+- A job with a contact target can count only new contacts: addresses that were exported or emailed before the job started do not count. The wizard has a checkbox for it under the target, and the job page then says "New contacts found". A saved search keeps the choice for its repeats.
+
+## Live Europe PMC searches return the newest articles first (WP-3.1)
+
+- A live Europe PMC keyword search used to list articles by relevance, so a job with a contact target could stop on older articles. The search now asks Europe PMC to sort by date, newest first, for durable live jobs, the live run and the multi-source discovery path. Paging keeps the same order. Exact DOI lookups stay unchanged. Not yet confirmed against the live service; the next live run on the owner's PC will show it.
+
 ## Measure why the installed sign-in check sometimes times out (CI diagnostics)
 
 - The automatic sign-in check in CI sometimes fails on a busy test machine, even for changes that don't touch sign-in. It now also measures how late the test program itself was during sign-in. The next failure will show whether the program was stuck or whether it was waiting on the app. Nothing in the app changes.
