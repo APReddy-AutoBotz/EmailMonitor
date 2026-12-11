@@ -190,13 +190,13 @@ def test_live_date_window_becomes_part_of_the_europe_pmc_query() -> None:
     assert plan.reason == "live_europe_pmc" and plan.start_url is not None
     assert SEARCH.fullmatch(plan.start_url)
     query = parse_qs(urlsplit(plan.start_url).query)["query"][0]
-    assert query.endswith("AND FIRST_PDATE:[2024-01-01 TO 2024-12-31]")
+    assert query.endswith("AND FIRST_PDATE:[2024-01-01 TO 2024-12-31] sort_date:y")
     # Online and issue dates map to their own fields; an open end uses the bound.
     body["filters"] = {"publication_from": "2025-06-01", "publication_date_type": "online"}
     plan = plan_input(JobRequest.model_validate(body))
     assert plan.start_url is not None
     query = parse_qs(urlsplit(plan.start_url).query)["query"][0]
-    assert query.endswith("AND E_PDATE:[2025-06-01 TO 2100-12-31]")
+    assert query.endswith("AND E_PDATE:[2025-06-01 TO 2100-12-31] sort_date:y")
     # A date without its type, a journal or an article type is refused, not ignored.
     for refused in (
         {"publication_from": "2024-01-01"},

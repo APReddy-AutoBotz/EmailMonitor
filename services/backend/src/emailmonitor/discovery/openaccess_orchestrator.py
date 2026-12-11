@@ -646,7 +646,7 @@ class OpenAccessOrchestrator:
                 if cursor is None or window:
                     return None
                 request = EuropePmcSearchRequest(
-                    query=query, page_size=page_size, cursor_mark=cursor
+                    query=query, page_size=page_size, cursor_mark=cursor, newest_first=True
                 )
                 try:
                     page = self._search.search(request)
@@ -877,6 +877,7 @@ class OpenAccessOrchestrator:
                 page_size=limit,
                 from_year=filters.from_year,
                 until_year=filters.until_year,
+                newest_first=True,
             )
         )
         return [self._work_from_hit(hit) for hit in page.hits], page.hit_count
