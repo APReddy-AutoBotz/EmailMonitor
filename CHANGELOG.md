@@ -1,3 +1,7 @@
+## New searches look for all authors with a published email by default (decision D3)
+
+- The owner decided on 2026-12-11 that new keyword searches should collect every author who published an email address, not just first and corresponding authors. The New extraction and Open Access wizards now start with "All authors with a published email". You can still choose corresponding or first authors for a job. Every contact still needs its own evidence, and a first author never inherits a correspondent's address.
+
 ## Live Europe PMC searches return the newest articles first (WP-3.1)
 
 - A live Europe PMC keyword search used to list articles by relevance, so a job with a contact target could stop on older articles. The search now asks Europe PMC to sort by date, newest first, for durable live jobs, the live run and the multi-source discovery path. Paging keeps the same order. Exact DOI lookups stay unchanged. Not yet confirmed against the live service; the next live run on the owner's PC will show it.

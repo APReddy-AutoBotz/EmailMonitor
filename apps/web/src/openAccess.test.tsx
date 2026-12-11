@@ -13,7 +13,7 @@ function context(capabilities: string[] = ['source.acquire', 'results.export']):
 describe('open access request builders', () => {
   it('builds a bounded discovery body with deduplicated lists', () => {
     const body = discoverBody({ ...defaultForm, query: '  CRISPR  ', fromYear: '2024', untilYear: '2026', suppressedDomains: 'a.example\na.example, b.example', excludeJournals: 'X Journal;Y Journal' })
-    expect(body).toEqual({ query: 'CRISPR', source: 'auto', max_results: 25, target_roles: 'both', from_year: 2024, until_year: 2026, exclude_journals: ['X Journal', 'Y Journal'], suppressed_emails: [], suppressed_domains: ['a.example', 'b.example'] })
+    expect(body).toEqual({ query: 'CRISPR', source: 'auto', max_results: 25, target_roles: 'all', from_year: 2024, until_year: 2026, exclude_journals: ['X Journal', 'Y Journal'], suppressed_emails: [], suppressed_domains: ['a.example', 'b.example'] })
   })
   it.each([
     [{ query: '' }, 'Enter a keyword'],

@@ -40,7 +40,7 @@ class OpenAccessDiscoverRequest(BaseModel):
     query: str = Field(default="CRISPR", min_length=1, max_length=1000)
     source: SourceChoice = "auto"
     max_results: int = Field(default=25, ge=1, le=100)
-    target_roles: RoleChoice = "both"
+    target_roles: RoleChoice = "all"  # owner decision D3 (2026-12-11)
     from_year: int | None = Field(default=None, ge=1800, le=2100)
     until_year: int | None = Field(default=None, ge=1800, le=2100)
     exclude_journals: list[str] = Field(default_factory=list, max_length=50)
