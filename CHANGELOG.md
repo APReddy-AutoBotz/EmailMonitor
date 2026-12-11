@@ -1,3 +1,7 @@
+## The automatic sign-in check in CI gets more CPU (CI)
+
+- The measurements added earlier caught a failure: the test browser waited on CPU 72% of the time while signing in, with no memory pressure at all. On the owner's decision, the installed sign-in check's browser now gets 2 CPUs instead of 1. Its memory, network and other limits are unchanged, and nothing in the app changes.
+
 ## Mail reading can now be switched on for an approved mailbox (WP-5.1)
 
 - The owner approved the setup in document 108. The proxy now opens port 993 (IMAP over TLS), but only to mail servers on a separate list. That list is empty until a mailbox is approved, and web hosts can still only use port 443.

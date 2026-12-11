@@ -9,7 +9,7 @@ from typing import Any
 from fastapi import FastAPI
 from guest_outcome import guest_failure, guest_stage, observed_guest
 from operator_ui_protocol import RequestFrame
-from run_operator_ui_acceptance import conversation, validate_guest
+from run_operator_ui_acceptance import INSTALLED_NANO_CPUS, conversation, validate_guest
 from transport_topology import OWNER_LABEL, docker, remove_owned, require_owner, resource
 
 
@@ -65,7 +65,7 @@ def run_installed(
             "--user=1000:1000",
             "--memory=512m",
             "--memory-swap=512m",
-            "--cpus=1.0",
+            "--cpus=2.0",  # owner decision 2026-12-11: CPU-starved sign-in at 1.0
             "--pids-limit=128",
             "--ulimit=nofile=256:256",
             "--ulimit=core=0:0",
@@ -84,14 +84,14 @@ def run_installed(
         guest = resource("container", container_name)
         if guest is None:
             raise RuntimeError("Owned UI guest missing")
-        validate_guest(guest, image_id, owner, profile)
+        validate_guest(guest, image_id, owner, profile, INSTALLED_NANO_CPUS)
         guest_stage("conversation")
         result = conversation(container_name, app, setup, control, before_reply)
         guest_stage("final_validation")
         guest = resource("container", container_name)
         if guest is None:
             raise RuntimeError("Final guest state missing")
-        validate_guest(guest, image_id, owner, profile)
+        validate_guest(guest, image_id, owner, profile, INSTALLED_NANO_CPUS)
         if (
             guest["State"]["Running"]
             or guest["State"]["OOMKilled"]

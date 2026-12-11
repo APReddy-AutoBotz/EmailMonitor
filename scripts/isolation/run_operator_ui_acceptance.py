@@ -25,8 +25,14 @@ from operator_ui_protocol import (
 )
 from transport_topology import OWNER_LABEL, docker, remove_owned, require_owner, resource
 
+# The installed sign-in journey's browser gets 2 CPUs (owner, 2026-12-11): its sign-in
+# timed out under CPU pressure of 72% with 1 CPU and no memory pressure.
+INSTALLED_NANO_CPUS = 2_000_000_000
 
-def validate_guest(value: dict[str, Any], image: str, owner: str, profile: Path) -> None:
+
+def validate_guest(
+    value: dict[str, Any], image: str, owner: str, profile: Path, nano_cpus: int = 1_000_000_000
+) -> None:
     require_owner("container", value, owner)
     host, config = value["HostConfig"], value["Config"]
     if (
@@ -44,7 +50,8 @@ def validate_guest(value: dict[str, Any], image: str, owner: str, profile: Path)
         or host["MemorySwap"] != 536870912
         or host["PidsLimit"] != 128
         or host["ShmSize"] != 134217728
-        or host["NanoCpus"] != 1000000000
+        or nano_cpus not in (1_000_000_000, INSTALLED_NANO_CPUS)
+        or host["NanoCpus"] != nano_cpus
         or host["PortBindings"]
         or host.get("Tmpfs") != {"/tmp": "rw,noexec,nosuid,size=256m"}
         or set(value["NetworkSettings"]["Networks"]) != {"none"}

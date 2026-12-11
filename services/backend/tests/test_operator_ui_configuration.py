@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 from emailmonitor.fetching.safety import FetchDenied
-from run_operator_ui_acceptance import validate_guest
+from run_operator_ui_acceptance import INSTALLED_NANO_CPUS, validate_guest
 from transport_topology import OWNER_LABEL
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -51,6 +51,19 @@ def guest() -> dict[str, Any]:
 
 def test_only_original_owned_network_none_profile_is_admitted() -> None:
     validate_guest(guest(), "sha256:owned", "owned", PROFILE)
+
+
+def test_installed_sign_in_browser_gets_exactly_two_cpus() -> None:
+    document = guest()
+    document["HostConfig"]["NanoCpus"] = INSTALLED_NANO_CPUS
+    validate_guest(document, "sha256:owned", "owned", PROFILE, INSTALLED_NANO_CPUS)
+    # The operator-UI journey keeps 1 CPU, and no other limit is accepted.
+    with pytest.raises(RuntimeError):
+        validate_guest(document, "sha256:owned", "owned", PROFILE)
+    for other in (4_000_000_000, 0):
+        document["HostConfig"]["NanoCpus"] = other
+        with pytest.raises(RuntimeError):
+            validate_guest(document, "sha256:owned", "owned", PROFILE, other)
 
 
 @pytest.mark.parametrize(
