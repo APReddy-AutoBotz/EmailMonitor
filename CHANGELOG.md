@@ -9,6 +9,11 @@
 - The app can now read new messages from an IMAP mailbox. It opens the inbox read-only, so nothing is marked as read, moved or deleted. Each check reads only messages it hasn't seen before, and the first check goes back 7 days. It reads at most 500 messages per check and skips any message over 10 MB.
 - It is switched off in every installation. Document 108 lists what the owner needs to approve before it connects to any mail server: going through the egress proxy on port 993, the exact mailbox hosts, an IMAP-only setup check, and loading the key.
 
+## An Inbox screen for the messages read from your mailboxes (WP-5.1)
+
+- A new Inbox screen lists the stored messages. Choose a mailbox (or all), a kind (reply, bounce, automatic reply or new message, or all) and a period (the last day, 7, 30 or 90 days), then press "Show messages".
+- Each message can be opened to read its text as received. Nothing in a message is followed or acted on, and the screen changes nothing.
+
 ## Open the messages behind the reply numbers, in your own time zone (WP-6.1)
 
 - On the Dashboard, the reply and bounce numbers for each mailbox (and the totals) now open the matching messages: when each arrived, who sent it, the subject and its kind. "Show" displays the message text as received. Nothing in a message is followed or acted on.

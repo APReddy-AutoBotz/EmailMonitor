@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiScope } from './client'
-import { InboxList, inboxPaths, type InboxFilter } from './inbox'
+import { InboxList, InboxScreen, inboxPaths, screenFilter, type InboxFilter } from './inbox'
 import { drill, periodQuery, type Board, type Numbers } from './replies'
 import type { Context } from './ui'
 const org = '00000000-0000-4000-8000-000000000001'
@@ -37,5 +37,22 @@ describe('inbox list', () => {
     const html = renderToStaticMarkup(<InboxList context={context()} filter={filter} close={vi.fn()} />)
     expect(html).toContain('Messages: replies · Journal A')
     expect(html).toContain('Close messages')
+  })
+  it('asks for every kind in one request when no kind is chosen', () => {
+    const paths = inboxPaths({ ...filter, kinds: [], mailbox_id: null })
+    expect(paths).toHaveLength(1)
+    expect(paths[0]).not.toContain('kind=')
+  })
+  it('builds the screen filter from mailbox, kind and period', () => {
+    const now = new Date('2026-12-10T12:30:00Z')
+    expect(screenFilter('', '', 7, now)).toEqual({ mailbox_id: null, kinds: [], start: '2026-12-03T13:00:00.000Z', end: '2026-12-10T13:00:00.000Z', label: 'all messages' })
+    const bounces = screenFilter(box, 'bounce', 1, now)
+    expect([bounces.mailbox_id, bounces.kinds, bounces.start, bounces.label]).toEqual([box, ['bounce'], '2026-12-09T13:00:00.000Z', 'bounce messages'])
+  })
+  it('loads no messages until asked', () => {
+    const html = renderToStaticMarkup(<InboxScreen context={context()} />)
+    expect(html).toContain('Show messages')
+    expect(html).toContain('All mailboxes')
+    expect(html).not.toContain('Close messages')
   })
 })
