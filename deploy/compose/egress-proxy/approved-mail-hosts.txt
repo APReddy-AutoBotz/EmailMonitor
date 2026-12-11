@@ -1,0 +1,5 @@
+# Owner-approved IMAP hosts (WP-5.1, document 108, decisions M1 to M4 approved
+# 2026-12-11). One exact host name per line. The proxy opens port-993 tunnels to
+# these names only; add a mailbox's IMAP host when the owner approves that mailbox,
+# starting with the owner's own test mailbox. Then run
+# scripts/deploy/generate_egress_allowlist.py.

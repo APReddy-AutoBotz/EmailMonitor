@@ -53,6 +53,7 @@ services:
     volumes:
       - ./egress-proxy/squid.conf:/etc/squid/em/squid.conf:ro
       - ./egress-proxy/${EM_ALLOWLIST_FILE:-allowlist.txt}:/etc/squid/em/allowlist.txt:ro
+      - ./egress-proxy/mail-allowlist.txt:/etc/squid/em/mail-allowlist.txt:ro
     tmpfs:
       - /var/spool/squid:size=16m,uid=13,gid=13
       - /var/run/squid:size=1m,uid=13,gid=13

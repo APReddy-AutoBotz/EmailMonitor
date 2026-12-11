@@ -1,3 +1,9 @@
+## Mail reading can now be switched on for an approved mailbox (WP-5.1)
+
+- The owner approved the setup in document 108. The proxy now opens port 993 (IMAP over TLS), but only to mail servers on a separate list. That list is empty until a mailbox is approved, and web hosts can still only use port 443.
+- The mailbox setup check now logs in to IMAP only, so nothing connects to an outgoing mail server before sending goes live.
+- Reading stays off by default. An operator turns it on by creating the mailbox key once, provisioning with `--mail-reading` and starting with `compose.mail-reading.yaml`. The steps are in document 108.
+
 ## Reading real mailboxes is built, and stays off until approved (WP-5.1)
 
 - The app can now read new messages from an IMAP mailbox. It opens the inbox read-only, so nothing is marked as read, moved or deleted. Each check reads only messages it hasn't seen before, and the first check goes back 7 days. It reads at most 500 messages per check and skips any message over 10 MB.

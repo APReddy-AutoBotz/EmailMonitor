@@ -144,6 +144,7 @@ def provision_tenant(
     identity: dict[str, object] | None,
     public_origin: str,
     scheduler: bool = False,
+    mail_reading: bool = False,
 ) -> dict[str, object]:
     from sqlalchemy import text
 
@@ -240,6 +241,14 @@ def provision_tenant(
                 "private_key": Path("/run/secrets/api_private_key"),
                 "egress_proxy": "http://egress-proxy:3128",
                 "scheduler": scheduler,
+                # Document 108: the key file exists once `mail-key` has run; the
+                # API reads mail only with --mail-reading.
+                **(
+                    {"mailbox_master_key": "/run/secrets/mailbox_master_key"}
+                    if (out / "mailbox_master_key").is_file()
+                    else {}
+                ),
+                "mail_reading": mail_reading,
                 **live,
             }
         )
@@ -254,10 +263,17 @@ def provision_tenant(
     }
 
 
+def provision_mail_key(out: Path) -> dict[str, object]:
+    """Create the 32-byte mailbox master key once (document 108). Never overwrites:
+    stored mailbox logins can only be opened with the key that sealed them."""
+    write_secret(out / "mailbox_master_key", os.urandom(32).hex() + "\n")
+    return {"written": ["mailbox_master_key"]}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Provision production logins and configuration")
-    parser.add_argument("command", choices=("logins", "tenant"))
-    parser.add_argument("--admin-url-file", type=Path, required=True)
+    parser.add_argument("command", choices=("logins", "tenant", "mail-key"))
+    parser.add_argument("--admin-url-file", type=Path)
     parser.add_argument("--secrets", type=Path, required=True)
     parser.add_argument("--organization", type=UUID)
     parser.add_argument("--broker-url-file", type=Path)
@@ -267,11 +283,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--live-approval-reference")
     # Document 107: run enabled schedules inside the API. Off unless given.
     parser.add_argument("--scheduler", action="store_true")
+    # Document 108: read mailboxes through the proxy's mail allowlist. Off unless given.
+    parser.add_argument("--mail-reading", action="store_true")
     options = parser.parse_args(argv)
     try:
         from sqlalchemy import create_engine
 
         out = secrets_dir(options.secrets)
+        if options.command == "mail-key":
+            print(json.dumps(provision_mail_key(out)))
+            return 0
+        if options.admin_url_file is None:
+            raise Refused("admin_url_file_required")
         admin_url = read_url(options.admin_url_file)
         database = database_name(admin_url)
         engine = create_engine(admin_url, hide_parameters=True)
@@ -297,6 +320,7 @@ def main(argv: list[str] | None = None) -> int:
                     identity=identity,
                     public_origin=options.public_origin,
                     scheduler=options.scheduler,
+                    mail_reading=options.mail_reading,
                 )
         finally:
             engine.dispose()

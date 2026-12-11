@@ -298,3 +298,19 @@ def test_proxy_tunnel_asks_for_one_host_and_port_only() -> None:
         ]
         app.close()
         proxy.close()
+
+
+def test_setup_check_logs_in_to_imap_only() -> None:
+    from emailmonitor.monitor.imap_reader import imap_login
+    from emailmonitor.reach.checks import LoginTarget
+
+    server = FakeServer()
+    probe = imap_login(server.connect, lambda host, port: [PUBLIC])
+    target = LoginTarget("imap.journal.example", 993, "smtp.journal.example", 465, "office")
+    assert probe(target, "synthetic") == "ok"
+    assert probe(target, "wrong") == "imap_login_refused"
+    # Nothing selected or read, and no SMTP host was ever connected to.
+    assert server.commands == [] and server.readonly == []
+    assert server.hosts == [("imap.journal.example", 993)] * 2 and server.logouts == 2
+    private = imap_login(server.connect, lambda host, port: ["10.0.0.5"])
+    assert private(target, "synthetic") != "ok" and len(server.hosts) == 2

@@ -1,0 +1,13 @@
+# Mail reading (WP-5.1, document 108; owner decisions M1 to M4, 2026-12-11).
+# Use together with compose.yaml and compose.production.yaml, and only after
+#   python -m emailmonitor.runtime.provision mail-key --secrets <folder> ...
+# has created the key and api.json was provisioned with --mail-reading. Without
+# this file the API has no mailbox key and reads no mail. The proxy opens port-993
+# tunnels only to hosts in egress-proxy/mail-allowlist.txt.
+secrets:
+  mailbox_master_key:
+    file: ${EM_SECRETS_DIR:?}/mailbox_master_key
+
+services:
+  api:
+    secrets: [api_config, api_certificate, api_private_key, mailbox_master_key]

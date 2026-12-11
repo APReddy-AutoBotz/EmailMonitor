@@ -28,6 +28,7 @@ from emailmonitor.runtime.production_config import compose_database_login
 if TYPE_CHECKING:
     from fastapi import FastAPI
 
+    from emailmonitor.identity.foundation import Foundation
     from emailmonitor.identity.oidc import OIDCProvider
     from emailmonitor.jobs.schedules import SchedulerLoop
 
@@ -102,6 +103,12 @@ class ProductionAPI(BaseModel):
     # Document 107: run due schedules once a minute inside this API process. Off by
     # default; each schedule is also off until an owner or admin enables it (S3).
     scheduler: bool = False
+    # Document 108 (owner decisions M1 to M4, 2026-12-11): the mailbox key file and
+    # whether this API reads mail. The key alone lets owners store mailbox logins;
+    # reading also needs mail_reading, and only reaches hosts on the proxy's mail
+    # allowlist. Off by default.
+    mailbox_master_key: Literal["/run/secrets/mailbox_master_key"] | None = None
+    mail_reading: bool = False
 
     @model_validator(mode="after")
     def boundary(self) -> ProductionAPI:
@@ -131,6 +138,8 @@ class ProductionAPI(BaseModel):
             raise ValueError("HTTPS public origin required")
         if not self.bindings.tenants:
             raise ValueError("Explicit service bindings required")
+        if self.mail_reading and self.mailbox_master_key is None:
+            raise ValueError("Mail reading requires the mailbox key")
         self.settings()
         return self
 
@@ -209,7 +218,7 @@ def production_service_api(config: ProductionAPI, provider: OIDCProvider) -> Ite
 
         if not ready():
             raise ValueError("Exact service schema and registered bindings required")
-        foundation = Foundation(database, provider, authentication, bindings)
+        foundation = mail_parts(Foundation(database, provider, authentication, bindings), validated)
         application = create_app(validated.settings(), foundation)
         application.add_middleware(_AdmissionMiddleware, admission=admission)
 
@@ -252,6 +261,42 @@ def production_service_api(config: ProductionAPI, provider: OIDCProvider) -> Ite
         finally:
             if database is not None:
                 database.engine.dispose()
+
+
+def load_mailbox_key(path: Path) -> bytes:
+    """The 32-byte mailbox master key: 64 hex characters in one file (document 108)."""
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > 128:
+        raise ValueError("Mailbox key file required")
+    try:
+        key = bytes.fromhex(path.read_text(encoding="ascii").strip())
+    except (UnicodeDecodeError, ValueError):
+        raise ValueError("Mailbox key file invalid") from None
+    if len(key) != 32:
+        raise ValueError("Mailbox key file invalid")
+    return key
+
+
+def mail_parts(foundation: Foundation, config: ProductionAPI) -> Foundation:
+    """Mailbox secrets, and the IMAP-only check and reader when mail reading is on."""
+    import dataclasses
+
+    from emailmonitor.fetching.egress import EgressProxy
+    from emailmonitor.monitor.imap_reader import IMAPReader, imap_login, proxied_imap
+    from emailmonitor.reach.secrets import SecretBox
+
+    if config.mailbox_master_key is None:
+        return foundation
+    box = SecretBox(load_mailbox_key(Path(config.mailbox_master_key)))
+    if not config.mail_reading:
+        return dataclasses.replace(foundation, mailbox_secrets=box)
+    # The proxy resolves names and refuses private addresses (squid.conf R5).
+    connect = proxied_imap(EgressProxy.from_url(config.egress_proxy))
+    return dataclasses.replace(
+        foundation,
+        mailbox_secrets=box,
+        mailbox_login=imap_login(connect, resolve=None),
+        mail_reader=IMAPReader(box, connect, resolve=None),
+    )
 
 
 def production_provider(config: ProductionAPI) -> OIDCProvider:
