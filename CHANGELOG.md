@@ -1,3 +1,7 @@
+## Opt-outs by the unsubscribe address are applied when the inbox is read (WP-5.4)
+
+- Every campaign message carries an unsubscribe address. When someone uses it, their mail program sends a message with the subject "unsubscribe". Reading the inbox now turns such a message into an opt-out at once, but only when it comes from an address this mailbox actually sent to. A stranger writing "unsubscribe" adds nothing. The message body is never read for this, and each opt-out is recorded in the audit log.
+
 ## Create campaigns on the screen, with an optional warm-up for new mailboxes (WP-4.3)
 
 - The Campaigns section now has a "New campaign" form. You pick a name, a template, a checked mailbox and the pacing, then enter a job ID and tick its accepted contacts. Addresses come only from results and can't be typed. The campaign is saved as a draft, and an owner or admin still approves it before anything is sent. Sending stays limited to seed addresses until go-live.
