@@ -1,3 +1,8 @@
+## The sign-in check now reports the browser container's task count when it fails (CI)
+
+- The installed sign-in check sometimes stalls after the callback page has arrived, even when CPU and memory are idle. Giving the browser 2 CPUs did not help, so that change was closed. The browser container is limited to 128 tasks (processes and threads together), and a full Chromium with one page already uses about 100. When the limit is reached, a new renderer can't start and the navigation never finishes.
+- When the sign-in fails, its timing report now includes the container's task count, the highest count where the kernel records it, and how many times a new task was refused at the limit. This shows whether the limit is the cause before any limit is changed. The check itself and its limits are unchanged.
+
 ## The scheduled digest test no longer depends on today's date (WP-6.2)
 
 - The test set its clock to a fixed day, 2026-12-11, and expected the next digest to be not yet due. The database compares the schedule with its own clock, so from 13:00 UTC that day the digest was already due and the test failed on every branch. The test clock is now a day ahead of the real time. The app itself is unchanged.
