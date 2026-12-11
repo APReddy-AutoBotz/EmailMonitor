@@ -30,7 +30,7 @@ from operator_ui_protocol import (
     InstalledLoginPhase,
     InstalledReason,
     LoginTiming,
-    cgroup_pressure,
+    cgroup_limits,
     failure_reason,
     sample_loop_lag,
 )
@@ -200,7 +200,7 @@ async def main() -> None:
     evidence_phase: str | None = None
     diagnostics = InstalledDiagnostics()
     login_phase: InstalledLoginPhase | None = None
-    login_timing = LoginTiming(pressure=cgroup_pressure)
+    login_timing = LoginTiming(pressure=cgroup_limits)
     lag_sampler: asyncio.Task[None] | None = None
     callback_delivery = CallbackDeliveryTrace()
     callback_target: str | None = None

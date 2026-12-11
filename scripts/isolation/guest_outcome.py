@@ -327,6 +327,9 @@ def _login_timing(trace: Trace | None) -> str:
             ("cpu", value.cpu_pressure_pct),
             ("mem", value.memory_pressure_pct),
             ("memfull", value.memory_full_pct),
+            ("pids", value.pids_current),
+            ("pidspeak", value.pids_peak),
+            ("pidsmax", value.pids_limit_hits),
         )
         if number is not None
     )

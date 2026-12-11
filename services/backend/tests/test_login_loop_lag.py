@@ -124,3 +124,61 @@ def test_label_adds_pressure_when_measured(monkeypatch: pytest.MonkeyPatch) -> N
     assert guest.case_login_timing() == (
         "total_17945-phase_14115-fulfilled_541-lag_10349-cpu_12-mem_88-memfull_70"
     )
+
+
+def test_cgroup_pids_reads_count_peak_and_refusals(tmp_path: Any) -> None:
+    from operator_ui_protocol import LoginTiming, cgroup_limits, cgroup_pids
+
+    assert cgroup_pids(tmp_path) == {}
+    (tmp_path / "pids.current").write_text("117\n", encoding="ascii")
+    (tmp_path / "pids.peak").write_text("128\n", encoding="ascii")
+    (tmp_path / "pids.events").write_text("max 3\n", encoding="ascii")
+    (tmp_path / "cpu.pressure").write_text("some avg10=4.00 avg60=0 avg300=0 total=1\n")
+    assert cgroup_pids(tmp_path) == {"pids_current": 117, "pids_peak": 128, "pids_limit_hits": 3}
+    values = cgroup_limits(tmp_path)
+    assert values == {
+        "cpu_pressure_pct": 4,
+        "pids_current": 117,
+        "pids_peak": 128,
+        "pids_limit_hits": 3,
+    }
+    # Older kernels have no pids.peak; unreadable values are left out.
+    (tmp_path / "pids.peak").unlink()
+    (tmp_path / "pids.events").write_text("max oops\n", encoding="ascii")
+    assert cgroup_pids(tmp_path) == {"pids_current": 117}
+
+    timing = LoginTiming(clock=lambda: 1.0, pressure=lambda: values)
+    timing.begin()
+    trace = timing.snapshot()
+    assert (trace.pids_current, trace.pids_peak, trace.pids_limit_hits) == (117, 128, 3)
+
+
+def test_label_adds_task_counts_when_measured(monkeypatch: pytest.MonkeyPatch) -> None:
+    import guest_outcome as guest
+    from operator_ui_protocol import LoginTimingTrace
+
+    trace = guest.Trace()
+    trace.login = "callback_document"
+    trace.login_timing = LoginTimingTrace(
+        total_ms=15181,
+        phase_ms=14702,
+        callback_fulfilled_ms=568,
+        loop_lag_ms=2,
+        cpu_pressure_pct=3,
+        pids_current=121,
+        pids_peak=128,
+        pids_limit_hits=2,
+    )
+    monkeypatch.setattr(guest, "_case_trace", trace)
+    assert guest.case_login_timing() == (
+        "total_15181-phase_14702-fulfilled_568-lag_2-cpu_3-pids_121-pidspeak_128-pidsmax_2"
+    )
+
+
+def test_browser_script_reports_task_counts_with_pressure() -> None:
+    from pathlib import Path
+
+    source = (
+        Path(__file__).resolve().parents[3] / "scripts/isolation/installed_operator_browser.py"
+    ).read_text(encoding="utf-8")
+    assert "LoginTiming(pressure=cgroup_limits)" in source

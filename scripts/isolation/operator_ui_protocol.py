@@ -750,6 +750,13 @@ class LoginTimingTrace(BaseModel):
     cpu_pressure_pct: int | None = Field(default=None, ge=0, le=100)
     memory_pressure_pct: int | None = Field(default=None, ge=0, le=100)
     memory_full_pct: int | None = Field(default=None, ge=0, le=100)
+    # The container's task count (processes and threads) under its --pids-limit, the
+    # highest it reached where the kernel reports it, and how many times a new task
+    # was refused at the limit. A refused task can stall a Chromium navigation that
+    # needs a new renderer while CPU and memory look idle.
+    pids_current: int | None = Field(default=None, ge=0, le=100000)
+    pids_peak: int | None = Field(default=None, ge=0, le=100000)
+    pids_limit_hits: int | None = Field(default=None, ge=0, le=1000000)
 
 
 LAG_TICK_S = 0.25
@@ -786,6 +793,37 @@ def cgroup_pressure(root: Path = PRESSURE_ROOT) -> dict[str, int]:
                     values[name] = min(100, max(0, number))
                     break
     return values
+
+
+def cgroup_pids(root: Path = PRESSURE_ROOT) -> dict[str, int]:
+    """The container's task count, peak and refusals at the pids limit (cgroup v2).
+
+    Missing or unreadable files give no value: the values are diagnostics only.
+    """
+    values: dict[str, int] = {}
+    for name, file in (("pids_current", "pids.current"), ("pids_peak", "pids.peak")):
+        try:
+            values[name] = min(100000, max(0, int((root / file).read_text("ascii")[:32])))
+        except (OSError, UnicodeDecodeError, ValueError):
+            continue
+    try:
+        text = (root / "pids.events").read_text(encoding="ascii")[:1024]
+    except (OSError, UnicodeDecodeError):
+        return values
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[0] == "max":
+            try:
+                values["pids_limit_hits"] = min(1000000, max(0, int(parts[1])))
+            except ValueError:
+                pass
+            break
+    return values
+
+
+def cgroup_limits(root: Path = PRESSURE_ROOT) -> dict[str, int]:
+    """Pressure and task counts together, for the login timing at failure."""
+    return {**cgroup_pressure(root), **cgroup_pids(root)}
 
 
 async def sample_loop_lag(timing: "LoginTiming", tick: float = LAG_TICK_S) -> None:
