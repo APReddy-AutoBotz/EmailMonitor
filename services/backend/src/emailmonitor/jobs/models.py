@@ -107,6 +107,23 @@ class Options(StrictModel):
     # minutes after the job started. Enforced in SQL when the next item is claimed.
     target_contacts: int | None = Field(default=None, ge=1, le=10000)
     time_budget_minutes: int | None = Field(default=None, ge=1, le=1440)
+    # WP-3.2: only contacts whose address was not exported or sent to before the job
+    # was created count towards target_contacts. Requires a target. Stored only when
+    # true, so requests without it compare equal to older ones.
+    count_new_contacts_only: Literal[True] | None = None
+
+    @field_validator("count_new_contacts_only", mode="before")
+    @classmethod
+    def true_boolean(cls, value: object) -> object:
+        if value is not None and value is not True:
+            raise ValueError("count_new_contacts_only must be boolean true when present")
+        return value
+
+    @model_validator(mode="after")
+    def new_only_needs_target(self) -> "Options":
+        if self.count_new_contacts_only and self.target_contacts is None:
+            raise ValueError("count_new_contacts_only requires target_contacts")
+        return self
 
     @field_validator("allow_ocr", "allow_wider_web", mode="before")
     @classmethod

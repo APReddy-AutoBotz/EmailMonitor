@@ -164,12 +164,7 @@ SELECT j.state, j.row_version, j.generation, COALESCE(j.request->'options','{}':
  (SELECT count(*) FROM emailmonitor.execution_items i WHERE i.organization_id=j.organization_id
   AND i.job_id=j.id AND i.work_kind='article' AND i.state IN ('succeeded','no_contact',
   'needs_review','policy_blocked','access_blocked','unsupported','failed')) AS examined,
- (SELECT count(*) FROM emailmonitor.author_email_associations a
-  JOIN emailmonitor.association_batches b ON b.organization_id=a.organization_id AND b.id=a.batch_id
-  WHERE a.organization_id=j.organization_id AND a.state IN ('accepted','needs_review')
-  AND (b.job_id=j.id OR EXISTS(SELECT 1 FROM emailmonitor.execution_items i
-  WHERE i.organization_id=a.organization_id AND i.job_id=j.id AND i.batch_id=a.batch_id)))
-  AS found,
+ emailmonitor.job_contacts_found(j.organization_id,j.id) AS found,
  (SELECT i.reason FROM emailmonitor.execution_items i WHERE i.organization_id=j.organization_id
   AND i.job_id=j.id AND i.reason IN ('quota_exhausted','target_reached','time_budget_reached')
   ORDER BY array_position(ARRAY['quota_exhausted','target_reached','time_budget_reached'],

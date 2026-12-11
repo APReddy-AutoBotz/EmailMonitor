@@ -1,3 +1,8 @@
+## Know which contacts were already emailed, and count only new ones towards a goal (WP-3.2)
+
+- The research export's Status column now says "Already contacted" when a campaign of the same organization has sent to that address. This comes before "Already exported", which comes before "New".
+- A job with a contact target can count only new contacts: addresses that were exported or emailed before the job started do not count. The wizard has a checkbox for it under the target, and the job page then says "New contacts found". A saved search keeps the choice for its repeats.
+
 ## Live Europe PMC searches return the newest articles first (WP-3.1)
 
 - A live Europe PMC keyword search used to list articles by relevance, so a job with a contact target could stop on older articles. The search now asks Europe PMC to sort by date, newest first, for durable live jobs, the live run and the multi-source discovery path. Paging keeps the same order. Exact DOI lookups stay unchanged. Not yet confirmed against the live service; the next live run on the owner's PC will show it.
