@@ -1,3 +1,7 @@
+## Manager digest settings on the Dashboard (WP-6.2)
+
+- Owners and admins now have a "Manager digest" section on the Dashboard. There they can switch the digest on or off, choose daily at an hour (UTC) or hourly, pick the sending mailbox and type up to 20 recipients. They can also preview the next digest and send it now, after confirming. Until go-live it still goes only to seed addresses, and a period is never sent twice. Other members don't see the section.
+
 ## Opt-outs by the unsubscribe address are applied when the inbox is read (WP-5.4)
 
 - Every campaign message carries an unsubscribe address. When someone uses it, their mail program sends a message with the subject "unsubscribe". Reading the inbox now turns such a message into an opt-out at once, but only when it comes from an address this mailbox actually sent to. A stranger writing "unsubscribe" adds nothing. The message body is never read for this, and each opt-out is recorded in the audit log.

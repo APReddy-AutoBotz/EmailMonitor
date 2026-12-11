@@ -8,6 +8,7 @@ import type { Membership, Organization, Session, TenantConfiguration } from './m
 import { Load, useResource, type Context } from './ui'
 import { OpenAccessWorkspace } from './openAccess'
 import { Templates } from './templates'
+import { DigestPanel } from './digest'
 import { AttentionQueue, ReplyDashboard } from './replies'
 import { Campaigns } from './campaigns'
 import { Mailboxes } from './mailboxes'
@@ -104,6 +105,7 @@ function Workspace(props: WorkspaceProps) {
     {props.screen === 'Dashboard' && <Dashboard context={context} navigate={props.setScreen} />}
     {props.screen === 'Dashboard' && <ReplyDashboard context={context} />}
     {props.screen === 'Dashboard' && <AttentionQueue context={context} />}
+    {props.screen === 'Dashboard' && <DigestPanel context={context} />}
     {props.screen === 'Open Access' && <OpenAccessWorkspace context={context} />}
     {props.screen === 'New extraction' && <Wizard context={context} />}
     {props.screen === 'Jobs' && <Jobs context={context} selected={props.job} select={props.setJob} />}
