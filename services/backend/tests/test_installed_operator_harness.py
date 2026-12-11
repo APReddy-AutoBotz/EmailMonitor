@@ -711,7 +711,11 @@ def test_installed_browser_image_keeps_original_security_profile_and_no_assets_c
         '"--tmpfs=/tmp:rw,noexec,nosuid,size=256m"',
     ):
         assert flag in launcher and flag in original
-    assert "from run_operator_ui_acceptance import conversation, validate_guest" in launcher
+    assert (
+        "from run_operator_ui_acceptance import INSTALLED_NANO_CPUS, conversation, validate_guest"
+        in launcher
+    )
+    assert '"--cpus=2.0"' in launcher and '"--cpus=1.0"' in original
     dockerfile = (root / "scripts/isolation/Dockerfile.installed-operator-ui").read_text()
     assert "ignore_https_errors" not in dockerfile
     assert "COPY apps/web/dist" not in dockerfile  # Browser fetches the installed HTTPS assets.
