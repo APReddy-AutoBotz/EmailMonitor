@@ -1,3 +1,8 @@
+## Open the messages behind the reply numbers, in your own time zone (WP-6.1)
+
+- On the Dashboard, the reply and bounce numbers for each mailbox (and the totals) now open the matching messages: when each arrived, who sent it, the subject and its kind. "Show" displays the message text as received. Nothing in a message is followed or acted on.
+- The daily and hourly trend now starts each day or hour in your time zone instead of UTC. The spreadsheet download names the time zone it used.
+
 ## New searches look for all authors with a published email by default (decision D3)
 
 - The owner decided on 2026-12-11 that new keyword searches should collect every author who published an email address, not just first and corresponding authors. The New extraction and Open Access wizards now start with "All authors with a published email". You can still choose corresponding or first authors for a job. Every contact still needs its own evidence, and a first author never inherits a correspondent's address.

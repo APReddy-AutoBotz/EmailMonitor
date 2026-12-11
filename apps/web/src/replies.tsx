@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ApiError } from './client'
+import { InboxList, type InboxFilter } from './inbox'
 import { Empty, Load, Time, uid, useResource, type Context } from './ui'
 
 // WP-5.4 and WP-6.1: the attention queue and the reply dashboard. Both load only when opened.
@@ -9,7 +10,7 @@ export type Numbers = {
   buckets: Record<string, number>; auto_acknowledged: number; answered_by_person: number; waiting: number
   oldest_waiting_seconds: number | null; median_first_response_seconds: number | null
 }
-export type Board = { start: string; end: string; granularity: 'day' | 'hour'; mailboxes: Numbers[]; totals: Numbers; trend: { start: string; sent: number; replies: number }[] }
+export type Board = { start: string; end: string; granularity: 'day' | 'hour'; time_zone?: string; mailboxes: Numbers[]; totals: Numbers; trend: { start: string; sent: number; replies: number }[] }
 export type Item = {
   id: string; inbound_message_id: string; mailbox_id: string; journal_id: string; subject: string; from_address: string | null
   received_at: string; bucket: string | null; suggested_bucket: string | null; status: 'open' | 'replied' | 'closed'
@@ -22,10 +23,14 @@ export function duration(seconds: number | null): string {
   if (seconds < 172800) return `${Math.round(seconds / 3600)} h`
   return `${Math.round(seconds / 86400)} days`
 }
-export function periodQuery(days: number, now: Date, granularity: 'day' | 'hour'): string {
+export function periodQuery(days: number, now: Date, granularity: 'day' | 'hour', zone = 'UTC'): string {
   const end = new Date(Math.ceil(now.getTime() / 3600000) * 3600000)
   const start = new Date(end.getTime() - days * 86400000)
-  return `?start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}&granularity=${granularity}`
+  return `?start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}&granularity=${granularity}${zone === 'UTC' ? '' : `&zone=${encodeURIComponent(zone)}`}`
+}
+/** The inbox list behind one dashboard number. Replies are replies and new messages, as the dashboard counts them. */
+export function drill(board: Board, row: Numbers, what: 'replies' | 'bounced', label: string): InboxFilter {
+  return { mailbox_id: row.mailbox_id, kinds: what === 'replies' ? ['reply', 'other'] : ['bounce'], start: board.start, end: board.end, label: `${what === 'replies' ? 'replies' : 'bounces'} · ${label}` }
 }
 export function rate(value: number | null) { return value === null ? '—' : `${(value * 100).toFixed(1)}%` }
 
@@ -41,16 +46,16 @@ async function downloadBoard(c: Context, query: string) {
   finally { setTimeout(() => URL.revokeObjectURL(object), 1000) }
 }
 
-function Row({ row, label }: { row: Numbers; label: string }) {
+function Row({ row, label, open }: { row: Numbers; label: string; open?: (what: 'replies' | 'bounced') => void }) {
   const buckets = Object.entries(row.buckets).sort((a, b) => b[1] - a[1]).map(([name, n]) => `${name.replaceAll('_', ' ')} ${n}`).join(', ')
-  return <tr><th scope="row">{label}</th><td>{row.sent}</td><td>{row.bounced}</td><td>{row.replies}</td><td>{rate(row.reply_rate)}</td><td>{buckets || '—'}</td><td>{row.auto_acknowledged}</td><td>{row.answered_by_person}</td><td>{row.waiting}{row.waiting > 0 && <> (oldest {duration(row.oldest_waiting_seconds)})</>}</td><td>{duration(row.median_first_response_seconds)}</td></tr>
+  return <tr><th scope="row">{label}</th><td>{row.sent}</td><td>{open && row.bounced > 0 ? <button type="button" className="link" aria-label={`Show ${row.bounced} bounces for ${label}`} onClick={() => open('bounced')}>{row.bounced}</button> : row.bounced}</td><td>{open && row.replies > 0 ? <button type="button" className="link" aria-label={`Show ${row.replies} replies for ${label}`} onClick={() => open('replies')}>{row.replies}</button> : row.replies}</td><td>{rate(row.reply_rate)}</td><td>{buckets || '—'}</td><td>{row.auto_acknowledged}</td><td>{row.answered_by_person}</td><td>{row.waiting}{row.waiting > 0 && <> (oldest {duration(row.oldest_waiting_seconds)})</>}</td><td>{duration(row.median_first_response_seconds)}</td></tr>
 }
 
 export function ReplyDashboard({ context: c, now = () => new Date() }: { context: Context; now?: () => Date }) {
   const [open, setOpen] = useState(false), [days, setDays] = useState(7), [granularity, setGranularity] = useState<'day' | 'hour'>('day')
-  const [query, setQuery] = useState(() => periodQuery(7, now(), 'day'))
+  const [query, setQuery] = useState(() => periodQuery(7, now(), 'day', c.zone)), [messages, setMessages] = useState<InboxFilter>()
   const board = useResource<Board>(c.scope, open ? '/reply-dashboard' + query : null, c.revision)
-  const choose = (d: number, g: 'day' | 'hour') => { setDays(d); setGranularity(g); setQuery(periodQuery(d, now(), g)) }
+  const choose = (d: number, g: 'day' | 'hour') => { setDays(d); setGranularity(g); setQuery(periodQuery(d, now(), g, c.zone)); setMessages(undefined) }
   return <section className="reply-dashboard" aria-labelledby="reply-dashboard-title"><h4 id="reply-dashboard-title">Replies by journal and mailbox</h4>
     <p>Sent messages, bounces, replies and the people's work on them for a period. Automatic acknowledgements are not switched on, so that column stays 0.</p>
     <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide reply numbers' : 'Show reply numbers'}</button>
@@ -59,9 +64,10 @@ export function ReplyDashboard({ context: c, now = () => new Date() }: { context
       <button type="button" onClick={() => void c.act('Download reply numbers', () => downloadBoard(c, query))}>Download XLSX</button></div>
       <Load resource={board}>{data => data.mailboxes.length ? <div className="tablewrap" tabIndex={0}><table><caption>From <Time value={data.start} zone={c.zone} /> to <Time value={data.end} zone={c.zone} /></caption>
         <thead><tr><th>Mailbox</th><th>Sent</th><th>Bounced</th><th>Replies</th><th>Reply rate</th><th>Buckets</th><th>Auto-acknowledged</th><th>Answered by a person</th><th>Waiting</th><th>Median first response</th></tr></thead>
-        <tbody>{data.mailboxes.map(row => <Row key={row.mailbox_id} row={row} label={`${row.journal_name} · ${row.address}`} />)}<Row row={data.totals} label="All mailboxes" /></tbody></table>
-        {data.trend.length > 0 && <table><caption>Trend by {data.granularity} (UTC)</caption><thead><tr><th>Start</th><th>Sent</th><th>Replies</th></tr></thead><tbody>{data.trend.map(point => <tr key={point.start}><td><Time value={point.start} zone={c.zone} /></td><td>{point.sent}</td><td>{point.replies}</td></tr>)}</tbody></table>}</div>
-        : <Empty>No mailboxes yet. Add one under Settings.</Empty>}</Load></>}
+        <tbody>{data.mailboxes.map(row => { const label = `${row.journal_name} · ${row.address}`; return <Row key={row.mailbox_id} row={row} label={label} open={what => setMessages(drill(data, row, what, label))} /> })}<Row row={data.totals} label="All mailboxes" open={what => setMessages(drill(data, data.totals, what, 'all mailboxes'))} /></tbody></table>
+        {data.trend.length > 0 && <table><caption>Trend by {data.granularity} ({data.time_zone ?? 'UTC'})</caption><thead><tr><th>Start</th><th>Sent</th><th>Replies</th></tr></thead><tbody>{data.trend.map(point => <tr key={point.start}><td><Time value={point.start} zone={c.zone} /></td><td>{point.sent}</td><td>{point.replies}</td></tr>)}</tbody></table>}</div>
+        : <Empty>No mailboxes yet. Add one under Settings.</Empty>}</Load>
+      {messages && <InboxList context={c} filter={messages} close={() => setMessages(undefined)} />}</>}
   </section>
 }
 

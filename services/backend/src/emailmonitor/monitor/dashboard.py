@@ -23,8 +23,9 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel
 from sqlalchemy import Connection, text
 
@@ -66,6 +67,8 @@ class Dashboard(BaseModel):
     start: datetime
     end: datetime
     granularity: Granularity
+    # WP-6.1: the IANA time zone the trend's days and hours are counted in.
+    time_zone: str = "UTC"
     mailboxes: list[MailboxNumbers]
     totals: MailboxNumbers
     trend: list[TrendPoint]
@@ -89,6 +92,7 @@ def compute(
     granularity: Granularity,
     journal: UUID | None = None,
     mailbox: UUID | None = None,
+    zone: str = "UTC",
 ) -> Dashboard:
     p = {"org": org, "start": start, "end": end, "journal": journal, "mailbox": mailbox}
     rows: dict[UUID, MailboxNumbers] = {}
@@ -205,26 +209,27 @@ def compute(
             (
                 "SELECT t.point,count(*) FILTER (WHERE t.what='sent'),"
                 " count(*) FILTER (WHERE t.what='reply') FROM ("
-                " SELECT date_trunc(:unit, r.sent_at, 'UTC') AS point,'sent' AS what"
+                " SELECT date_trunc(:unit, r.sent_at, :zone) AS point,'sent' AS what"
                 " FROM emailmonitor.campaign_recipients r JOIN emailmonitor.campaigns c"
                 " ON c.organization_id=r.organization_id AND c.id=r.campaign_id"
                 " JOIN emailmonitor.mailboxes b ON b.organization_id=c.organization_id"
                 " AND b.id=c.mailbox_id WHERE r.organization_id=:org AND r.state='sent'"
                 " AND r.sent_at>=:start AND r.sent_at<:end" + FILTER + " UNION ALL"
-                " SELECT date_trunc(:unit, m.received_at, 'UTC'),'reply'"
+                " SELECT date_trunc(:unit, m.received_at, :zone),'reply'"
                 " FROM emailmonitor.inbound_messages m JOIN emailmonitor.mailboxes b"
                 " ON b.organization_id=m.organization_id AND b.id=m.mailbox_id"
                 " WHERE m.organization_id=:org AND m.kind IN ('reply','other')"
                 " AND m.received_at>=:start AND m.received_at<:end" + FILTER + ") t"
                 " GROUP BY t.point ORDER BY t.point"
             ),
-            {**p, "unit": granularity},
+            {**p, "unit": granularity, "zone": zone},
         )
     ]
     return Dashboard(
         start=start,
         end=end,
         granularity=granularity,
+        time_zone=zone,
         mailboxes=list(rows.values()),
         totals=totals,
         trend=trend,
@@ -270,7 +275,7 @@ def workbook(board: Dashboard) -> bytes:
         line(row, row.journal_name or "", row.address or "") for row in board.mailboxes
     ]
     summary.append(line(board.totals, "All", ""))
-    trend = [[f"Start ({board.granularity}, UTC)", "Sent", "Replies"]] + [
+    trend = [[f"Start ({board.granularity}, {board.time_zone})", "Sent", "Replies"]] + [
         [p.start.isoformat(), str(p.sent), str(p.replies)] for p in board.trend
     ]
     period = [
@@ -309,13 +314,21 @@ def dashboard_router(
         granularity: Granularity,
         journal_id: UUID | None,
         mailbox_id: UUID | None,
+        zone: str,
     ) -> Dashboard:
         begin, finish = period(start, end, granularity)
+        try:
+            # Only a known IANA name reaches SQL; anything else is refused here.
+            ZoneInfo(zone)
+        except (ZoneInfoNotFoundError, ValueError) as error:
+            raise HTTPException(422, "Unknown time zone") from error
         with database.tenant(token(request), organization_id, Capability.READ_ORGANIZATION) as (
             c,
             _,
         ):
-            return compute(c, organization_id, begin, finish, granularity, journal_id, mailbox_id)
+            return compute(
+                c, organization_id, begin, finish, granularity, journal_id, mailbox_id, zone
+            )
 
     @router.get(base + "/reply-dashboard")
     def read(
@@ -326,8 +339,11 @@ def dashboard_router(
         granularity: Granularity = "day",
         journal_id: UUID | None = None,
         mailbox_id: UUID | None = None,
+        zone: str = Query(default="UTC", min_length=1, max_length=64),
     ) -> Dashboard:
-        return board(request, organization_id, start, end, granularity, journal_id, mailbox_id)
+        return board(
+            request, organization_id, start, end, granularity, journal_id, mailbox_id, zone
+        )
 
     @router.get(base + "/reply-dashboard.xlsx")
     def export(
@@ -338,8 +354,11 @@ def dashboard_router(
         granularity: Granularity = "day",
         journal_id: UUID | None = None,
         mailbox_id: UUID | None = None,
+        zone: str = Query(default="UTC", min_length=1, max_length=64),
     ) -> Response:
-        numbers = board(request, organization_id, start, end, granularity, journal_id, mailbox_id)
+        numbers = board(
+            request, organization_id, start, end, granularity, journal_id, mailbox_id, zone
+        )
         return Response(
             workbook(numbers),
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

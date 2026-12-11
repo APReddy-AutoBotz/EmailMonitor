@@ -123,6 +123,19 @@ def test_dashboard_reconciles_with_send_log_and_store(scenario: Scenario) -> Non
         assert (m2["sent"], m2["replies"], m2["reply_rate"], m2["waiting"]) == (0, 1, None, 1)
         assert (totals["sent"], totals["replies"], totals["waiting"]) == (2, 3, 2)
         assert data["trend"] == [{"start": "2026-12-10T00:00:00Z", "sent": 2, "replies": 3}]
+        assert data["time_zone"] == "UTC"
+        # WP-6.1: days counted in another time zone start at that zone's midnight.
+        kolkata = viewer.get(
+            _p(a, "/reply-dashboard"), params={**DAY, "zone": "Asia/Kolkata"}
+        ).json()
+        assert kolkata["time_zone"] == "Asia/Kolkata"
+        assert kolkata["trend"] == [{"start": "2026-12-09T18:30:00Z", "sent": 2, "replies": 3}]
+        assert kolkata["totals"] == data["totals"]
+        for zone in ("Mars/Olympus", "UTC'; SELECT 1; --", "../etc/localtime"):
+            assert (
+                viewer.get(_p(a, "/reply-dashboard"), params={**DAY, "zone": zone}).status_code
+                == 422
+            )
         hourly = viewer.get(
             _p(a, "/reply-dashboard"), params={**DAY, "granularity": "hour"}
         ).json()["trend"]
