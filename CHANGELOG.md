@@ -1,3 +1,8 @@
+## Open the messages behind the reply numbers, in your own time zone (WP-6.1)
+
+- On the Dashboard, the reply and bounce numbers for each mailbox (and the totals) now open the matching messages: when each arrived, who sent it, the subject and its kind. "Show" displays the message text as received. Nothing in a message is followed or acted on.
+- The daily and hourly trend now starts each day or hour in your time zone instead of UTC. The spreadsheet download names the time zone it used.
+
 ## Know which contacts were already emailed, and count only new ones towards a goal (WP-3.2)
 
 - The research export's Status column now says "Already contacted" when a campaign of the same organization has sent to that address. This comes before "Already exported", which comes before "New".
