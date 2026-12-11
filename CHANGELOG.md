@@ -1,3 +1,7 @@
+## The scheduled digest test no longer depends on today's date (WP-6.2)
+
+- The test set its clock to a fixed day, 2026-12-11, and expected the next digest to be not yet due. The database compares the schedule with its own clock, so from 13:00 UTC that day the digest was already due and the test failed on every branch. The test clock is now a day ahead of the real time. The app itself is unchanged.
+
 ## Mail reading can now be switched on for an approved mailbox (WP-5.1)
 
 - The owner approved the setup in document 108. The proxy now opens port 993 (IMAP over TLS), but only to mail servers on a separate list. That list is empty until a mailbox is approved, and web hosts can still only use port 443.
