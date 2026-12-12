@@ -2,7 +2,7 @@
 
 This repository was public when the documentation baseline was prepared on 2026-10-08. Its visibility has not been changed. Public accessibility is not the same as choosing an open-source license or authorizing use of third-party publisher content.
 
-No project software license or customer commercial agreement is selected by this documentation pack. No additional license rights are granted here beyond applicable law and platform terms. The repository owner must decide the legal entity, code/document distribution terms, confidentiality model, third-party notices and customer licensing before release.
+The software is proprietary (owner decision D7, option A, 2026-12-12; see [LICENSE](LICENSE) and [document 101](docs/101-owner-decisions-d5-d7.md)). Customers receive rights only under a separate written licence agreement. Each application image ships `THIRD-PARTY-NOTICES.md`, generated from what it contains. The legal entity named as copyright holder and the customer agreement text are still for the owner and counsel to settle before release.
 
 Synthetic examples are for testing/documentation and do not represent real researchers, real scholarly records, source permissions, customer accounts or credentials. Source names in the documentation are candidate integrations, not partnerships or certified connectors.
 
