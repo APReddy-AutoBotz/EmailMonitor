@@ -1,3 +1,9 @@
+## Licence decided: proprietary, with third-party notices in every image (decision D7)
+
+- The owner chose option A on 2026-12-12. `LICENSE` now says that the software is proprietary: customers get rights only under a separate written agreement, for their own journals, with no redistribution.
+- Each application image now includes the licence and a generated list of third-party components and their licences (`THIRD-PARTY-NOTICES.md`).
+- Still for the owner: the legal entity named as copyright holder and the customer agreement text, with counsel.
+
 ## A warning before the monthly allowance runs out (WP-7.2)
 
 - The Dashboard and Usage screens now show a warning once 80% of the organisation's monthly article-resolution allowance is used, and an alert when it is used up. Both give the date it resets (the first day of the next month, UTC).

@@ -7,6 +7,9 @@
 !fixtures
 !contracts
 !apps/web
+!LICENSE
+!scripts/selfhost/notices.py
+!deploy/compose/compose.yaml
 **/node_modules
 apps/web/dist
 **/__pycache__

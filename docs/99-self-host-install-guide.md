@@ -109,6 +109,12 @@ Migrations only go forward (every `downgrade()` raises). The application refuses
 
 `compose stop` and `compose up` are recorded but not run, and the API image is not built. That part is still the owner's PC run below. First local result (PostgreSQL 16, 2026-12-09): every check passed, from `0045_attention_queue` to `0047_usage_statement`.
 
+## Release checklist: licence and notices (decision D7)
+
+* The image contains `/opt/emailmonitor/LICENSE` and `/opt/emailmonitor/THIRD-PARTY-NOTICES.md`. Check with `docker run --rm emailmonitor-app:<version> cat /opt/emailmonitor/THIRD-PARTY-NOTICES.md`.
+* The "Needs review" section of the notices lists nothing, or each entry it lists has been reviewed.
+* The customer has signed the licence agreement (EULA or order form) before receiving the image or source.
+
 ## Not done (WP-7.1)
 
 * Running the backup, restore and upgrade commands on a full installed stack, including the image build, `stop`/`up` and the API health check. The owner's PC run is pending. The database part is now covered by the CI dry run above.
