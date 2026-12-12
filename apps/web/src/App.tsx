@@ -9,6 +9,7 @@ import { Load, useResource, type Context } from './ui'
 import { OpenAccessWorkspace } from './openAccess'
 import { Templates } from './templates'
 import { DigestPanel } from './digest'
+import { UsageStatementPanel } from './usageStatement'
 import { AttentionQueue, ReplyDashboard } from './replies'
 import { InboxScreen } from './inbox'
 import { Campaigns } from './campaigns'
@@ -117,6 +118,7 @@ function Workspace(props: WorkspaceProps) {
     {props.screen === 'Templates' && <Campaigns context={context} />}
     {props.screen === 'Sources' && <Sources context={context} />}
     {props.screen === 'Usage' && <UsageView context={context} />}
+    {props.screen === 'Usage' && <UsageStatementPanel context={context} />}
     {props.screen === 'Audit' && <AuditView context={context} />}
     {props.screen === 'Settings' && <SettingsView context={context} organization={organization} />}
     {props.screen === 'Settings' && <Mailboxes context={context} />}
