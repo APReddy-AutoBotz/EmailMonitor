@@ -9,6 +9,7 @@ import { Load, useResource, type Context } from './ui'
 import { OpenAccessWorkspace } from './openAccess'
 import { Templates } from './templates'
 import { DigestPanel } from './digest'
+import { DecisionSettingsPanel } from './decisionSettings'
 import { UsageStatementPanel } from './usageStatement'
 import { AttentionQueue, ReplyDashboard } from './replies'
 import { InboxScreen } from './inbox'
@@ -113,6 +114,7 @@ function Workspace(props: WorkspaceProps) {
     {props.screen === 'Jobs' && <Jobs context={context} selected={props.job} select={props.setJob} />}
     {(props.screen === 'Contacts' || props.screen === 'Review queue') && <Contacts key={props.screen} context={context} review={props.screen === 'Review queue'} filters={filters[props.screen === 'Review queue' ? 'review' : 'contacts']} setFilters={value => setFilters(previous => ({ ...previous, [props.screen === 'Review queue' ? 'review' : 'contacts']: value }))} />}
     {props.screen === 'Inbox' && <InboxScreen context={context} />}
+    {props.screen === 'Inbox' && <DecisionSettingsPanel context={context} />}
     {props.screen === 'Exports' && <Exports key={JSON.stringify(exportSelection)} context={context} selection={exportSelection} />}
     {props.screen === 'Templates' && <Templates context={context} />}
     {props.screen === 'Templates' && <Campaigns context={context} />}
