@@ -3,6 +3,18 @@
 - The Dashboard and Usage screens now show a warning once 80% of the organisation's monthly article-resolution allowance is used, and an alert when it is used up. Both give the date it resets (the first day of the next month, UTC).
 - Every member sees it. The app already refused new articles at the limit; now people can see the limit coming. No limit has changed.
 
+## One API serves every active customer without hand edits (WP-7.2)
+
+- A new `provision api` command writes the API configuration again for every active customer organisation, so adding or removing a customer no longer means editing the bindings by hand. It creates no logins, keeps the sign-in settings, and keeps the replaced file as `api.json.previous`.
+- The same command switches the scheduler, mail reading and metrics on or off. A switch left out of a run is off.
+- Fixed: `provision tenant --identity-file` refused every identity file, because the configuration check didn't accept the file's lists. It now checks the configuration the way the API reads it.
+
+## Self-hosted installs can collect health metrics (WP-7.1)
+
+- The API can now serve a small set of health numbers at `/metrics` for a monitoring tool such as Prometheus: the running version, whether the database is ready, uptime, and request counts by method and result class (for example "GET, 2xx").
+- It records no addresses, organizations, people or message content.
+- It is off by default. An operator turns it on by creating a token once (`provision metrics-token`), naming it in `api.json` and starting with `compose.metrics.yaml`. Only a request with that token gets an answer; anyone else gets "not found". The steps are in document 99.
+
 ## Reply decision settings on the Inbox screen (WP-5.2)
 
 - The Inbox screen now shows how replies are sorted: rules only, or the external provider (Jev). It also shows the data notice exactly as the server holds it, when the notice was acknowledged, and this month's external decisions, tokens and cost.

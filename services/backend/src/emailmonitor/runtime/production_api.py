@@ -109,6 +109,9 @@ class ProductionAPI(BaseModel):
     # allowlist. Off by default.
     mailbox_master_key: Literal["/run/secrets/mailbox_master_key"] | None = None
     mail_reading: bool = False
+    # WP-7.1: health metrics at /metrics, only with this bearer token (document 99).
+    # Off by default; the route does not exist without the token file.
+    metrics_token: Literal["/run/secrets/metrics_token"] | None = None
 
     @model_validator(mode="after")
     def boundary(self) -> ProductionAPI:
@@ -220,6 +223,10 @@ def production_service_api(config: ProductionAPI, provider: OIDCProvider) -> Ite
             raise ValueError("Exact service schema and registered bindings required")
         foundation = mail_parts(Foundation(database, provider, authentication, bindings), validated)
         application = create_app(validated.settings(), foundation)
+        if validated.metrics_token is not None:
+            from emailmonitor.runtime.metrics import install_metrics, load_metrics_token
+
+            install_metrics(application, load_metrics_token(Path(validated.metrics_token)), ready)
         application.add_middleware(_AdmissionMiddleware, admission=admission)
 
         @application.get("/api/v1/runtime-profile", include_in_schema=False)

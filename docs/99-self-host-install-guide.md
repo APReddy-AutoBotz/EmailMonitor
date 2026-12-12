@@ -84,7 +84,13 @@ Migrations only go forward (every `downgrade()` raises). The application refuses
 
 * `docker compose ... ps` shows `healthy` for `postgres`, `rabbitmq` and `api`.
 * The worker and publisher write JSON lines to standard error with counts and reason codes only (document 95). Collect them with the host's log driver.
-* No metrics endpoint is exposed yet; that is follow-up work.
+* **Metrics (optional, off by default).** The API can serve Prometheus-format counts at `https://<public origin>/metrics`:
+  1. `python -m emailmonitor.runtime.provision metrics-token --secrets <folder>` creates `metrics_token` (64 random characters, mode 0600). It never overwrites an existing token.
+  2. Run `provision api` (document 95, step 6) with the switches you use, such as `--scheduler`. It writes `api.json` again and names the token, because the token file now exists.
+  3. Start with `-f compose.metrics.yaml` as well. It can be combined with `compose.mail-reading.yaml`.
+  4. Point the scraper at `/metrics` with the header `Authorization: Bearer <contents of metrics_token>`.
+
+  It reports `emailmonitor_build_info` (version), `emailmonitor_ready` (the same check as `/readyz`), `emailmonitor_uptime_seconds` and `emailmonitor_http_requests_total` by method and status class (`2xx`, `4xx`...). It records no paths, organizations, people or message content. Without the token the address answers 404 like any unknown path, and every answer is marked `no-store`. To rotate the token, delete the file, run step 1 again, restart the API and update the scraper. To switch metrics off, delete the token file, run `provision api` again and start without `compose.metrics.yaml`.
 
 ## Lifecycle dry run in CI
 
@@ -108,5 +114,5 @@ Migrations only go forward (every `downgrade()` raises). The application refuses
 * Running the backup, restore and upgrade commands on a full installed stack, including the image build, `stop`/`up` and the API health check. The owner's PC run is pending. The database part is now covered by the CI dry run above.
 * Signed images and a registry.
 * Encrypting backups inside the tool (today the disk does it).
-* A metrics endpoint.
+* Metrics for the worker and publisher (they have no listener). Their JSON log lines remain the source for job counts.
 * Health checks for the worker and publisher (they have no listener; a stopped one shows as `exited`).
