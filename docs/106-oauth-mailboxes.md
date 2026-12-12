@@ -1,6 +1,6 @@
 # 106 — OAuth sign-in for Microsoft 365 mailboxes (WP-4.1 part 2)
 
-**Status:** Built and tested against in-process mock providers on 2026-12-09. **No deployment can reach Microsoft yet.** **Gmail sign-in is not built:** it waits for owner decision D5 (document 101), whose safe default keeps every Gmail scope out of source (`tests/test_owner_decision_defaults.py`). A Gmail mailbox can still be added, but starting its sign-in answers 409 and the database refuses a Gmail OAuth app. `Foundation.oauth_http` and `oauth_redirect_uri` are unset everywhere, so the routes answer 503. Connecting needs the owner's approval of the provider hosts, an OAuth app registered by the owner, and a manual check against the owner's own test mailboxes (document 94, WP-4.1 exit criteria).
+**Status:** Built and tested against in-process mock providers on 2026-12-09. The real transport through the egress proxy, the production switch and the browser return followed on 2026-12-12, after the owner approved the hosts. **No deployment has reached Microsoft yet:** that needs the owner's Entra app and a sign-in with the owner's own test mailbox. **Gmail sign-in is not built:** it waits for owner decision D5 (document 101), whose safe default keeps every Gmail scope out of source (`tests/test_owner_decision_defaults.py`). A Gmail mailbox can still be added, but starting its sign-in answers 409 and the database refuses a Gmail OAuth app. `Foundation.oauth_http` and `oauth_redirect_uri` are unset everywhere, so the routes answer 503. Connecting needs the owner's approval of the provider hosts, an OAuth app registered by the owner, and a manual check against the owner's own test mailboxes (document 94, WP-4.1 exit criteria).
 
 ## What was added
 
@@ -24,15 +24,15 @@
 
 ## Not built yet (partial)
 
-1. **Real transport.** `OAuthHTTP` needs an implementation over the egress proxy. Its form-encoded token POST and its GET/POST calls with a bearer token are not covered by `post_json`. The allowlist generator also needs the two provider hosts as an approved input (as with Jev in document 103).
+1. **Real transport: built (2026-12-12).** `reach/oauth_transport.py` `EgressOAuthHTTP` sends each call through the egress proxy with `EgressProxyTransport.provider_request`: GET or POST only, a fresh tunnel per call, no redirect followed, only Content-Type and Authorization from the caller, a body only as form, JSON or text/plain, and failures as the short code `provider_unreachable`. It is limited to `login.microsoftonline.com` and `graph.microsoft.com` (`reach/provider_hosts.py`), which are on the proxy allowlist as the owner-approved service `mail-provider-microsoft` (2026-12-12). A tenant can't approve either host, or the Jev host, as a publisher host. The API uses it when `api.json` has `"microsoft_mail": true` (`provision api --microsoft-mail`, which needs the mailbox key). The redirect URI is then `<public origin>/api/v1/oauth/callback`.
 2. **Sender wiring.** Campaigns, digests and acknowledgements take one deployment `Sender(mailbox_id, message)`. A dispatcher that opens the mailbox's sealed refresh token, refreshes it (keeping a rotated refresh token), and then calls `send_message` or SMTP by connector is the Go-Live step. It is deliberately not wired.
 3. **Reading mail.** Graph delta ingestion (WP-5.1 connectors) are not built. Inbox reading still uses the injected `MailSource`.
-4. **Browser return.** The callback answers JSON. The web UI page that starts the sign-in and shows the result, and a check that the session cookie is sent on the provider's top-level redirect (SameSite=Lax or stricter), come with the UI work.
+4. **Browser return: built (2026-12-12).** A browser that comes back from Microsoft gets a small page instead of JSON: "Mailbox connected" or "Mailbox not connected" with a plain reason (signed out, wrong account, cancelled, expired link, permissions not granted), never provider text. The session cookie is SameSite=Lax, so it is sent on Microsoft's top-level redirect. The Settings screen has the Microsoft 365 app form (client ID, directory, secret typed once) and a "Sign in with Microsoft" button for each Microsoft 365 mailbox, which goes only to `https://login.microsoftonline.com/`.
 5. **Gmail.** Waits for D5 (document 101). Reading Gmail needs a restricted scope, so a Google app published for other organisations needs Google's verification; each publisher's own app avoids it. Once D5 is decided, Gmail is a second entry in `SPECS` (Google's authorize, token, profile and send endpoints), the provider value in migration 0050's checks, and the D5 test changes in the same pull request.
 
 ## Owner steps (later)
 
-1. Approve the provider hosts: `login.microsoftonline.com` and `graph.microsoft.com`.
+1. ~~Approve the provider hosts~~: approved 2026-12-12 (`approved-services.json`).
 2. Register an OAuth app in Microsoft Entra with the redirect URI `<public origin>/api/v1/oauth/callback`. Enter its client ID and secret under the tenant's OAuth apps. Claude never handles the secret.
 3. Sign in with the owner's own test mailbox for each connector and run the setup check (the manual exit check of WP-4.1).
 

@@ -254,11 +254,15 @@ def api_document(
     scheduler: bool,
     mail_reading: bool,
     live: dict[str, object],
+    microsoft_mail: bool = False,
     decision_provider: bool = False,
     decision_cost_cap: float | None = None,
 ) -> Any:
     """The API configuration (``ProductionAPI``) for these tenant bindings."""
     from emailmonitor.runtime.production_api import ProductionAPI
+
+    if microsoft_mail and not (out / "mailbox_master_key").is_file():
+        raise Refused("mailbox_key_required")
 
     runtime = (out / "api_runtime_database_url").read_text(encoding="ascii").strip()
     authentication = (out / "api_authentication_database_url").read_text(encoding="ascii").strip()
@@ -283,6 +287,7 @@ def api_document(
             else {}
         ),
         "mail_reading": mail_reading,
+        "microsoft_mail": microsoft_mail,
         # WP-7.1: /metrics exists once `metrics-token` has run.
         **(
             {"metrics_token": "/run/secrets/metrics_token"}
@@ -362,6 +367,7 @@ def provision_api(
     mail_reading: bool,
     decision_provider: bool = False,
     decision_cost_cap: float | None = None,
+    microsoft_mail: bool = False,
 ) -> dict[str, object]:
     """Write ``api.json`` again for every active tenant, without creating any login.
 
@@ -399,6 +405,7 @@ def provision_api(
         live=live,
         decision_provider=decision_provider,
         decision_cost_cap=decision_cost_cap,
+        microsoft_mail=microsoft_mail,
     )
     replace_api_json(out, api.model_dump_json())
     return {
@@ -407,6 +414,7 @@ def provision_api(
         "mail_reading": api.mail_reading,
         "metrics": api.metrics_token is not None,
         "decision_provider": api.decision_provider_key is not None,
+        "microsoft_mail": api.microsoft_mail,
         "written": ["api.json"],
     }
 
@@ -444,6 +452,8 @@ def main(argv: list[str] | None = None) -> int:
     # Document 103: offer the external decision provider (Jev). Needs the key file.
     parser.add_argument("--decision-provider", action="store_true")
     parser.add_argument("--decision-cost-cap", type=float)
+    # Document 106: Microsoft 365 sign-in and Graph mail. Needs the mailbox key.
+    parser.add_argument("--microsoft-mail", action="store_true")
     options = parser.parse_args(argv)
     try:
         from sqlalchemy import create_engine
@@ -480,6 +490,7 @@ def main(argv: list[str] | None = None) -> int:
                     mail_reading=options.mail_reading,
                     decision_provider=options.decision_provider,
                     decision_cost_cap=options.decision_cost_cap,
+                    microsoft_mail=options.microsoft_mail,
                 )
             else:
                 if options.organization is None or options.broker_url_file is None:

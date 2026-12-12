@@ -411,4 +411,20 @@ WHERE organization_id=:a"""),
         engine.dispose()
         late = owner.get("/api/v1/oauth/callback", params={"state": state, "code": "good"})
         assert (late.status_code, late.json()["detail"]) == (400, "oauth_state_invalid")
+        # A browser returning from the provider gets a page with the short reason only.
+        page = owner.get(
+            "/api/v1/oauth/callback",
+            params={"state": state, "code": "good"},
+            headers={"Accept": "text/html,application/xhtml+xml"},
+        )
+        assert page.status_code == 400 and "Mailbox not connected" in page.text
+        assert "expired or was already used" in page.text and "good" not in page.text
+        assert page.headers["cache-control"] == "no-store"
+        with _client(scenario, **parts) as signed_out:
+            away = signed_out.get(
+                "/api/v1/oauth/callback",
+                params={"state": state, "code": "good"},
+                headers={"Accept": "text/html"},
+            )
+            assert away.status_code == 401 and "Sign in to EmailMonitor" in away.text
         assert not [c for c in mock.calls if c[1].endswith("/token")]

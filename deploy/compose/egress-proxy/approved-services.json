@@ -1,6 +1,7 @@
 {
   "comment": "Owner-approved outbound services other than research sources. Hosts come from the service code, not from this file. Adding a service here needs an owner decision recorded in the document named.",
   "services": [
-    {"service": "decision-provider-jev", "decision": "2026-12-12 owner approval of the external decision data flow (document 103)"}
+    {"service": "decision-provider-jev", "decision": "2026-12-12 owner approval of the external decision data flow (document 103)"},
+    {"service": "mail-provider-microsoft", "decision": "2026-12-12 owner approval of the Microsoft 365 hosts and OAuth app (document 106)"}
   ]
 }

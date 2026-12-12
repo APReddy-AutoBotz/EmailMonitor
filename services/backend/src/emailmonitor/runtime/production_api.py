@@ -109,6 +109,10 @@ class ProductionAPI(BaseModel):
     # allowlist. Off by default.
     mailbox_master_key: Literal["/run/secrets/mailbox_master_key"] | None = None
     mail_reading: bool = False
+    # Document 106 (owner approval 2026-12-12): sign in Microsoft 365 mailboxes and use
+    # Graph, through the egress proxy to the two Microsoft hosts only. Needs the
+    # mailbox key, which seals each tenant's OAuth app secret and refresh tokens.
+    microsoft_mail: bool = False
     # WP-7.1: health metrics at /metrics, only with this bearer token (document 99).
     # Off by default; the route does not exist without the token file.
     metrics_token: Literal["/run/secrets/metrics_token"] | None = None
@@ -149,6 +153,8 @@ class ProductionAPI(BaseModel):
             raise ValueError("Explicit service bindings required")
         if self.mail_reading and self.mailbox_master_key is None:
             raise ValueError("Mail reading requires the mailbox key")
+        if self.microsoft_mail and self.mailbox_master_key is None:
+            raise ValueError("Microsoft 365 mail requires the mailbox key")
         self.settings()
         return self
 
@@ -303,6 +309,15 @@ def mail_parts(foundation: Foundation, config: ProductionAPI) -> Foundation:
     if config.mailbox_master_key is None:
         return foundation
     box = SecretBox(load_mailbox_key(Path(config.mailbox_master_key)))
+    if config.microsoft_mail:
+        from emailmonitor.reach.oauth_transport import EgressOAuthHTTP
+
+        # The OAuth app's redirect URI is this callback (document 106, owner step 2).
+        foundation = dataclasses.replace(
+            foundation,
+            oauth_http=EgressOAuthHTTP.microsoft(config.egress_proxy),
+            oauth_redirect_uri=config.public_origin + "/api/v1/oauth/callback",
+        )
     if not config.mail_reading:
         return dataclasses.replace(foundation, mailbox_secrets=box)
     # The proxy resolves names and refuses private addresses (squid.conf R5).
