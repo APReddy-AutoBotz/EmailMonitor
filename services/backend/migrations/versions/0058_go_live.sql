@@ -44,6 +44,7 @@ CREATE FUNCTION emailmonitor.may_receive(p_org uuid, p_address text) RETURNS boo
  SELECT emailmonitor.sending_live(p_org) OR EXISTS(SELECT 1 FROM emailmonitor.seed_addresses s
    WHERE s.organization_id=p_org AND s.address=p_address)
 $$;
+REVOKE ALL ON FUNCTION emailmonitor.guard_tenant_go_live() FROM PUBLIC;
 REVOKE ALL ON FUNCTION emailmonitor.sending_live(uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION emailmonitor.may_receive(uuid,text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION emailmonitor.sending_live(uuid) TO emailmonitor_runtime;
@@ -85,6 +86,8 @@ CREATE POLICY sending_profile_tenant ON emailmonitor.sending_profiles TO emailmo
  USING(emailmonitor.tenant_allowed(organization_id)) WITH CHECK(emailmonitor.tenant_allowed(organization_id));
 GRANT SELECT, INSERT, UPDATE ON emailmonitor.sending_profiles TO emailmonitor_runtime;
 
+REVOKE ALL ON FUNCTION emailmonitor.guard_sending_profile() FROM PUBLIC;
+
 -- A campaign is approved only once the tenant has its sender details (D6 legal footer).
 CREATE FUNCTION emailmonitor.campaign_needs_sending_profile() RETURNS trigger
  LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,emailmonitor AS $$
@@ -96,6 +99,7 @@ BEGIN
 END $$;
 CREATE TRIGGER campaign_sending_profile BEFORE UPDATE ON emailmonitor.campaigns
  FOR EACH ROW EXECUTE FUNCTION emailmonitor.campaign_needs_sending_profile();
+REVOKE ALL ON FUNCTION emailmonitor.campaign_needs_sending_profile() FROM PUBLIC;
 
 CREATE OR REPLACE FUNCTION emailmonitor.guard_campaign() RETURNS trigger
  LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,emailmonitor AS $$
