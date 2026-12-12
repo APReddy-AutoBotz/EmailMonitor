@@ -1,0 +1,14 @@
+# Health metrics (WP-7.1, document 99). Use together with compose.yaml and
+# compose.production.yaml, and only after
+#   python -m emailmonitor.runtime.provision metrics-token --secrets <folder>
+# has created the token and api.json was provisioned again (it then names the
+# token). Without this file the API has no /metrics route. The scraper sends
+#   Authorization: Bearer <contents of metrics_token>
+# to https://<public origin>/metrics. Counts only: no paths, people or content.
+secrets:
+  metrics_token:
+    file: ${EM_SECRETS_DIR:?}/metrics_token
+
+services:
+  api:
+    secrets: [api_config, api_certificate, api_private_key, metrics_token]

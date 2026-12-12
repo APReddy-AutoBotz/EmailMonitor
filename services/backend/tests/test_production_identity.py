@@ -487,12 +487,20 @@ IDENTITY = api_document()["identity"]
         {"live_sources": ["europe-pmc"]},
         {"mail_reading": True},
         {"mailbox_master_key": "/tmp/key"},
+        {"metrics_token": "/tmp/token"},
+        {"metrics_token": "/run/secrets/mailbox_master_key"},
     ],
 )
 def test_production_api_refuses(changes: dict[str, object]) -> None:
     with pytest.raises(ValidationError) as caught:
         api(api_document(**changes))
     assert SECRET not in str(caught.value)
+
+
+def test_metrics_are_off_unless_the_token_file_is_named() -> None:
+    assert api(api_document()).metrics_token is None
+    named = api(api_document(metrics_token="/run/secrets/metrics_token"))
+    assert named.metrics_token == "/run/secrets/metrics_token"
 
 
 def test_mail_reading_is_off_unless_the_key_and_the_switch_are_both_set(tmp_path: Path) -> None:
