@@ -55,6 +55,7 @@ from emailmonitor.reach.oauth import OAuthHTTP, oauth_router
 from emailmonitor.reach.secrets import SecretBox
 from emailmonitor.reach.sending_profile import sending_profile_router
 from emailmonitor.reach.templates import template_router
+from emailmonitor.reach.unsubscribe import unsubscribe_router
 from emailmonitor.results.api import result_router
 from emailmonitor.runtime.delegation import ServiceBindings
 from emailmonitor.sources.api import source_router
@@ -142,6 +143,9 @@ class Foundation:
     # until the owner approves the provider hosts (document 106).
     oauth_http: OAuthHTTP | None = None
     oauth_redirect_uri: str | None = None
+    # Decision D6 (RFC 8058): the public HTTPS origin of the one-click unsubscribe
+    # link; none on a deployment that the internet cannot reach.
+    unsubscribe_origin: str | None = None
 
     def scheduler_runner(self, settings: Settings | None = None) -> SchedulerRunner:
         """The scheduler's runner over this deployment's own switches (document 107)."""
@@ -638,6 +642,7 @@ AND identity_id=:actor
                 self.service_bindings,
                 self.mail_sender,
                 self.reach_clock or (lambda: datetime.now(UTC)),
+                self.unsubscribe_origin,
             )
         )
         router.include_router(
@@ -674,6 +679,7 @@ AND identity_id=:actor
         )
         router.include_router(attention_router(self.database, token, csrf, audit))
         router.include_router(sending_profile_router(self.database, token, csrf, audit))
+        router.include_router(unsubscribe_router(self.database))
         router.include_router(
             schedule_router(
                 self.database, token, csrf, self.reach_clock or (lambda: datetime.now(UTC))

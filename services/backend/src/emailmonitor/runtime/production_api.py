@@ -83,6 +83,23 @@ class ProductionIdentity(BaseModel):
         return self
 
 
+def _https_origin(value: str) -> bool:
+    """``https://host[:port]`` exactly: no credentials, path, query or fragment."""
+    parsed = urlsplit(value)
+    try:
+        port = parsed.port
+    except ValueError:
+        return False
+    return bool(
+        parsed.scheme == "https"
+        and parsed.hostname
+        and _dns_name(parsed.hostname)
+        and not (parsed.username or parsed.password or parsed.path)
+        and not (parsed.query or parsed.fragment)
+        and value == f"https://{parsed.hostname}" + (f":{port}" if port else "")
+    )
+
+
 class ProductionAPI(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
 
@@ -118,6 +135,10 @@ class ProductionAPI(BaseModel):
     # the notice. The daily cap is per tenant, in the provider's currency.
     decision_provider_key: Literal["/run/secrets/openrouter_api_key"] | None = None
     decision_daily_cost_cap: float = Field(default=1.0, gt=0, le=100)
+    # Decision D6 (RFC 8058): a publicly reachable HTTPS origin that forwards to this
+    # API. With it, campaign messages carry a one-click unsubscribe link; without it,
+    # only the mailto opt-out. Off by default: the PC install is not reachable.
+    unsubscribe_origin: str | None = Field(default=None, max_length=300)
 
     @model_validator(mode="after")
     def boundary(self) -> ProductionAPI:
@@ -128,23 +149,10 @@ class ProductionAPI(BaseModel):
             raise ValueError("Compose PostgreSQL service URLs required") from None
         if runtime[1] != authentication[1] or runtime[0] == authentication[0]:
             raise ValueError("Separate logins for the same database required")
-        parsed = urlsplit(self.public_origin)
-        try:
-            port = parsed.port
-        except ValueError:
-            raise ValueError("HTTPS public origin required") from None
-        if (
-            parsed.scheme != "https"
-            or not parsed.hostname
-            or not _dns_name(parsed.hostname)
-            or parsed.username
-            or parsed.password
-            or parsed.path
-            or parsed.query
-            or parsed.fragment
-            or self.public_origin != f"https://{parsed.hostname}" + (f":{port}" if port else "")
-        ):
+        if not _https_origin(self.public_origin):
             raise ValueError("HTTPS public origin required")
+        if self.unsubscribe_origin is not None and not _https_origin(self.unsubscribe_origin):
+            raise ValueError("HTTPS unsubscribe origin required")
         if not self.bindings.tenants:
             raise ValueError("Explicit service bindings required")
         if self.mail_reading and self.mailbox_master_key is None:
@@ -228,7 +236,16 @@ def production_service_api(config: ProductionAPI, provider: OIDCProvider) -> Ite
         if not ready():
             raise ValueError("Exact service schema and registered bindings required")
         foundation = decision_parts(
-            mail_parts(Foundation(database, provider, authentication, bindings), validated),
+            mail_parts(
+                Foundation(
+                    database,
+                    provider,
+                    authentication,
+                    bindings,
+                    unsubscribe_origin=validated.unsubscribe_origin,
+                ),
+                validated,
+            ),
             validated,
         )
         application = create_app(validated.settings(), foundation)

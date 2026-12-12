@@ -92,6 +92,7 @@ def test_first_run_binds_every_active_tenant_and_needs_an_identity(tmp_path: Pat
         "mail_reading": False,
         "metrics": False,
         "decision_provider": False,
+        "unsubscribe_origin": None,
         "written": ["api.json"],
     }
     api = read(out)
@@ -130,8 +131,11 @@ def test_rerun_adds_a_tenant_keeps_identity_and_origin_and_keeps_the_previous_fi
     assert (out / "api.json.previous").stat().st_mode & 0o777 == 0o600
     assert not (out / "api.json.new").exists()
     # A switch left out of a run is off again.
+    run(Engine(rows(A, C)), out, unsubscribe_origin="https://unsubscribe.example.test")
+    assert read(out).unsubscribe_origin == "https://unsubscribe.example.test"
     run(Engine(rows(A, C)), out)
     assert (read(out).scheduler, read(out).mail_reading) == (False, False)
+    assert read(out).unsubscribe_origin is None
 
 
 def test_tenants_without_both_principals_are_left_out_and_none_is_refused(

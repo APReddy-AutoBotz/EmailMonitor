@@ -1,3 +1,9 @@
+## One-click unsubscribe and "where we found your address" (decision D6)
+
+- Every campaign message now says where the address was found: the article's title and the web page it came from.
+- Campaign messages can now carry a one-click unsubscribe link, which Gmail and Yahoo expect from bulk senders. Opening the link only asks the reader to confirm. Confirming it, or the mail provider's own unsubscribe button, stops all further messages from that customer to that address.
+- The link needs a public web address that forwards to EmailMonitor. A PC install doesn't have one, so the link stays off until the owner sets one with `provision api --unsubscribe-origin`. Until then, messages keep the reply-to-unsubscribe line.
+
 ## Sender details and go-live per customer (decision D6)
 
 - Owners and admins now enter their organisation's legal name and postal address on the Settings screen. Every campaign message ends with them, above the opt-out line. A campaign can't be approved until they're entered.
