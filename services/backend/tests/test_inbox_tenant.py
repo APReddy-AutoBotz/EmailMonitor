@@ -19,6 +19,7 @@ from emailmonitor.reach.secrets import SecretBox
 from emailmonitor.results.models import Filters
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import DBAPIError
+from test_campaigns_tenant import sender_details
 from test_durable_jobs import SETTINGS
 from test_results_tenant import prepared
 from test_tenant_foundation import ORIGIN, Scenario
@@ -184,6 +185,7 @@ def test_check_now_stores_each_message_once_and_links_replies(scenario: Scenario
             headers=ow,
         ).json()
         owner.post(_p(a, "/seed-addresses"), json={"address": address}, headers=ow)
+        sender_details(owner, a, ow)
         owner.post(
             _p(a, f"/campaigns/{campaign['id']}/approve"), json={"expected_revision": 1}, headers=ow
         )

@@ -16,6 +16,7 @@ import { AttentionQueue, ReplyDashboard } from './replies'
 import { InboxScreen } from './inbox'
 import { Campaigns } from './campaigns'
 import { Mailboxes } from './mailboxes'
+import { SenderDetails } from './senderDetails'
 import { Dashboard, Wizard, Jobs, Contacts, Exports, Sources, UsageView, AuditView, SettingsView, type ContactFilters } from './views'
 const screens = ['Dashboard', 'Open Access', 'New extraction', 'Jobs', 'Contacts', 'Review queue', 'Inbox', 'Exports', 'Templates', 'Sources', 'Usage', 'Audit', 'Settings'] as const
 export type Screen = typeof screens[number]
@@ -126,5 +127,6 @@ function Workspace(props: WorkspaceProps) {
     {props.screen === 'Audit' && <AuditView context={context} />}
     {props.screen === 'Settings' && <SettingsView context={context} organization={organization} />}
     {props.screen === 'Settings' && <Mailboxes context={context} />}
+    {props.screen === 'Settings' && <SenderDetails context={context} />}
     {props.children}</main></div>
 }

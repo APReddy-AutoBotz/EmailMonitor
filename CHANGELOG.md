@@ -1,3 +1,9 @@
+## Sender details and go-live per customer (decision D6)
+
+- Owners and admins now enter their organisation's legal name and postal address on the Settings screen. Every campaign message ends with them, above the opt-out line. A campaign can't be approved until they're entered.
+- A customer can now be switched live, so its campaign mail, digests and acknowledgements may go beyond its seed addresses. Only the deployment operator can do this, with `provision go-live` and a reference to the owner's go-ahead. It can't be changed or undone from the app. Suppression, pacing and every other check still apply.
+- No customer is live yet. Until one is switched live, sending stays limited to seed addresses, as before.
+
 ## A warning before the monthly allowance runs out (WP-7.2)
 
 - The Dashboard and Usage screens now show a warning once 80% of the organisation's monthly article-resolution allowance is used, and an alert when it is used up. Both give the date it resets (the first day of the next month, UTC).

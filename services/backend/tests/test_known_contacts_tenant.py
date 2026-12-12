@@ -22,7 +22,7 @@ from pydantic import ValidationError
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import DBAPIError
 from test_admission_tenant import run_until_terminal, tenant_b
-from test_campaigns_tenant import Clock, _client, _p, _second_job
+from test_campaigns_tenant import Clock, _client, _p, _second_job, sender_details
 from test_goal_stops_tenant import goal_job, reasons
 from test_job_contracts import request_body
 from test_progress_tenant import planned
@@ -84,6 +84,7 @@ def _send_one(scenario: Scenario, org: UUID, batch: UUID, association: UUID, add
             headers=ow,
         ).json()
         path = _p(org, f"/campaigns/{campaign['id']}")
+        sender_details(owner, org, ow)
         assert (
             owner.post(path + "/approve", json={"expected_revision": 1}, headers=ow).status_code
             == 200

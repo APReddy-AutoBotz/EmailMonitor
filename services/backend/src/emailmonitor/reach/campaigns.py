@@ -115,8 +115,13 @@ def build_message(
     subject: str,
     body: str,
     now: datetime,
+    footer: str | None = None,
 ) -> EmailMessage:
-    """A plain-text message with the opt-out line and List-Unsubscribe header."""
+    """A plain-text message with the opt-out line and List-Unsubscribe header.
+
+    A campaign message also carries the tenant's sender details (D6): its legal name and
+    postal address, above the opt-out line.
+    """
     message = EmailMessage()
     message["From"] = formataddr((display_name or "", sender_address))
     message["To"] = recipient
@@ -124,7 +129,8 @@ def build_message(
     message["Date"] = format_datetime(now)
     message["Message-ID"] = make_msgid(domain=sender_address.rpartition("@")[2])
     message["List-Unsubscribe"] = f"<mailto:{sender_address}?subject=unsubscribe>"
-    message.set_content(body.rstrip() + "\n\n--\n" + OPT_OUT + "\n")
+    signature = "" if footer is None else footer.strip() + "\n"
+    message.set_content(body.rstrip() + "\n\n--\n" + signature + OPT_OUT + "\n")
     return message
 
 
@@ -489,6 +495,12 @@ address,state) VALUES(:org,:campaign,:association,:batch,:address,'pending')
                 raise HTTPException(409, "Campaign revision conflict")
             if current.state != "draft":
                 raise HTTPException(409, "Only a draft campaign can be approved")
+            if not c.execute(
+                text("""SELECT EXISTS(SELECT 1 FROM emailmonitor.sending_profiles
+WHERE organization_id=:org)"""),
+                {"org": organization_id},
+            ).scalar_one():
+                raise HTTPException(409, "Enter the sender details before approving a campaign")
             c.execute(
                 text("""UPDATE emailmonitor.campaigns SET state='approved',approved_by=:actor,
 approved_at=now() WHERE organization_id=:org AND id=:id"""),
@@ -564,6 +576,18 @@ WHERE organization_id=:org AND id=:id FOR UPDATE"""),
             )
             if mailbox["state"] != "ready":
                 return SendResult(outcome="mailbox_not_ready")
+            profile = (
+                c.execute(
+                    text("""SELECT legal_name,postal_address FROM emailmonitor.sending_profiles
+WHERE organization_id=:org"""),
+                    {"org": organization_id},
+                )
+                .mappings()
+                .first()
+            )
+            if profile is None:
+                # Approval needs sender details; one approved before they existed waits.
+                return SendResult(outcome="sending_profile_missing")
             now = clock()
             zone = ZoneInfo(campaign.time_zone)
             pacing = c.execute(
@@ -622,8 +646,8 @@ WHERE organization_id=:org AND address=:address)"""),
             ).scalar_one():
                 skip = "skipped_suppressed"
             elif not c.execute(
-                text("""SELECT EXISTS(SELECT 1 FROM emailmonitor.seed_addresses
-WHERE organization_id=:org AND address=:address)"""),
+                # Seed addresses only, until the owner has switched this tenant live.
+                text("SELECT emailmonitor.may_receive(:org, :address)"),
                 {"org": organization_id, "address": address},
             ).scalar_one():
                 skip = "skipped_not_seed"
@@ -655,6 +679,7 @@ WHERE organization_id=:org AND template_id=:template AND version=:version"""),
                 fill(str(version["subject"]), values, single_line=True),
                 fill(str(version["body"]), values, single_line=False),
                 now,
+                footer=f"{profile['legal_name']}\n{profile['postal_address']}",
             )
             message_id = str(message["Message-ID"])
             if not single_address(address) or [

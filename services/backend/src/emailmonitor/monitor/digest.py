@@ -217,18 +217,13 @@ WHERE organization_id=:org AND id=:id"""),
             if box["state"] != "ready":
                 raise HTTPException(409, "The digest mailbox has not passed its check")
             built = build(c, organization_id, s, clock())
-            seeds = {
-                str(row[0])
-                for row in c.execute(
-                    text(
-                        "SELECT address FROM emailmonitor.seed_addresses WHERE organization_id=:o"
-                    ),
-                    {"o": organization_id},
-                )
-            }
             results: list[SendOutcome] = []
             for recipient in s.recipients:
-                if recipient not in seeds:
+                # Seed addresses only, until the owner has switched this tenant live.
+                if not c.execute(
+                    text("SELECT emailmonitor.may_receive(:o, :a)"),
+                    {"o": organization_id, "a": recipient},
+                ).scalar_one():
                     results.append(SendOutcome(recipient=recipient, outcome="skipped_not_seed"))
                     continue
                 message = build_message(

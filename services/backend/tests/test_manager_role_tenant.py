@@ -20,7 +20,7 @@ from emailmonitor.reach.secrets import SecretBox
 from emailmonitor.results.models import Filters
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import DBAPIError
-from test_campaigns_tenant import Clock, _client, _p
+from test_campaigns_tenant import Clock, _client, _p, sender_details
 from test_decisions_tenant import _ready_mailbox
 from test_results_tenant import prepared
 from test_tenant_foundation import ISSUER, ORIGIN, Scenario
@@ -145,6 +145,7 @@ def test_manager_approves_and_runs_the_digest_but_nothing_else(scenario: Scenari
 
         # A manager cannot dispatch, but approves; the approval names the manager.
         assert boss.post(path + "/send-next", headers=mg).status_code == 404
+        sender_details(owner, a, ow)
         approved = boss.post(path + "/approve", json={"expected_revision": 1}, headers=mg)
         assert approved.status_code == 200, approved.text
         assert approved.json()["state"] == "approved"
