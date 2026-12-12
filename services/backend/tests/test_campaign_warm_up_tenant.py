@@ -12,7 +12,7 @@ from emailmonitor.reach.campaigns import CampaignInput, warm_up_cap
 from emailmonitor.reach.checks import LoginTarget
 from emailmonitor.reach.secrets import SecretBox
 from emailmonitor.results.models import Filters
-from test_campaigns_tenant import NOON, Clock, _client, _p, _second_job
+from test_campaigns_tenant import NOON, Clock, _client, _p, _second_job, sender_details
 from test_results_tenant import prepared
 from test_tenant_foundation import ORIGIN, Scenario
 from test_tenant_foundation import scenario as scenario
@@ -107,6 +107,7 @@ def test_warm_up_holds_back_sends_and_is_fixed_after_approval(
         campaign = created.json()
         assert campaign["warm_up"] is True
         path = _p(a, f"/campaigns/{campaign['id']}")
+        sender_details(owner, a, ow)
         assert owner.post(path + "/approve", json={"expected_revision": 1}, headers=ow).json()[
             "warm_up"
         ]

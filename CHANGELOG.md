@@ -1,3 +1,9 @@
+## Sender details and go-live per customer (decision D6)
+
+- Owners and admins now enter their organisation's legal name and postal address on the Settings screen. Every campaign message ends with them, above the opt-out line. A campaign can't be approved until they're entered.
+- A customer can now be switched live, so its campaign mail, digests and acknowledgements may go beyond its seed addresses. Only the deployment operator can do this, with `provision go-live` and a reference to the owner's go-ahead. It can't be changed or undone from the app. Suppression, pacing and every other check still apply.
+- No customer is live yet. Until one is switched live, sending stays limited to seed addresses, as before.
+
 ## Jev can be switched on for reply decisions (WP-5.2b, document 103)
 
 - The owner approved sending minimised reply text to Jev on 2026-12-12. The egress proxy now allows `openrouter.ai`, and the API can offer Jev once the operator adds the OpenRouter key and runs `provision api --decision-provider`.

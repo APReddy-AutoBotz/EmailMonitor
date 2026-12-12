@@ -9,7 +9,7 @@ from email.message import EmailMessage
 from emailmonitor.reach.secrets import SecretBox
 from emailmonitor.results.models import Filters
 from sqlalchemy import create_engine, text
-from test_campaigns_tenant import Clock
+from test_campaigns_tenant import Clock, sender_details
 from test_decisions_tenant import FakeProvider, _client, _p, _ready_mailbox, answer
 from test_inbox_tenant import mail
 from test_results_tenant import prepared
@@ -64,6 +64,7 @@ def test_statement_counts_find_reach_and_monitor(scenario: Scenario) -> None:
             headers=ow,
         ).json()
         owner.post(_p(a, "/seed-addresses"), json={"address": address}, headers=ow)
+        sender_details(owner, a, ow)
         owner.post(
             _p(a, f"/campaigns/{campaign['id']}/approve"), json={"expected_revision": 1}, headers=ow
         )

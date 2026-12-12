@@ -16,6 +16,7 @@ from emailmonitor.monitor.rules import check
 from emailmonitor.reach.secrets import SecretBox
 from emailmonitor.results.models import Filters
 from sqlalchemy import create_engine, text
+from test_campaigns_tenant import sender_details
 from test_inbox_tenant import NOON, OFFICE, _client, _p, mail
 from test_results_tenant import prepared
 from test_tenant_foundation import ORIGIN, Scenario
@@ -101,6 +102,7 @@ def test_mailto_unsubscribe_suppresses_only_an_address_this_mailbox_sent_to(
             headers=ow,
         ).json()
         owner.post(_p(a, "/seed-addresses"), json={"address": address}, headers=ow)
+        sender_details(owner, a, ow)
         owner.post(
             _p(a, f"/campaigns/{campaign['id']}/approve"), json={"expected_revision": 1}, headers=ow
         )
