@@ -67,6 +67,23 @@ class SendRefused(Exception):
 Sender = Callable[[UUID, EmailMessage], None]
 
 
+def deliver(
+    sender: object, c: Connection, organization_id: UUID, mailbox_id: UUID, message: EmailMessage
+) -> None:
+    """Hand one checked message to the deployment's sender, in the caller's session.
+
+    The production dispatcher (``reach.dispatcher.MailboxSender``) reads the mailbox's
+    sealed credentials in this tenant session; a plain ``Sender`` is called directly.
+    """
+    tenant_aware = getattr(sender, "deliver", None)
+    if callable(tenant_aware):
+        tenant_aware(c, organization_id, mailbox_id, message)
+    elif callable(sender):
+        sender(mailbox_id, message)
+    else:
+        raise SendRefused("sending_off")
+
+
 def pacing_refusal(
     now: datetime,
     zone: ZoneInfo,
@@ -749,7 +766,7 @@ WHERE organization_id=:org AND campaign_id=:id AND association_id=:association""
                 audit(c, ctx, "campaign.send_failed", campaign_id)
                 return SendResult(outcome="failed", association_id=peek["association_id"])
             try:
-                sender(campaign.mailbox_id, message)
+                deliver(sender, c, organization_id, campaign.mailbox_id, message)
             except SendRefused as error:
                 code = str(error.args[0]) if error.args else "send_refused"
                 code = code if code.replace("_", "").isalnum() and len(code) <= 64 else "other"

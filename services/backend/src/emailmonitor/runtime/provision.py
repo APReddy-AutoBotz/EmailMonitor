@@ -255,6 +255,7 @@ def api_document(
     mail_reading: bool,
     live: dict[str, object],
     microsoft_mail: bool = False,
+    sending: bool = False,
     decision_provider: bool = False,
     decision_cost_cap: float | None = None,
     unsubscribe_origin: str | None = None,
@@ -264,6 +265,8 @@ def api_document(
 
     if microsoft_mail and not (out / "mailbox_master_key").is_file():
         raise Refused("mailbox_key_required")
+    if sending and not microsoft_mail:
+        raise Refused("microsoft_mail_required")
 
     runtime = (out / "api_runtime_database_url").read_text(encoding="ascii").strip()
     authentication = (out / "api_authentication_database_url").read_text(encoding="ascii").strip()
@@ -289,6 +292,7 @@ def api_document(
         ),
         "mail_reading": mail_reading,
         "microsoft_mail": microsoft_mail,
+        "sending": sending,
         # WP-7.1: /metrics exists once `metrics-token` has run.
         **(
             {"metrics_token": "/run/secrets/metrics_token"}
@@ -372,6 +376,7 @@ def provision_api(
     decision_cost_cap: float | None = None,
     unsubscribe_origin: str | None = None,
     microsoft_mail: bool = False,
+    sending: bool = False,
 ) -> dict[str, object]:
     """Write ``api.json`` again for every active tenant, without creating any login.
 
@@ -412,6 +417,7 @@ def provision_api(
         decision_cost_cap=decision_cost_cap,
         unsubscribe_origin=unsubscribe_origin,
         microsoft_mail=microsoft_mail,
+        sending=sending,
     )
     replace_api_json(out, api.model_dump_json())
     return {
@@ -422,6 +428,7 @@ def provision_api(
         "decision_provider": api.decision_provider_key is not None,
         "unsubscribe_origin": api.unsubscribe_origin,
         "microsoft_mail": api.microsoft_mail,
+        "sending": api.sending,
         "written": ["api.json"],
     }
 
@@ -505,6 +512,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--unsubscribe-origin")
     # Document 106: Microsoft 365 sign-in and Graph mail. Needs the mailbox key.
     parser.add_argument("--microsoft-mail", action="store_true")
+    # Document 106: send campaign mail, digests and acknowledgements from Microsoft 365
+    # mailboxes (seed addresses only until a tenant is live). Needs --microsoft-mail.
+    parser.add_argument("--sending", action="store_true")
     options = parser.parse_args(argv)
     try:
         from sqlalchemy import create_engine
@@ -547,6 +557,7 @@ def main(argv: list[str] | None = None) -> int:
                     decision_cost_cap=options.decision_cost_cap,
                     unsubscribe_origin=options.unsubscribe_origin,
                     microsoft_mail=options.microsoft_mail,
+                    sending=options.sending,
                 )
             else:
                 if options.organization is None or options.broker_url_file is None:
