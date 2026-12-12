@@ -1,8 +1,10 @@
-"""OAuth sign-in for Microsoft 365 (Graph) mailboxes (WP-4.1 part 2; migration 0050).
+"""OAuth sign-in for Microsoft 365 (Graph) and Gmail mailboxes (WP-4.1 part 2).
 
-Gmail sign-in is not built yet: it waits for owner decision D5 (document 101), and
-until then no Gmail scope appears in source (``tests/test_owner_decision_defaults.py``).
-A Gmail mailbox can be added but cannot start a sign-in.
+Microsoft 365 came with migration 0050. Gmail follows owner decision D5, option A
+(document 101, 2026-12-12): each publisher registers its own Google app. Gmail asks
+for the sensitive ``gmail.send`` scope plus ``openid email`` only, never a restricted
+Gmail scope (``tests/test_owner_decision_defaults.py``), so a Gmail mailbox can send
+but is not read.
 
 Each tenant registers its own OAuth app per provider (D5, document 101) and stores
 the client ID and secret here. The secret is sealed with the tenant's key and is
@@ -41,10 +43,10 @@ from sqlalchemy import Connection, text
 
 from emailmonitor.organizations.database import Database, TenantContext
 from emailmonitor.organizations.roles import Capability
-from emailmonitor.reach.provider_hosts import MICROSOFT_HOSTS
+from emailmonitor.reach.provider_hosts import GOOGLE_HOSTS, GOOGLE_SIGN_IN_HOST, MICROSOFT_HOSTS
 from emailmonitor.reach.secrets import Sealed, SecretBox, SecretUnavailable
 
-Provider = Literal["microsoft_graph"]
+Provider = Literal["microsoft_graph", "gmail"]
 STATE_TTL_MINUTES = 10
 MAX_REPLY_BYTES = 64 * 1024
 _CODE = re.compile(r"[a-z0-9_]{1,64}")
@@ -63,6 +65,13 @@ class Spec:
     required: frozenset[str]
     extra: Mapping[str, str]
     hosts: frozenset[str]
+    # Where the profile reply names the account's address, in order of preference.
+    profile_keys: tuple[str, ...] = ("mail", "userPrincipalName")
+    # "mime_base64": Graph sendMail (text/plain body, 202). "gmail_raw": Gmail
+    # messages.send (JSON {"raw": base64url}, 200).
+    send_format: Literal["mime_base64", "gmail_raw"] = "mime_base64"
+    # The host the browser is sent to for sign-in (never called by the server).
+    sign_in_host: str = "login.microsoftonline.com"
 
 
 SPECS: dict[str, Spec] = {
@@ -79,6 +88,20 @@ SPECS: dict[str, Spec] = {
         required=frozenset({"mail.send", "mail.read"}),
         extra={"response_mode": "query"},
         hosts=MICROSOFT_HOSTS,
+    ),
+    "gmail": Spec(
+        authorize=f"https://{GOOGLE_SIGN_IN_HOST}/o/oauth2/v2/auth",
+        token="https://oauth2.googleapis.com/token",
+        profile="https://openidconnect.googleapis.com/v1/userinfo",
+        send="https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+        scopes=("openid", "email", "https://www.googleapis.com/auth/gmail.send"),
+        required=frozenset({"gmail.send"}),
+        # A refresh token only comes with offline access, and again only on consent.
+        extra={"access_type": "offline", "prompt": "consent"},
+        hosts=GOOGLE_HOSTS,
+        profile_keys=("email",),
+        send_format="gmail_raw",
+        sign_in_host=GOOGLE_SIGN_IN_HOST,
     ),
 }
 
@@ -264,7 +287,9 @@ def account_address(http: OAuthHTTP, provider: str, access_token: str) -> str:
     if status != 200:
         raise OAuthRefused("profile_refused")
     body = _json(reply)
-    for key in ("mail", "userPrincipalName"):
+    if provider == "gmail" and body.get("email_verified") is not True:
+        raise OAuthRefused("profile_refused")
+    for key in spec.profile_keys:
         value = body.get(key)
         if isinstance(value, str) and "@" in value and len(value) <= 320:
             return value.strip().lower()
@@ -275,9 +300,17 @@ def send_message(http: OAuthHTTP, provider: str, access_token: str, message: Ema
     """Sends one prepared MIME message through the provider's own API."""
     spec = SPECS[provider]
     raw = message.as_bytes()
-    headers = {"Authorization": "Bearer " + access_token, "Content-Type": "text/plain"}
-    status, _ = _call(http, spec, "POST", spec.send, headers, base64.b64encode(raw))
-    if status == 202:
+    if spec.send_format == "gmail_raw":
+        encoded = base64.urlsafe_b64encode(raw).decode("ascii")
+        headers = {"Authorization": "Bearer " + access_token, "Content-Type": "application/json"}
+        body = json.dumps({"raw": encoded}).encode("ascii")
+        accepted = 200
+    else:
+        headers = {"Authorization": "Bearer " + access_token, "Content-Type": "text/plain"}
+        body = base64.b64encode(raw)
+        accepted = 202
+    status, _ = _call(http, spec, "POST", spec.send, headers, body)
+    if status == accepted:
         return
     codes = {401: "auth_failed", 403: "send_forbidden", 429: "rate_limited"}
     raise OAuthRefused(

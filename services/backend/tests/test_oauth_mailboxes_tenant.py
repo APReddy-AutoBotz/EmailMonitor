@@ -1,6 +1,7 @@
 """OAuth sign-in for Microsoft 365 mailboxes (WP-4.1 part 2; migration 0050).
 
-Gmail waits for owner decision D5, so a Gmail app and a Gmail sign-in are refused.
+Gmail (owner decision D5, option A) uses the same flow with the tenant's own Google app;
+a Gmail sign-in is refused until that app is registered.
 The provider is an in-process mock server that speak the documented token, profile
 and send shapes. Every client ID, secret, code, token and address is synthetic, and
 nothing leaves the process.
@@ -44,9 +45,18 @@ CLIENT_SECRET = "synthetic-client-secret-value"
 REDIRECT = "https://emailmonitor.example/api/v1/oauth/callback"
 
 
+def _granted(host: str | None) -> str:
+    if host == "oauth2.googleapis.com":  # Google names the scopes it granted in full.
+        return (
+            "https://www.googleapis.com/auth/gmail.send openid "
+            "https://www.googleapis.com/auth/userinfo.email"
+        )
+    return " ".join(oauth.SPECS["microsoft_graph"].scopes)
+
+
 @dataclasses.dataclass
 class MockProvider:
-    """Answers token, profile and send calls like Microsoft does."""
+    """Answers token, profile and send calls like Microsoft, or Google for its hosts."""
 
     accounts: dict[str, str] = dataclasses.field(default_factory=dict)  # code -> address
     scope: str | None = None  # granted scopes, when not the requested ones
@@ -78,7 +88,7 @@ class MockProvider:
                     {
                         "access_token": token,
                         "refresh_token": "rt-" + form["code"],
-                        "scope": self.scope or " ".join(oauth.SPECS["microsoft_graph"].scopes),
+                        "scope": self.scope or _granted(parts.hostname),
                         "token_type": "Bearer",
                     }
                 ).encode()
@@ -90,8 +100,17 @@ class MockProvider:
         address = self.accounts.get(bearer)
         if address is None:
             return 401, b"{}"
+        if method == "GET" and parts.hostname == "openidconnect.googleapis.com":
+            return 200, json.dumps({"sub": "1", "email": address, "email_verified": True}).encode()
         if method == "GET":
             return 200, json.dumps({"mail": None, "userPrincipalName": address}).encode()
+        if parts.hostname == "gmail.googleapis.com":
+            assert headers["Content-Type"] == "application/json"
+            raw = base64.urlsafe_b64decode(json.loads(body or b"{}")["raw"])
+            self.sent.append(base64.b64encode(raw))
+            if self.send_status is not None:
+                return self.send_status, b"{}"
+            return 200, json.dumps({"id": "m1", "threadId": "t1"}).encode()
         self.sent.append(body or b"")
         if self.send_status is not None:
             return self.send_status, b"{}"
@@ -125,7 +144,7 @@ def test_authorize_url_uses_pkce_and_fixed_scopes() -> None:
     assert (query["redirect_uri"], query["login_hint"]) == (REDIRECT, GRAPH_BOX)
     assert "client_secret" not in query and "s" * 10 not in url.query
     assert query["response_mode"] == "query" and "s" * 10 not in repr(graph)
-    assert set(oauth.SPECS) == {"microsoft_graph"}  # Gmail waits for owner decision D5
+    assert set(oauth.SPECS) == {"microsoft_graph", "gmail"}  # Gmail: owner decision D5
     org = uuid4()
     assert state_organization(oauth.new_state(org)) == org
     for bad in ("", "x.y", f"{org}.short", f"{org}.{'a' * 43}.extra"):
@@ -258,9 +277,8 @@ def test_oauth_sign_in_per_tenant_single_use_and_bound_to_the_mailbox(
         assert post(operator, url, op, json=app).status_code == 404
         bad = post(owner, url, ow, json={**app, "client_secret": "short", "extra": CLIENT_SECRET})
         assert bad.status_code == 422 and CLIENT_SECRET not in bad.text
-        # Gmail waits for owner decision D5: no Gmail app, no Gmail sign-in.
-        gmail_app = post(owner, url, ow, json={**app, "provider": "gmail"})
-        assert gmail_app.status_code == 422 and CLIENT_SECRET not in gmail_app.text
+        other = post(owner, url, ow, json={**app, "provider": "yahoo"})
+        assert other.status_code == 422 and CLIENT_SECRET not in other.text
         start = _p(a, f"/mailboxes/{office_id}/oauth/start")
         assert post(owner, start, ow).status_code == 409  # no app registered yet
         saved = post(owner, url, ow, json=app)
@@ -269,6 +287,7 @@ def test_oauth_sign_in_per_tenant_single_use_and_bound_to_the_mailbox(
         renamed = {**app, "directory": "contoso.example", "expected_revision": 1}
         assert post(admin, url, ad, json=renamed).status_code == 200
         assert post(owner, url, ow, json=app).status_code == 409  # stale revision
+        # No Gmail app registered yet (decision D5: each tenant's own Google app).
         assert post(owner, _p(a, f"/mailboxes/{gmail_id}/oauth/start"), ow).status_code == 409
         assert owner_b.get(_p(b, "/oauth-clients")).json() == []
         assert owner_b.get(url).status_code == 404

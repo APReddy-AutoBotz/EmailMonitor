@@ -17,7 +17,7 @@ from emailmonitor.fetching.egress import EgressProxy, EgressProxyTransport
 from emailmonitor.fetching.safety import FetchDenied, SafeURL
 from emailmonitor.reach.oauth import OAuthRefused
 from emailmonitor.reach.oauth_transport import EgressOAuthHTTP
-from emailmonitor.reach.provider_hosts import MICROSOFT_HOSTS
+from emailmonitor.reach.provider_hosts import GOOGLE_HOSTS, MICROSOFT_HOSTS
 from emailmonitor.runtime import provision
 from emailmonitor.runtime.production_api import mail_parts
 from test_egress_transport import HOST, FakeProxy, Pki, http
@@ -176,6 +176,16 @@ def test_production_wires_microsoft_only_when_switched_on(
     assert wired.oauth_http.transport.allowed_hosts == MICROSOFT_HOSTS
     assert wired.oauth_redirect_uri == config.public_origin + "/api/v1/oauth/callback"
     assert off.oauth_http is None and off.oauth_redirect_uri is None
+    # Gmail (decision D5): Google's three server hosts, alone or with Microsoft's.
+    with pytest.raises(ValueError, match="mailbox key"):
+        api(api_document(google_mail=True))
+    google = mail_parts(base, api(api_document(google_mail=True, **keyed)))
+    assert isinstance(google.oauth_http, EgressOAuthHTTP)
+    assert google.oauth_http.transport.allowed_hosts == GOOGLE_HOSTS
+    both = mail_parts(base, api(api_document(google_mail=True, microsoft_mail=True, **keyed)))
+    assert isinstance(both.oauth_http, EgressOAuthHTTP)
+    assert both.oauth_http.transport.allowed_hosts == GOOGLE_HOSTS | MICROSOFT_HOSTS
+    assert "accounts.google.com" not in GOOGLE_HOSTS  # the browser's host, never the server's
 
 
 def test_provision_refuses_microsoft_mail_without_the_mailbox_key(tmp_path: Path) -> None:

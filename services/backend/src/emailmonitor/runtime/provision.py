@@ -255,6 +255,7 @@ def api_document(
     mail_reading: bool,
     live: dict[str, object],
     microsoft_mail: bool = False,
+    google_mail: bool = False,
     sending: bool = False,
     decision_provider: bool = False,
     decision_cost_cap: float | None = None,
@@ -263,10 +264,10 @@ def api_document(
     """The API configuration (``ProductionAPI``) for these tenant bindings."""
     from emailmonitor.runtime.production_api import ProductionAPI
 
-    if microsoft_mail and not (out / "mailbox_master_key").is_file():
+    if (microsoft_mail or google_mail) and not (out / "mailbox_master_key").is_file():
         raise Refused("mailbox_key_required")
-    if sending and not microsoft_mail:
-        raise Refused("microsoft_mail_required")
+    if sending and not (microsoft_mail or google_mail):
+        raise Refused("oauth_mail_required")
 
     runtime = (out / "api_runtime_database_url").read_text(encoding="ascii").strip()
     authentication = (out / "api_authentication_database_url").read_text(encoding="ascii").strip()
@@ -292,6 +293,7 @@ def api_document(
         ),
         "mail_reading": mail_reading,
         "microsoft_mail": microsoft_mail,
+        "google_mail": google_mail,
         "sending": sending,
         # WP-7.1: /metrics exists once `metrics-token` has run.
         **(
@@ -376,6 +378,7 @@ def provision_api(
     decision_cost_cap: float | None = None,
     unsubscribe_origin: str | None = None,
     microsoft_mail: bool = False,
+    google_mail: bool = False,
     sending: bool = False,
 ) -> dict[str, object]:
     """Write ``api.json`` again for every active tenant, without creating any login.
@@ -417,6 +420,7 @@ def provision_api(
         decision_cost_cap=decision_cost_cap,
         unsubscribe_origin=unsubscribe_origin,
         microsoft_mail=microsoft_mail,
+        google_mail=google_mail,
         sending=sending,
     )
     replace_api_json(out, api.model_dump_json())
@@ -428,6 +432,7 @@ def provision_api(
         "decision_provider": api.decision_provider_key is not None,
         "unsubscribe_origin": api.unsubscribe_origin,
         "microsoft_mail": api.microsoft_mail,
+        "google_mail": api.google_mail,
         "sending": api.sending,
         "written": ["api.json"],
     }
@@ -512,8 +517,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--unsubscribe-origin")
     # Document 106: Microsoft 365 sign-in and Graph mail. Needs the mailbox key.
     parser.add_argument("--microsoft-mail", action="store_true")
+    # Decision D5: Gmail sign-in with each tenant's own Google app (sending only).
+    parser.add_argument("--google-mail", action="store_true")
     # Document 106: send campaign mail, digests and acknowledgements from Microsoft 365
-    # mailboxes (seed addresses only until a tenant is live). Needs --microsoft-mail.
+    # or Gmail mailboxes (seed addresses only until a tenant is live). Needs
+    # --microsoft-mail or --google-mail.
     parser.add_argument("--sending", action="store_true")
     options = parser.parse_args(argv)
     try:
@@ -557,6 +565,7 @@ def main(argv: list[str] | None = None) -> int:
                     decision_cost_cap=options.decision_cost_cap,
                     unsubscribe_origin=options.unsubscribe_origin,
                     microsoft_mail=options.microsoft_mail,
+                    google_mail=options.google_mail,
                     sending=options.sending,
                 )
             else:

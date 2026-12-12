@@ -130,8 +130,12 @@ class ProductionAPI(BaseModel):
     # Graph, through the egress proxy to the two Microsoft hosts only. Needs the
     # mailbox key, which seals each tenant's OAuth app secret and refresh tokens.
     microsoft_mail: bool = False
+    # Decision D5, option A (2026-12-12): sign in Gmail mailboxes with each tenant's
+    # own Google app, through the proxy to Google's token, user-info and Gmail hosts.
+    # Sending only (gmail.send); Gmail is never read. Needs the mailbox key.
+    google_mail: bool = False
     # Document 106 "Sender wiring" (owner go-live approval 2026-12-12): campaigns, the
-    # digest and acknowledgements send from ready Microsoft 365 mailboxes. Every send
+    # digest and acknowledgements send from ready Microsoft 365 or Gmail mailboxes. Every send
     # still goes only to seed addresses until the tenant is live (decision D6).
     sending: bool = False
     # WP-7.1: health metrics at /metrics, only with this bearer token (document 99).
@@ -167,8 +171,10 @@ class ProductionAPI(BaseModel):
             raise ValueError("Mail reading requires the mailbox key")
         if self.microsoft_mail and self.mailbox_master_key is None:
             raise ValueError("Microsoft 365 mail requires the mailbox key")
-        if self.sending and not self.microsoft_mail:
-            raise ValueError("Sending requires Microsoft 365 mail")
+        if self.google_mail and self.mailbox_master_key is None:
+            raise ValueError("Gmail requires the mailbox key")
+        if self.sending and not (self.microsoft_mail or self.google_mail):
+            raise ValueError("Sending requires Microsoft 365 mail or Gmail")
         self.settings()
         return self
 
@@ -332,13 +338,15 @@ def mail_parts(foundation: Foundation, config: ProductionAPI) -> Foundation:
     if config.mailbox_master_key is None:
         return foundation
     box = SecretBox(load_mailbox_key(Path(config.mailbox_master_key)))
-    if config.microsoft_mail:
+    if config.microsoft_mail or config.google_mail:
         from emailmonitor.reach.oauth_transport import EgressOAuthHTTP
 
         # The OAuth app's redirect URI is this callback (document 106, owner step 2).
         foundation = dataclasses.replace(
             foundation,
-            oauth_http=EgressOAuthHTTP.microsoft(config.egress_proxy),
+            oauth_http=EgressOAuthHTTP.providers(
+                config.egress_proxy, microsoft=config.microsoft_mail, google=config.google_mail
+            ),
             oauth_redirect_uri=config.public_origin + "/api/v1/oauth/callback",
         )
         if config.sending:
