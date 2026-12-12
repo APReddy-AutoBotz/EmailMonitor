@@ -1,6 +1,14 @@
 # 101 — Owner decisions D5 to D7: options, safe defaults and what each changes (WP-7.3)
 
-**Status:** WP-7.3 of [document 94](94-build-plan-claude-code.md), 2026-12-09. The decisions themselves stay **open**: they are the owner's ([document 93](93-revised-scope-and-requirements.md) section 10). This document sets out each decision, the default the code enforces until the owner decides, and the work each answer would start. It is not legal advice. D6 and D7 need a lawyer.
+**Status:** WP-7.3 of [document 94](94-build-plan-claude-code.md), 2026-12-09. **Decided by the owner on 2026-12-12** (a yes to all open approvals, given in the project conversation):
+
+| Decision | Answer | Built in |
+|---|---|---|
+| D5 | Option A: each publisher registers its own Google app | Gmail connector work (WP-4.1) |
+| D6 | Go, with the counsel checks below remaining the owner's and each customer's responsibility | Legal footer, one-click unsubscribe, article 14 notice and per-tenant go-live |
+| D7 | Option A: proprietary commercial licence | `LICENSE`, `NOTICE.md`, notices shipped in the image (this change) |
+
+The rest of this document is the analysis the owner decided on. This document sets out each decision, the default the code enforces until the owner decides, and the work each answer would start. It is not legal advice. D6 and D7 need a lawyer.
 
 ## D5 — Gmail for the hosted offer
 
@@ -50,7 +58,7 @@
 | B. Source-available | Customers can read and change the code for their own use but cannot offer it as a service to others. |
 | C. Open source | Choose a licence such as AGPL-3.0 (copyleft for network use) or Apache-2.0. Revenue then comes from hosting and support. |
 
-**Enforced now:** no distribution. No `LICENSE` file is added. Images are built from source by the customer (document 99), and no registry is published.
+**Done (2026-12-12):** `LICENSE` states the proprietary terms: rights only under a separate written agreement, use for the customer's own journals, no redistribution or service to others. The application image ships `/opt/emailmonitor/LICENSE` and `/opt/emailmonitor/THIRD-PARTY-NOTICES.md`, generated at build time by `scripts/selfhost/notices.py` from the shipped Python environment and web packages, and carries the label `org.opencontainers.image.licenses=LicenseRef-EmailMonitor-Proprietary`. Still the owner's: the legal entity named as copyright holder, and the EULA or order-form text with counsel. Images are still built from source by the customer (document 99), and no registry is published.
 
 **Work an answer starts:**
 * A `LICENSE` or EULA file and headers.
