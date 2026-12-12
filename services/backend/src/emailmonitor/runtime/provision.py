@@ -254,6 +254,8 @@ def api_document(
     scheduler: bool,
     mail_reading: bool,
     live: dict[str, object],
+    decision_provider: bool = False,
+    decision_cost_cap: float | None = None,
     unsubscribe_origin: str | None = None,
 ) -> Any:
     """The API configuration (``ProductionAPI``) for these tenant bindings."""
@@ -292,6 +294,13 @@ def api_document(
         # Decision D6: the one-click unsubscribe link, only with a public origin.
         **({"unsubscribe_origin": unsubscribe_origin} if unsubscribe_origin else {}),
     }
+    # Document 103: the decision provider needs its key file and this run's switch.
+    if decision_provider:
+        if not (out / "openrouter_api_key").is_file():
+            raise Refused("decision_key_missing")
+        document["decision_provider_key"] = "/run/secrets/openrouter_api_key"
+    if decision_cost_cap is not None:
+        document["decision_daily_cost_cap"] = decision_cost_cap
     # Validated as JSON: the strict model takes lists and strings there, as in the
     # file itself, but refuses them in Python mode (an identity file is JSON).
     return ProductionAPI.model_validate_json(json.dumps(document, default=_jsonable))
@@ -354,6 +363,8 @@ def provision_api(
     approval: str | None,
     scheduler: bool,
     mail_reading: bool,
+    decision_provider: bool = False,
+    decision_cost_cap: float | None = None,
     unsubscribe_origin: str | None = None,
 ) -> dict[str, object]:
     """Write ``api.json`` again for every active tenant, without creating any login.
@@ -391,6 +402,8 @@ def provision_api(
         scheduler=scheduler,
         mail_reading=mail_reading,
         live=live,
+        decision_provider=decision_provider,
+        decision_cost_cap=decision_cost_cap,
         unsubscribe_origin=unsubscribe_origin,
     )
     replace_api_json(out, api.model_dump_json())
@@ -399,6 +412,7 @@ def provision_api(
         "scheduler": api.scheduler,
         "mail_reading": api.mail_reading,
         "metrics": api.metrics_token is not None,
+        "decision_provider": api.decision_provider_key is not None,
         "unsubscribe_origin": api.unsubscribe_origin,
         "written": ["api.json"],
     }
@@ -476,6 +490,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--scheduler", action="store_true")
     # Document 108: read mailboxes through the proxy's mail allowlist. Off unless given.
     parser.add_argument("--mail-reading", action="store_true")
+    # Document 103: offer the external decision provider (Jev). Needs the key file.
+    parser.add_argument("--decision-provider", action="store_true")
+    parser.add_argument("--decision-cost-cap", type=float)
     # Decision D6: a public HTTPS origin that forwards to this API (`api` only).
     parser.add_argument("--unsubscribe-origin")
     options = parser.parse_args(argv)
@@ -516,6 +533,8 @@ def main(argv: list[str] | None = None) -> int:
                     approval=options.live_approval_reference,
                     scheduler=options.scheduler,
                     mail_reading=options.mail_reading,
+                    decision_provider=options.decision_provider,
+                    decision_cost_cap=options.decision_cost_cap,
                     unsubscribe_origin=options.unsubscribe_origin,
                 )
             else:

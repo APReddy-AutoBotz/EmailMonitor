@@ -91,6 +91,7 @@ def test_first_run_binds_every_active_tenant_and_needs_an_identity(tmp_path: Pat
         "scheduler": False,
         "mail_reading": False,
         "metrics": False,
+        "decision_provider": False,
         "unsubscribe_origin": None,
         "written": ["api.json"],
     }
@@ -150,6 +151,28 @@ def test_tenants_without_both_principals_are_left_out_and_none_is_refused(
     with pytest.raises(provision.Refused, match="principals_ambiguous"):
         run(Engine(rows(A) + [(A, "worker", uuid4())]), out)
     assert (out / "api.json").read_text("utf-8") == before
+
+
+def test_decision_provider_needs_its_key_file_and_this_runs_switch(tmp_path: Path) -> None:
+    out = secrets(tmp_path)
+    with pytest.raises(provision.Refused, match="decision_key_missing"):
+        run(Engine(rows(A)), out, identity=IDENTITY, decision_provider=True)
+    assert not (out / "api.json").exists()
+    (out / "openrouter_api_key").write_text("sk-or-synthetic-0123456789", "ascii")
+    result = run(
+        Engine(rows(A)), out, identity=IDENTITY, decision_provider=True, decision_cost_cap=2.5
+    )
+    assert result["decision_provider"] is True
+    api = read(out)
+    assert api.decision_provider_key == "/run/secrets/openrouter_api_key"
+    assert api.decision_daily_cost_cap == 2.5
+    assert "sk-or-synthetic" not in (out / "api.json").read_text("utf-8")
+    # The key file alone does not switch it on: a run without the switch is off.
+    run(Engine(rows(A)), out)
+    assert read(out).decision_provider_key is None
+    assert read(out).decision_daily_cost_cap == 1.0
+    with pytest.raises(Exception, match="decision_daily_cost_cap"):
+        run(Engine(rows(A)), out, decision_cost_cap=0.0)
 
 
 def test_symlinked_api_json_is_refused(tmp_path: Path) -> None:

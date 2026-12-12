@@ -3,6 +3,7 @@
 api.crossref.org
 bg.copernicus.org
 journals.plos.org
+openrouter.ai
 www.beilstein-journals.org
 www.ebi.ac.uk
 www.scielo.br

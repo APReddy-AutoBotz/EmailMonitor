@@ -279,3 +279,14 @@ The production API (D8) must reach `accounts.google.com`, `oauth2.googleapis.com
 * **Approved:** `api.crossref.org` on the egress proxy (source `crossref` in `approved-sources.json`; host from `fetching/api_grammar.CROSSREF_HOST`). Europe PMC gives the DOI but not the publisher page; the landing-page step reads the page link from the Crossref work record (typed `/works/<doi>` request with `mailto`, WP-2.1 client). Chosen over reading `doi.org` redirects.
 * **Contact address:** the Crossref polite pool needs the operator's contact (D4). The client refuses to run without one; none is invented.
 * **Not enabled by this:** PubMed, OpenAlex and Unpaywall stay off the proxy.
+
+### 2026-12-12 — Open approvals answered (owner)
+
+The owner answered every open approval with a yes in the project conversation, and asked for the work to continue without the IMAP test mailbox. Each item below is recorded where it is built:
+
+* **Jev data flow (document 103).** `openrouter.ai` is on the egress proxy as service `decision-provider-jev` in `approved-services.json`, with its host taken from `monitor/jev_transport.JEV_HOST`. The provider still needs the owner's OpenRouter key, the operator's `provision api --decision-provider`, and each tenant's own switch and acknowledgement.
+* **Microsoft 365 hosts and sign-in app (document 106).** Approved: `login.microsoftonline.com` and `graph.microsoft.com`. Registering the app in Microsoft Entra is the owner's step.
+* **D5 to D7 (document 101).** D5 is option A (each publisher's own Google app), D6 is go, and D7 is option A (proprietary licence).
+* **Go-live for sending.** Approved. Real sends still need the sender mailbox, its credentials and the legal footer details, which only the owner has.
+* **Backup, restore and upgrade on the owner's PC (document 99).** Approved. It runs on the owner's PC.
+* **Still waiting:** the IMAP host of the owner's test mailbox (document 108).
