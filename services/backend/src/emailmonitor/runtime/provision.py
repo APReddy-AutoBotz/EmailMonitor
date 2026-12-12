@@ -254,6 +254,7 @@ def api_document(
     scheduler: bool,
     mail_reading: bool,
     live: dict[str, object],
+    unsubscribe_origin: str | None = None,
 ) -> Any:
     """The API configuration (``ProductionAPI``) for these tenant bindings."""
     from emailmonitor.runtime.production_api import ProductionAPI
@@ -288,6 +289,8 @@ def api_document(
             else {}
         ),
         **live,
+        # Decision D6: the one-click unsubscribe link, only with a public origin.
+        **({"unsubscribe_origin": unsubscribe_origin} if unsubscribe_origin else {}),
     }
     # Validated as JSON: the strict model takes lists and strings there, as in the
     # file itself, but refuses them in Python mode (an identity file is JSON).
@@ -351,11 +354,13 @@ def provision_api(
     approval: str | None,
     scheduler: bool,
     mail_reading: bool,
+    unsubscribe_origin: str | None = None,
 ) -> dict[str, object]:
     """Write ``api.json`` again for every active tenant, without creating any login.
 
     Keeps the identity block and public origin of the current ``api.json`` unless new
-    ones are given. Switches (scheduler, mail reading, live sources) are taken from
+    ones are given. Switches (scheduler, mail reading, live sources, the unsubscribe
+    origin) are taken from
     this run only, so a switch left out is off. The metrics token and mailbox key are
     named when their files exist.
     """
@@ -386,6 +391,7 @@ def provision_api(
         scheduler=scheduler,
         mail_reading=mail_reading,
         live=live,
+        unsubscribe_origin=unsubscribe_origin,
     )
     replace_api_json(out, api.model_dump_json())
     return {
@@ -393,6 +399,7 @@ def provision_api(
         "scheduler": api.scheduler,
         "mail_reading": api.mail_reading,
         "metrics": api.metrics_token is not None,
+        "unsubscribe_origin": api.unsubscribe_origin,
         "written": ["api.json"],
     }
 
@@ -469,6 +476,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--scheduler", action="store_true")
     # Document 108: read mailboxes through the proxy's mail allowlist. Off unless given.
     parser.add_argument("--mail-reading", action="store_true")
+    # Decision D6: a public HTTPS origin that forwards to this API (`api` only).
+    parser.add_argument("--unsubscribe-origin")
     options = parser.parse_args(argv)
     try:
         from sqlalchemy import create_engine
@@ -507,6 +516,7 @@ def main(argv: list[str] | None = None) -> int:
                     approval=options.live_approval_reference,
                     scheduler=options.scheduler,
                     mail_reading=options.mail_reading,
+                    unsubscribe_origin=options.unsubscribe_origin,
                 )
             else:
                 if options.organization is None or options.broker_url_file is None:

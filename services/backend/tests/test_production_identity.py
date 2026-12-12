@@ -451,6 +451,9 @@ def api(body: dict[str, Any]) -> ProductionAPI:
 
 
 def test_production_api_document() -> None:
+    assert api(api_document()).unsubscribe_origin is None
+    linked = api(api_document(unsubscribe_origin="https://unsubscribe.example.test"))
+    assert linked.unsubscribe_origin == "https://unsubscribe.example.test"
     config = api(api_document())
     assert config.redirect_uri == REDIRECT
     assert config.settings().environment == "production"
@@ -468,6 +471,8 @@ IDENTITY = api_document()["identity"]
         {"authentication_database_url": "postgresql+pg8000://em_auth:s@postgres:5432/other"},
         {"public_origin": "http://localhost:8443"},
         {"public_origin": "https://localhost:8443/app"},
+        {"unsubscribe_origin": "http://unsubscribe.example.test"},
+        {"unsubscribe_origin": "https://unsubscribe.example.test/u"},
         {"public_origin": "https://127.0.0.1:8443"},
         {"public_origin": "https://user@localhost:8443"},
         {"egress_proxy": "http://evil-proxy:3128"},
