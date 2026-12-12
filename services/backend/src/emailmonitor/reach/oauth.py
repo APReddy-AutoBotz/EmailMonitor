@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import html
 import json
 import re
 import secrets as random
@@ -34,11 +35,13 @@ from urllib.parse import urlencode, urlsplit
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import Connection, text
 
 from emailmonitor.organizations.database import Database, TenantContext
 from emailmonitor.organizations.roles import Capability
+from emailmonitor.reach.provider_hosts import MICROSOFT_HOSTS
 from emailmonitor.reach.secrets import Sealed, SecretBox, SecretUnavailable
 
 Provider = Literal["microsoft_graph"]
@@ -75,7 +78,7 @@ SPECS: dict[str, Spec] = {
         ),
         required=frozenset({"mail.send", "mail.read"}),
         extra={"response_mode": "query"},
-        hosts=frozenset({"login.microsoftonline.com", "graph.microsoft.com"}),
+        hosts=MICROSOFT_HOSTS,
     ),
 }
 
@@ -361,6 +364,36 @@ class Connected(BaseModel):
     outcome: Literal["connected"]
 
 
+_REASONS = {
+    "connected": "The mailbox is connected. Go back to EmailMonitor and run its setup check.",
+    "signed_out": "Sign in to EmailMonitor in this browser, then start the sign-in again.",
+    "account_mismatch": "You signed in with a different account from the mailbox's address.",
+    "oauth_denied": "The sign-in was cancelled or refused.",
+    "oauth_state_invalid": "This sign-in link has expired or was already used. Start again.",
+    "scope_missing": "Mail access was not granted. Start again and accept the permissions.",
+}
+
+
+def _result_page(ok: bool, reason: str, status: int) -> HTMLResponse:
+    """The page a browser lands on after the provider: a short code, never provider text."""
+    title = "Mailbox connected" if ok else "Mailbox not connected"
+    message = _REASONS.get(reason, f"The sign-in did not complete ({reason}). Start again.")
+    return HTMLResponse(
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+        f"<title>{title}</title></head><body><main><h1>{title}</h1>"
+        f'<p>{html.escape(message)}</p><p><a href="/">Back to EmailMonitor</a></p>'
+        "</main></body></html>",
+        status_code=status,
+        headers={
+            "Cache-Control": "no-store",
+            "Referrer-Policy": "no-referrer",
+            "Content-Security-Policy": (
+                "default-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+            ),
+        },
+    )
+
+
 def oauth_router(
     database: Database,
     token: Callable[[Request], str],
@@ -504,13 +537,28 @@ now()+make_interval(mins=>:ttl))"""),
                 expires_in_seconds=STATE_TTL_MINUTES * 60,
             )
 
-    @router.get("/oauth/callback")
+    @router.get("/oauth/callback", response_model=None)
     def callback(
         request: Request,
         state: str = "",
         code: str = "",
         error: str = "",
-    ) -> Connected:
+    ) -> Connected | HTMLResponse:
+        # The provider sends the browser here: a browser gets a page, an API client JSON.
+        page = "text/html" in request.headers.get("accept", "")
+        try:
+            connected = finish(request, state, code, error)
+        except HTTPException as refused:
+            if not page:
+                raise
+            detail = str(refused.detail)
+            reason = detail if _CODE.fullmatch(detail) else "oauth_failed"
+            if refused.status_code == 401:
+                reason = "signed_out"
+            return _result_page(False, reason, refused.status_code)
+        return _result_page(True, "connected", 200) if page else connected
+
+    def finish(request: Request, state: str, code: str, error: str) -> Connected:
         box, transport, redirect = configured()
         organization = state_organization(state)
         if organization is None:

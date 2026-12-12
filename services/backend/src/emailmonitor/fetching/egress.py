@@ -350,6 +350,91 @@ class EgressProxyTransport:
             ttfb_ms=phases.ttfb_ms,
         )
 
+    def provider_request(
+        self,
+        method: str,
+        url: SafeURL,
+        *,
+        content_type: str | None,
+        authorization: str | None,
+        body: bytes | None,
+        max_bytes: int,
+    ) -> TransportReply:
+        """One call to an approved mail provider's sign-in or mail API (document 106).
+
+        GET or POST only, on a fresh tunnel closed afterwards, no redirect followed,
+        only the fixed headers below. A body goes only with one of three content types;
+        the bearer token is never logged or put in an error. Any reply media type is
+        returned, for the caller's own checks.
+        """
+        if method not in ("GET", "POST"):
+            raise FetchDenied("egress_method_denied")
+        if type(url) is not SafeURL or url.host not in self.allowed_hosts:
+            raise FetchDenied("egress_host_denied")
+        if not url.normalized.startswith(f"https://{url.host}/") or not re.fullmatch(
+            r"/[\x21-\x7e]{0,2047}", url.path
+        ):
+            raise FetchDenied("egress_url_denied")
+        if method == "GET":
+            if body is not None or content_type is not None:
+                raise FetchDenied("egress_request_body_denied")
+        elif (
+            not isinstance(body, bytes)
+            or content_type
+            not in ("application/x-www-form-urlencoded", "application/json", "text/plain")
+            or not 0 < len(body) <= 6 * 1024 * 1024
+        ):
+            raise FetchDenied("egress_request_body_denied")
+        if authorization is not None and not re.fullmatch(
+            r"Bearer [\x21-\x7e]{8,8192}", authorization
+        ):
+            raise FetchDenied("egress_credential_denied")
+        if type(max_bytes) is not int or not 0 < max_bytes <= 1024 * 1024:
+            raise FetchDenied("egress_limit_denied")
+        head = (
+            f"{method} {url.path} HTTP/1.1\r\nHost: {url.host}\r\n"
+            f"User-Agent: {self.user_agent}\r\nAccept: application/json\r\n"
+        )
+        if body is not None:
+            head += f"Content-Type: {content_type}\r\nContent-Length: {len(body)}\r\n"
+        if authorization is not None:
+            head += f"Authorization: {authorization}\r\n"
+        head += "Accept-Encoding: identity\r\nConnection: close\r\n\r\n"
+        started = self.clock()
+        deadline = started + self.deadline_seconds
+        phases = _Phases()
+        with self._lock:
+            while self._active.get(url.host, 0) >= self.max_connections_per_host:
+                if not self._lock.wait(timeout=self._remaining(deadline)):
+                    raise FetchDenied("egress_deadline_exceeded")
+            self._active[url.host] = self._active.get(url.host, 0) + 1
+        try:
+            stream = self._open(url.host, deadline, phases)
+            try:
+                stream.settimeout(self._remaining(deadline))
+                stream.sendall(head.encode("ascii") + (body or b""))
+                status, headers, reply, _ = self._response(stream, deadline, max_bytes, phases)
+            except TimeoutError:
+                raise FetchDenied("egress_deadline_exceeded") from None
+            except (OSError, ssl.SSLError, UnicodeError, ValueError):
+                raise FetchDenied("egress_connection_denied") from None
+            finally:
+                stream.close()
+        finally:
+            with self._lock:
+                self._active[url.host] -= 1
+                self._lock.notify_all()
+        if 300 <= status < 400:
+            raise FetchDenied("egress_redirect_refused")
+        return TransportReply(
+            status_code=status,
+            media_type=headers.get("content-type", "").split(";", 1)[0].strip().lower(),
+            body=reply,
+            elapsed_ms=int((self.clock() - started) * 1000),
+            retry_after_seconds=_retry_after(headers.get("retry-after")),
+            ttfb_ms=phases.ttfb_ms,
+        )
+
     def close(self) -> None:
         """Close kept connections (end of a run)."""
         with self._lock:

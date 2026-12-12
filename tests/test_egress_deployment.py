@@ -73,12 +73,15 @@ def test_allowlist_is_generated_from_approved_sources() -> None:
         encoding="utf-8"
     ) == generator.generate()
     # Europe PMC and Crossref (approved sources; Crossref owner 2026-12-09), the
-    # four D2 publisher hosts (owner, 2026-12-06) and the decision provider
-    # (owner, 2026-12-12, document 103).
+    # four D2 publisher hosts (owner, 2026-12-06), the decision provider (owner,
+    # 2026-12-12, document 103) and Microsoft 365 sign-in and Graph (owner,
+    # 2026-12-12, document 106).
     assert _hosts(COMPOSE / "egress-proxy" / "allowlist.txt") == [
         "api.crossref.org",
         "bg.copernicus.org",
+        "graph.microsoft.com",
         "journals.plos.org",
+        "login.microsoftonline.com",
         "openrouter.ai",
         "www.beilstein-journals.org",
         "www.ebi.ac.uk",
