@@ -254,6 +254,8 @@ def api_document(
     scheduler: bool,
     mail_reading: bool,
     live: dict[str, object],
+    decision_provider: bool = False,
+    decision_cost_cap: float | None = None,
 ) -> Any:
     """The API configuration (``ProductionAPI``) for these tenant bindings."""
     from emailmonitor.runtime.production_api import ProductionAPI
@@ -289,6 +291,13 @@ def api_document(
         ),
         **live,
     }
+    # Document 103: the decision provider needs its key file and this run's switch.
+    if decision_provider:
+        if not (out / "openrouter_api_key").is_file():
+            raise Refused("decision_key_missing")
+        document["decision_provider_key"] = "/run/secrets/openrouter_api_key"
+    if decision_cost_cap is not None:
+        document["decision_daily_cost_cap"] = decision_cost_cap
     # Validated as JSON: the strict model takes lists and strings there, as in the
     # file itself, but refuses them in Python mode (an identity file is JSON).
     return ProductionAPI.model_validate_json(json.dumps(document, default=_jsonable))
@@ -351,6 +360,8 @@ def provision_api(
     approval: str | None,
     scheduler: bool,
     mail_reading: bool,
+    decision_provider: bool = False,
+    decision_cost_cap: float | None = None,
 ) -> dict[str, object]:
     """Write ``api.json`` again for every active tenant, without creating any login.
 
@@ -386,6 +397,8 @@ def provision_api(
         scheduler=scheduler,
         mail_reading=mail_reading,
         live=live,
+        decision_provider=decision_provider,
+        decision_cost_cap=decision_cost_cap,
     )
     replace_api_json(out, api.model_dump_json())
     return {
@@ -393,6 +406,7 @@ def provision_api(
         "scheduler": api.scheduler,
         "mail_reading": api.mail_reading,
         "metrics": api.metrics_token is not None,
+        "decision_provider": api.decision_provider_key is not None,
         "written": ["api.json"],
     }
 
@@ -427,6 +441,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--scheduler", action="store_true")
     # Document 108: read mailboxes through the proxy's mail allowlist. Off unless given.
     parser.add_argument("--mail-reading", action="store_true")
+    # Document 103: offer the external decision provider (Jev). Needs the key file.
+    parser.add_argument("--decision-provider", action="store_true")
+    parser.add_argument("--decision-cost-cap", type=float)
     options = parser.parse_args(argv)
     try:
         from sqlalchemy import create_engine
@@ -461,6 +478,8 @@ def main(argv: list[str] | None = None) -> int:
                     approval=options.live_approval_reference,
                     scheduler=options.scheduler,
                     mail_reading=options.mail_reading,
+                    decision_provider=options.decision_provider,
+                    decision_cost_cap=options.decision_cost_cap,
                 )
             else:
                 if options.organization is None or options.broker_url_file is None:

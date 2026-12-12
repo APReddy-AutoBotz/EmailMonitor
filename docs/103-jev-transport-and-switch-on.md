@@ -1,6 +1,6 @@
 # 103 — Jev over the egress proxy: transport, limits and how to switch it on (WP-5.2b)
 
-**Status:** Built and tested against mocks on 2026-12-09. **Off everywhere.** No deployment calls Jev until the owner approves the external data flow (document 93 section 10). Each tenant must then switch the provider on and acknowledge the notice in its own decision settings (WP-5.2; background in [document 18](18-future-outreach-and-ai.md)).
+**Status:** Built and tested against mocks on 2026-12-09. **The owner approved the external data flow on 2026-12-12** (document 93 section 10). The deployment wiring is built (steps 2 and 5 below). It is still off in every deployment until the operator adds the OpenRouter key and provisions with `--decision-provider`. Each tenant must then switch the provider on and acknowledge the notice in its own decision settings (WP-5.2; background in [document 18](18-future-outreach-and-ai.md)).
 
 ## What was added
 
@@ -19,12 +19,12 @@
 
 ## Switching it on (owner steps, after approval)
 
-1. Approve the data flow (D3 in document 93) and record the approval.
-2. Allow `openrouter.ai` through the egress proxy (document 95, rule R4). The allowlist is generated, never edited by hand, and its generator reads only approved sources and publisher hosts today. It needs one more input for an approved decision API host. After that, regenerate the allowlist and run the egress acceptance check.
-3. Put the OpenRouter key in the secret file `/run/secrets/openrouter_api_key` (Compose secret). Never put it in an environment variable or in Git.
-4. Set `EM_JEV_ENABLED=true` and, if wanted, `EM_JEV_DAILY_COST_CAP`.
-5. Wire `jev_from_environment(...).provider(transport)` into the API's `Foundation.decision_providers`, and the cap into `decision_daily_cost_cap`. This one remaining code step is deliberately left undone until the approval.
-6. In each tenant, an owner or admin turns the provider on under decision settings and acknowledges the notice.
+1. **Done (2026-12-12):** the owner approved the data flow (D3 in document 93).
+2. **Done (2026-12-12):** `openrouter.ai` is on the egress allowlist through the new generator input `approved-services.json` (service `decision-provider-jev`, whose host comes from `JEV_HOST` in the code, not from the file). Run the egress acceptance check on the next installed run.
+3. **Owner:** put the OpenRouter key in `<secrets folder>/openrouter_api_key`, mode 0600. Never put it in an environment variable or in Git. Claude never handles it.
+4. **Operator:** run `provision api --decision-provider [--decision-cost-cap <amount>]` (document 95, step 6). It refuses `decision_key_missing` without the key file, and it names `decision_provider_key` and the cap (default 1.00 per tenant per UTC day, above 0 and at most 100) in `api.json`. Start with `-f compose.decision-provider.yaml`, which mounts the key into the API.
+5. **Done (2026-12-12):** `production_api.decision_parts` builds the Jev provider from the key file over the egress proxy (only `openrouter.ai`) and sets `Foundation.decision_providers` and the daily cap. Without the key file, no tenant sees the provider as available. `EM_JEV_ENABLED` (`jev_from_environment`) remains for the development server only.
+6. **Each tenant:** an owner or admin turns the provider on under decision settings (Inbox screen) and acknowledges the notice.
 
 ## Tests
 
