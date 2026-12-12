@@ -1,3 +1,9 @@
+## Reply decision settings on the Inbox screen (WP-5.2)
+
+- The Inbox screen now shows how replies are sorted: rules only, or the external provider (Jev). It also shows the data notice exactly as the server holds it, when the notice was acknowledged, and this month's external decisions, tokens and cost.
+- Owners and admins can change the settings there. The external provider can be chosen only when the deployment has one and the notice has been acknowledged. Each bucket can have its own confidence threshold from 0.5 to 1. A blank threshold means the default, 0.9.
+- No deployment has an external provider yet, so every reply that isn't a bounce or an automatic reply still goes to a person.
+
 ## A Manager role for approving campaigns (document 109)
 
 - Owners and admins can now give a member the Manager role. A manager approves campaigns, sets up and sends the manager digest, and reads the monthly usage statement. Like every member, a manager also reads results, the dashboard and the inbox.
