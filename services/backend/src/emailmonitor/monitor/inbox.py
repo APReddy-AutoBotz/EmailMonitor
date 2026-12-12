@@ -24,6 +24,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
 from sqlalchemy import Connection, text
 
+from emailmonitor.monitor.graph_reader import GraphBatch, GraphReader
 from emailmonitor.monitor.imap_reader import IMAPReader, ReadBatch, ReadFailed
 from emailmonitor.monitor.rules import Checked, check
 from emailmonitor.organizations.database import Database, TenantContext
@@ -194,24 +195,37 @@ def mailbox_checker(
     source: MailSource | None = None,
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     reader: IMAPReader | None = None,
+    graph_reader: GraphReader | None = None,
 ) -> Callable[[str, UUID, UUID], CheckResult]:
     """Runs "check now" for one tenant session; the route and the scheduler share it."""
 
     def check_mailbox(session: str, organization_id: UUID, mailbox_id: UUID) -> CheckResult:
         with database.tenant(session, organization_id, Capability.CHECK_INBOX) as (c, _):
-            state = c.execute(
+            found = c.execute(
                 text(
-                    "SELECT state FROM emailmonitor.mailboxes WHERE organization_id=:org AND id=:id"
+                    "SELECT state,connector FROM emailmonitor.mailboxes "
+                    "WHERE organization_id=:org AND id=:id"
                 ),
                 {"org": organization_id, "id": mailbox_id},
-            ).scalar()
-        if state is None:
+            ).first()
+        if found is None:
             raise HTTPException(404, "Mailbox not found")
+        state, connector = found
         if state != "ready":
             raise HTTPException(409, "The mailbox has not passed its check")
         batch: ReadBatch | None = None
+        graph_batch: GraphBatch | None = None
         raws: Iterable[bytes | None]
-        if reader is not None:
+        if connector == "microsoft_graph" and graph_reader is not None:
+            # Microsoft 365 through Graph (document 108); outside any transaction too.
+            try:
+                with database.tenant(session, organization_id, Capability.CHECK_INBOX) as (c, _):
+                    graph_plan = graph_reader.plan(c, organization_id, mailbox_id)
+                graph_batch = graph_reader.fetch(organization_id, mailbox_id, graph_plan)
+            except ReadFailed as error:
+                raise HTTPException(502, f"The mailbox could not be read: {error}") from None
+            raws = graph_batch.messages
+        elif reader is not None:
             # The connection to the mail server runs outside any database transaction.
             try:
                 with database.tenant(session, organization_id, Capability.CHECK_INBOX) as (c, _):
@@ -262,6 +276,8 @@ def mailbox_checker(
                     audit(c, ctx, "inbox.unsubscribe_applied", mailbox_id)
             if batch is not None and reader is not None:
                 reader.save(c, ctx, mailbox_id, batch)
+            if graph_batch is not None and graph_reader is not None:
+                graph_reader.save(c, ctx, mailbox_id, graph_batch)
             audit(c, ctx, "inbox.checked", mailbox_id)
         return result
 
@@ -276,11 +292,12 @@ def inbox_router(
     source: MailSource | None = None,
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     reader: IMAPReader | None = None,
+    graph_reader: GraphReader | None = None,
 ) -> APIRouter:
     router = APIRouter()
     base = "/organizations/{organization_id}"
 
-    check_mailbox = mailbox_checker(database, audit, source, clock, reader)
+    check_mailbox = mailbox_checker(database, audit, source, clock, reader, graph_reader)
 
     @router.post(base + "/mailboxes/{mailbox_id}/check-now")
     def check_now(request: Request, organization_id: UUID, mailbox_id: UUID) -> CheckResult:

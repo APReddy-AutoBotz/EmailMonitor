@@ -1,3 +1,8 @@
+## Microsoft 365 inboxes can be read
+
+- With mail reading and Microsoft 365 both switched on, "Check now" and the 10-minute schedule now read the Inbox of each connected Microsoft 365 mailbox. Only messages from the last 7 days are read the first time, and nothing in the mailbox is marked as read, moved or deleted.
+- Gmail mailboxes are still never read; EmailMonitor only asks Google for permission to send.
+
 ## Mailboxes stay signed in when Microsoft renews their sign-in
 
 - When Microsoft (or Google) hands back a new sign-in token while sending or checking a mailbox, EmailMonitor now keeps it, sealed like the original, and uses it next time. Mailboxes no longer need signing in again every 90 days.

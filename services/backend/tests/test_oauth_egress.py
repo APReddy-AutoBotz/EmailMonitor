@@ -158,6 +158,30 @@ def test_provider_request_refuses_before_any_connection(
     assert proxy.connects == []
 
 
+def test_download_is_a_bounded_get_with_short_codes(pki: Pki, proxy: FakeProxy) -> None:  # noqa: F811
+    oauth = EgressOAuthHTTP(transport(pki, proxy))
+    raw = b"From: a@b.example\r\n\r\nHello"
+    proxy.response = http(
+        "200 OK", {"Content-Type": "message/rfc822", "Content-Length": str(len(raw))}, raw
+    )
+    status, body = oauth.download(f"https://{HOST}/v1.0/me/messages/A%3D/$value", TOKEN, 1024)
+    assert (status, body) == (200, raw)
+    lines = head(proxy)
+    assert lines[0] == "GET /v1.0/me/messages/A%3D/$value HTTP/1.1"
+    assert f"Authorization: {TOKEN}" in lines
+    with pytest.raises(OAuthRefused, match="reply_too_large"):
+        oauth.download(f"https://{HOST}/v1.0/me/messages/A/$value", TOKEN, 8)
+    connects = len(proxy.connects)
+    for url in (
+        "https://graph.microsoft.com.evil.example/v1.0/me",
+        f"http://{HOST}/v1.0/me",
+        f"https://{HOST}:8443/v1.0/me",
+    ):
+        with pytest.raises(OAuthRefused, match="host_not_allowed"):
+            oauth.download(url, TOKEN, 1024)
+    assert len(proxy.connects) == connects
+
+
 def test_production_wires_microsoft_only_when_switched_on(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -176,6 +200,11 @@ def test_production_wires_microsoft_only_when_switched_on(
     assert wired.oauth_http.transport.allowed_hosts == MICROSOFT_HOSTS
     assert wired.oauth_redirect_uri == config.public_origin + "/api/v1/oauth/callback"
     assert off.oauth_http is None and off.oauth_redirect_uri is None
+    # Reading Microsoft 365 inboxes needs both switches (documents 106 and 108).
+    assert wired.graph_reader is None
+    reading = mail_parts(base, api(api_document(microsoft_mail=True, mail_reading=True, **keyed)))
+    assert reading.graph_reader is not None and reading.graph_reader.http is reading.oauth_http
+    assert mail_parts(base, api(api_document(mail_reading=True, **keyed))).graph_reader is None
     # Gmail (decision D5): Google's three server hosts, alone or with Microsoft's.
     with pytest.raises(ValueError, match="mailbox key"):
         api(api_document(google_mail=True))

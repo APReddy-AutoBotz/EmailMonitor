@@ -360,12 +360,22 @@ def mail_parts(foundation: Foundation, config: ProductionAPI) -> Foundation:
         return dataclasses.replace(foundation, mailbox_secrets=box)
     # The proxy resolves names and refuses private addresses (squid.conf R5).
     connect = proxied_imap(EgressProxy.from_url(config.egress_proxy))
-    return dataclasses.replace(
+    foundation = dataclasses.replace(
         foundation,
         mailbox_secrets=box,
         mailbox_login=imap_login(connect, resolve=None),
         mail_reader=IMAPReader(box, connect, resolve=None),
     )
+    if config.microsoft_mail:
+        # Microsoft 365 inboxes through Graph, over the same proxy and approved hosts.
+        from emailmonitor.monitor.graph_reader import GraphReader
+        from emailmonitor.reach.oauth_transport import EgressOAuthHTTP
+
+        assert isinstance(foundation.oauth_http, EgressOAuthHTTP)
+        foundation = dataclasses.replace(
+            foundation, graph_reader=GraphReader(box, foundation.oauth_http)
+        )
+    return foundation
 
 
 def decision_parts(

@@ -14,7 +14,19 @@
 | Proxy | `squid.conf`, `mail-allowlist.txt`, `approved-mail-hosts.txt` | Port 993 is allowed only to names on the mail allowlist, and port 443 only to names on the web allowlist. A web host cannot be reached on 993, and a mail host cannot be reached on 443. The egress probe checks both refusals. |
 | Tests | `tests/test_imap_reader_tenant.py` | A fake IMAP server and two tenants cover: read-only selection, PEEK fetches, the 7-day first read, reading only newer UIDs, a UIDVALIDITY reset, oversized messages, a refused login, a private address never connected to, tenant B neither reading nor seeing A's mailbox, cursor rows per tenant, and the exact CONNECT line sent to the proxy. |
 
-Microsoft 365 (Graph) and Gmail mailboxes use OAuth (document 106) and are not read yet. Only IMAP with a password or app password is read.
+Gmail mailboxes are never read: their app asks only to send (decision D5). Microsoft 365 mailboxes are read through Graph (below).
+
+## Microsoft 365 (Graph), built 2026-12-12
+
+| Part | Where | What it does |
+|---|---|---|
+| Graph reader | `monitor/graph_reader.py`, `GraphReader` | For a ready Microsoft 365 mailbox (document 106), refreshes the access token with the sealed refresh token and the tenant's sealed app secret (`mailbox_sender_secret`), walks the Inbox's message delta asking for ids and received times only, and downloads each new message's MIME with `GET /me/messages/{id}/$value`. It makes GET calls only and asks for no write scope, so nothing is marked as read, moved or deleted. At most 500 messages and 100 pages per check. The first read, or one after Microsoft expires the delta state (410), takes only the last 7 days. A message over 1 MiB (the proxy transport's ceiling) is counted as unreadable. Failures are short codes such as `auth_failed` or `rate_limited`. A refresh token Microsoft rotates is stored sealed (migration 0062). |
+| Delta cursor | migration `0063_graph_read_cursor` | One row per mailbox holds the next delta or page link, checked to be on `https://graph.microsoft.com/v1.0/me/mailFolders` and printable ASCII, and saved in the same transaction as the messages. Row-level security applies; only owner, admin, operator and scheduler sessions write it, only for a ready Microsoft 365 mailbox of their tenant, and rows cannot be deleted. The link holds no credential. |
+| Transport | `EgressOAuthHTTP.download` | A bounded GET with the bearer token through the egress proxy, limited to the transport's approved hosts (`graph.microsoft.com` for this reader, already approved as `mail-provider-microsoft`). An oversized reply is `reply_too_large`. |
+| Switch | `runtime/production_api.mail_parts` | Set only when `api.json` has both `microsoft_mail` and `mail_reading` (`provision api --microsoft-mail --mail-reading`). Without them, "Check now" on a Microsoft 365 mailbox answers as before. |
+| Tests | `tests/test_graph_reader_tenant.py` | A mock Microsoft and two tenants: the 7-day first read over two pages, the oversized message, GET-only calls, the delta link followed next time, one new message, a 410 that starts over with no duplicates stored, a 429 as `rate_limited`, a viewer and tenant B refused, tenant B's inbox empty, the cursor row and its guards; the reader off without the switch; link checks. |
+
+Still the owner's: a Microsoft Entra app and a sign-in with the owner's own test mailbox (document 106, owner steps), then one "Check now".
 
 ## Decisions for the owner
 
