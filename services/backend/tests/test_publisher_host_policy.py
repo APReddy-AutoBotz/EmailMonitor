@@ -225,8 +225,9 @@ def test_unapproved_host_is_never_fetched_by_policy_or_proxy() -> None:
     assert narrow.admit(tenant, url("/a", OTHER)).refusal is Refusal.HOST_NOT_IN_PROXY_ALLOWLIST
     assert fixtures.calls == [] and narrow_calls.calls == []
     # The shipped proxy allow list holds exactly the D2 publisher hosts (owner,
-    # 2026-12-06) besides Europe PMC and Crossref (owner, 2026-12-09); conditional
-    # and refused hosts are absent.
+    # 2026-12-06) besides Europe PMC and Crossref (owner, 2026-12-09) and the Jev
+    # decision provider (owner, 2026-12-12; not a publisher host, so no tenant can
+    # approve it for fetching); conditional and refused hosts are absent.
     shipped = load_proxy_allowlist(
         (ROOT / "deploy/compose/egress-proxy/allowlist.txt")
         .read_text(encoding="utf-8")
@@ -240,6 +241,7 @@ def test_unapproved_host_is_never_fetched_by_policy_or_proxy() -> None:
             "journals.plos.org",
             "www.beilstein-journals.org",
             "www.scielo.br",
+            "openrouter.ai",
         }
     )
     assert shipped.isdisjoint(

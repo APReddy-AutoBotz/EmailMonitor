@@ -5,6 +5,8 @@ Inputs (both under deploy/compose/egress-proxy/):
 * approved-sources.json: owner-approved live API sources. Their host names come
   from the connector code (SOURCE_HOSTS below), so this file cannot add a host.
 * approved-publisher-hosts.txt: owner-approved publisher hosts, one per line.
+* approved-services.json: owner-approved outbound services (the decision provider,
+  later mail providers). Their host names come from the service code (SERVICE_HOSTS).
 
 * approved-mail-hosts.txt: owner-approved IMAP hosts, one per line (document 108).
 
@@ -28,11 +30,17 @@ sys.path.insert(0, str(ROOT / "services" / "backend" / "src"))
 
 from emailmonitor.fetching.api_grammar import CROSSREF_HOST  # noqa: E402
 from emailmonitor.fetching.europepmc import HOSTS as EUROPE_PMC_HOSTS  # noqa: E402
+from emailmonitor.monitor.jev_transport import JEV_HOST  # noqa: E402
 
 # Source id -> host set defined by that connector's code.
 SOURCE_HOSTS: dict[str, frozenset[str]] = {
     "europe-pmc": EUROPE_PMC_HOSTS,
     "crossref": frozenset({CROSSREF_HOST}),
+}
+
+# Service id -> host set defined by that service's code (approved-services.json).
+SERVICE_HOSTS: dict[str, frozenset[str]] = {
+    "decision-provider-jev": frozenset({JEV_HOST}),
 }
 
 HOST = re.compile(r"^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
@@ -64,6 +72,14 @@ def generate(proxy_dir: Path = PROXY_DIR) -> str:
         if not entry.get("decision"):
             raise ValueError(f"Approved source without a decision reference: {source!r}")
         hosts.update(valid_host(host) for host in SOURCE_HOSTS[source])
+    services = json.loads((proxy_dir / "approved-services.json").read_text(encoding="utf-8"))
+    for entry in services["services"]:
+        service = entry["service"]
+        if service not in SERVICE_HOSTS:
+            raise ValueError(f"Unknown outbound service: {service!r}")
+        if not entry.get("decision"):
+            raise ValueError(f"Approved service without a decision reference: {service!r}")
+        hosts.update(valid_host(host) for host in SERVICE_HOSTS[service])
     for line in (
         (proxy_dir / "approved-publisher-hosts.txt").read_text(encoding="utf-8").splitlines()
     ):

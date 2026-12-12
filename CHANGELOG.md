@@ -1,3 +1,9 @@
+## Jev can be switched on for reply decisions (WP-5.2b, document 103)
+
+- The owner approved sending minimised reply text to Jev on 2026-12-12. The egress proxy now allows `openrouter.ai`, and the API can offer Jev once the operator adds the OpenRouter key and runs `provision api --decision-provider`.
+- Each organisation still decides for itself. An owner or admin turns Jev on in the decision settings and acknowledges the notice. Each organisation has a daily spending cap (1.00 by default). Past it, replies go to a person.
+- Nothing calls Jev until the key is in place. Adding the key is the owner's step.
+
 ## Licence decided: proprietary, with third-party notices in every image (decision D7)
 
 - The owner chose option A on 2026-12-12. `LICENSE` now says that the software is proprietary: customers get rights only under a separate written agreement, for their own journals, with no redistribution.

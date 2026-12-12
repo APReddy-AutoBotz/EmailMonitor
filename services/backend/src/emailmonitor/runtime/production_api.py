@@ -13,10 +13,10 @@ from __future__ import annotations
 
 import ipaddress
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -112,6 +112,12 @@ class ProductionAPI(BaseModel):
     # WP-7.1: health metrics at /metrics, only with this bearer token (document 99).
     # Off by default; the route does not exist without the token file.
     metrics_token: Literal["/run/secrets/metrics_token"] | None = None
+    # WP-5.2b (document 103; owner approved the data flow on 2026-12-12): the
+    # OpenRouter key file. Without it no tenant can switch the external decision
+    # provider on; with it, each tenant still has to switch it on and acknowledge
+    # the notice. The daily cap is per tenant, in the provider's currency.
+    decision_provider_key: Literal["/run/secrets/openrouter_api_key"] | None = None
+    decision_daily_cost_cap: float = Field(default=1.0, gt=0, le=100)
 
     @model_validator(mode="after")
     def boundary(self) -> ProductionAPI:
@@ -221,7 +227,10 @@ def production_service_api(config: ProductionAPI, provider: OIDCProvider) -> Ite
 
         if not ready():
             raise ValueError("Exact service schema and registered bindings required")
-        foundation = mail_parts(Foundation(database, provider, authentication, bindings), validated)
+        foundation = decision_parts(
+            mail_parts(Foundation(database, provider, authentication, bindings), validated),
+            validated,
+        )
         application = create_app(validated.settings(), foundation)
         if validated.metrics_token is not None:
             from emailmonitor.runtime.metrics import install_metrics, load_metrics_token
@@ -304,6 +313,30 @@ def mail_parts(foundation: Foundation, config: ProductionAPI) -> Foundation:
         mailbox_login=imap_login(connect, resolve=None),
         mail_reader=IMAPReader(box, connect, resolve=None),
     )
+
+
+def decision_parts(
+    foundation: Foundation, config: ProductionAPI, load_key: Callable[[Path], Any] | None = None
+) -> Foundation:
+    """The external decision provider (Jev) when the key file is configured, and the
+    daily cost cap for every tenant either way (document 103)."""
+    import dataclasses
+
+    capped = dataclasses.replace(foundation, decision_daily_cost_cap=config.decision_daily_cost_cap)
+    if config.decision_provider_key is None:
+        return capped
+    from emailmonitor.fetching.egress import EgressProxy, EgressProxyTransport
+    from emailmonitor.monitor.jev_transport import JEV_HOST, JevSetup, load_jev_key
+
+    setup = JevSetup(
+        key=(load_key or load_jev_key)(Path(config.decision_provider_key)),
+        daily_cost_cap=config.decision_daily_cost_cap,
+    )
+    transport = EgressProxyTransport(
+        EgressProxy.from_url(config.egress_proxy), frozenset({JEV_HOST})
+    )
+    jev = setup.provider(transport)
+    return dataclasses.replace(capped, decision_providers=lambda organization: jev)
 
 
 def production_provider(config: ProductionAPI) -> OIDCProvider:

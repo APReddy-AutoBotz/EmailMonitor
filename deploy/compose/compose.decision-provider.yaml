@@ -1,0 +1,13 @@
+# External reply decisions with Jev through OpenRouter (WP-5.2b, document 103; the
+# owner approved the data flow on 2026-12-12). Use together with compose.yaml and
+# compose.production.yaml, and only after the OpenRouter key is in
+#   <secrets folder>/openrouter_api_key   (mode 0600, written by the owner)
+# and api.json was provisioned with `provision api --decision-provider`. Each
+# tenant must still switch the provider on and acknowledge the notice.
+secrets:
+  openrouter_api_key:
+    file: ${EM_SECRETS_DIR:?}/openrouter_api_key
+
+services:
+  api:
+    secrets: [api_config, api_certificate, api_private_key, openrouter_api_key]

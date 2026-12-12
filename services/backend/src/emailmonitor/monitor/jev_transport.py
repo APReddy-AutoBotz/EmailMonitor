@@ -147,6 +147,16 @@ class JevSetup:
         return JevProvider(post=jev_post(transport, self.key), model=self.model)
 
 
+def load_jev_key(path: Path) -> JevKey:
+    """The OpenRouter key from its secret file: one line, no symbolic link."""
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > 1024:
+        raise ValueError("Decision provider key file required")
+    try:
+        return JevKey(path.read_text(encoding="ascii").strip())
+    except (UnicodeError, ValueError):
+        raise ValueError("Decision provider key file invalid") from None
+
+
 def jev_from_environment(
     environ: Mapping[str, str], read: Callable[[Path], str] = Path.read_text
 ) -> JevSetup | None:
