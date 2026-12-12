@@ -36,6 +36,7 @@ BEGIN
 END $$;
 CREATE TRIGGER unsubscribe_link_guard BEFORE INSERT OR UPDATE OR DELETE ON emailmonitor.unsubscribe_links
  FOR EACH ROW EXECUTE FUNCTION emailmonitor.guard_unsubscribe_link();
+REVOKE ALL ON FUNCTION emailmonitor.guard_unsubscribe_link() FROM PUBLIC;
 ALTER TABLE emailmonitor.unsubscribe_links ENABLE ROW LEVEL SECURITY;
 ALTER TABLE emailmonitor.unsubscribe_links FORCE ROW LEVEL SECURITY;
 CREATE POLICY unsubscribe_link_owner ON emailmonitor.unsubscribe_links TO emailmonitor_owner USING(true) WITH CHECK(true);
