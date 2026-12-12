@@ -23,6 +23,7 @@ from emailmonitor.reach.campaigns import SendRefused
 from emailmonitor.reach.dispatcher import MailboxSender
 from emailmonitor.reach.secrets import SecretBox
 from emailmonitor.results.models import Filters
+from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from test_campaigns_tenant import NOON, Clock, _second_job, sender_details
 from test_oauth_mailboxes_tenant import (
@@ -246,3 +247,131 @@ def test_gmail_signs_in_with_own_google_app_and_sends(scenario: Scenario) -> Non
         with database.tenant(token_b, b, Capability.READ_ORGANIZATION) as (c, _):
             with pytest.raises(SendRefused, match="mailbox_cannot_send"):
                 dispatcher.deliver(c, b, UUID(mailbox), message)
+
+
+def test_rotated_refresh_token_is_stored_and_used_next(scenario: Scenario) -> None:
+    """A provider that rotates refresh tokens (Microsoft may) keeps the mailbox signed in.
+
+    Each send stores the new token, sealed, on top of the secret row it used; the next
+    send and the setup check use it. Nobody reads the rotations table directly, another
+    tenant cannot store one, and signing the mailbox in again supersedes every rotation.
+    """
+    a, b = scenario.organizations
+    mock = MockProvider(accounts={"graph": GRAPH_BOX})
+    box = SecretBox(bytes(32))
+    parts: dict[str, Any] = {
+        "mailbox_secrets": box,
+        "oauth_http": mock,
+        "oauth_redirect_uri": REDIRECT,
+        "mailbox_dns": lambda name: [],
+        "mail_sender": MailboxSender(box, mock),
+        "reach_clock": Clock(),
+    }
+    with (
+        _client(scenario, **parts) as owner,
+        _client(scenario, **parts) as operator,
+        _client(scenario, **parts) as owner_b,
+    ):
+        ow = {"Origin": ORIGIN, "X-CSRF-Token": scenario.login(owner, "owner")}
+        scenario.login(operator, "operator")
+        scenario.login(owner_b, "owner_b")
+        mailbox = _signed_in_mailbox(owner, ow, a)
+        mock.rotate = True
+        message = EmailMessage()
+        message["From"] = GRAPH_BOX
+        message["To"] = "seed@journal.example"
+        message.set_content("x")
+        dispatcher = MailboxSender(box, mock)
+        database = scenario.foundation.database
+        token_o = str(operator.cookies.get(COOKIE))
+
+        def refresh_tokens_used() -> list[str]:
+            return [
+                parse_qs((call[3] or b"").decode())["refresh_token"][0]
+                for call in mock.calls
+                if call[1].endswith("/token") and b"grant_type=refresh_token" in (call[3] or b"")
+            ]
+
+        # Three sends in a row: each uses the token the previous one received.
+        before = len(refresh_tokens_used())
+        for _ in range(3):
+            with database.tenant(token_o, a, Capability.READ_ORGANIZATION) as (c, _):
+                dispatcher.deliver(c, a, UUID(mailbox), message)
+        assert refresh_tokens_used()[before:] == ["rt-graph", "rt-graph+", "rt-graph++"]
+        assert len(mock.sent) == 3
+
+        # The setup check uses the newest token too, and stores the next one.
+        mailbox_now = owner.get(_p(a, "/mailboxes")).json()
+        revision = next(m for m in mailbox_now if m["id"] == mailbox)["row_version"]
+        checked = owner.post(
+            _p(a, f"/mailboxes/{mailbox}/check"),
+            json={"expected_revision": revision},
+            headers=ow,
+        )
+        assert checked.json()["state"] == "ready", checked.text
+        assert refresh_tokens_used()[-1] == "rt-graph+++"
+        with database.tenant(token_o, a, Capability.READ_ORGANIZATION) as (c, _):
+            dispatcher.deliver(c, a, UUID(mailbox), message)
+        assert refresh_tokens_used()[-1] == "rt-graph++++"
+
+        # Sealed only: no token in plain text in the table, which the runtime cannot read.
+        with pytest.raises(DBAPIError, match="permission denied"):
+            with database.tenant(token_o, a, Capability.READ_ORGANIZATION) as (c, _):
+                c.execute(text("SELECT 1 FROM emailmonitor.mailbox_token_rotations"))
+
+        # Tenant B cannot store a rotation for tenant A's mailbox, nor read its token.
+        token_b = str(owner_b.cookies.get(COOKIE))
+        with pytest.raises(DBAPIError, match="TENANT_SESSION_REQUIRED"):
+            with database.tenant(token_b, b, Capability.READ_ORGANIZATION) as (c, _):
+                c.execute(
+                    text(
+                        "SELECT emailmonitor.store_rotated_refresh_token(:org,:id,1,1,:nonce,:ct)"
+                    ),
+                    {"org": a, "id": UUID(mailbox), "nonce": bytes(12), "ct": bytes(32)},
+                )
+        with pytest.raises(DBAPIError, match="TENANT_SESSION_REQUIRED"):
+            with database.tenant(token_b, b, Capability.READ_ORGANIZATION) as (c, _):
+                c.execute(
+                    text("SELECT * FROM emailmonitor.mailbox_oauth_secret(:org,:id)"),
+                    {"org": a, "id": UUID(mailbox)},
+                )
+        # Tenant B's own mailbox does not exist in A: nothing to store on.
+        with pytest.raises(DBAPIError, match="OAUTH_MAILBOX_REQUIRED"):
+            with database.tenant(token_b, b, Capability.READ_ORGANIZATION) as (c, _):
+                c.execute(
+                    text(
+                        "SELECT emailmonitor.store_rotated_refresh_token(:org,:id,1,1,:nonce,:ct)"
+                    ),
+                    {"org": b, "id": UUID(mailbox), "nonce": bytes(12), "ct": bytes(32)},
+                )
+
+        # A stale base version stores nothing.
+        with database.tenant(token_o, a, Capability.READ_ORGANIZATION) as (c, _):
+            stored: object = c.execute(
+                text("SELECT emailmonitor.store_rotated_refresh_token(:org,:id,999,1,:nonce,:ct)"),
+                {"org": a, "id": UUID(mailbox), "nonce": bytes(12), "ct": bytes(32)},
+            ).scalar_one()
+        assert stored is False
+
+        # Signing in again replaces the secret row; older rotations stop counting.
+        mock.rotate = False
+        mock.accounts["graph2"] = GRAPH_BOX
+        started = owner.post(_p(a, f"/mailboxes/{mailbox}/oauth/start"), headers=ow).json()
+        state = parse_qs(urlsplit(started["authorize_url"]).query)["state"][0]
+        assert owner.get(
+            "/api/v1/oauth/callback", params={"state": state, "code": "graph2"}
+        ).is_success
+        revision = next(m for m in owner.get(_p(a, "/mailboxes")).json() if m["id"] == mailbox)[
+            "row_version"
+        ]
+        again = owner.post(
+            _p(a, f"/mailboxes/{mailbox}/check"),
+            json={"expected_revision": revision},
+            headers=ow,
+        )
+        assert again.json()["state"] == "ready", again.text
+        assert refresh_tokens_used()[-1] == "rt-graph2"
+        with database.tenant(token_o, a, Capability.READ_ORGANIZATION) as (c, _):
+            dispatcher.deliver(c, a, UUID(mailbox), message)
+        assert refresh_tokens_used()[-1] == "rt-graph2"
+        assert "rt-graph" not in checked.text

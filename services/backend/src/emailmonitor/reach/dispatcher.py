@@ -9,6 +9,10 @@ session), opens them with the deployment's key, gets a fresh access token and se
 through Graph or the Gmail API. Every failure is a short ``SendRefused`` code; no token,
 secret or provider text leaves this module.
 
+When the provider rotates the refresh token, the new one is sealed and stored through
+``emailmonitor.store_rotated_refresh_token`` on top of the secret row that was used
+(migration ``0062_rotated_refresh_tokens``), so the mailbox stays signed in.
+
 Microsoft 365 and Gmail (decision D5) mailboxes can send. IMAP/SMTP sending needs SMTP through
 the egress proxy, which has no approved host yet.
 """
@@ -31,6 +35,7 @@ from emailmonitor.reach.oauth import (
     refresh,
     refresh_token_of,
     send_message,
+    store_rotation,
 )
 from emailmonitor.reach.secrets import Sealed, SecretBox, SecretUnavailable
 
@@ -86,6 +91,18 @@ class MailboxSender:
         )
         try:
             tokens = refresh(self.http, client, token)
+        except OAuthRefused as refused:
+            raise SendRefused(refused.code) from None
+        store_rotation(
+            c,
+            self.secrets,
+            organization_id,
+            mailbox_id,
+            int(row["secret_row_version"]),
+            token,
+            tokens.refresh_token,
+        )
+        try:
             send_message(self.http, client.provider, tokens.access_token, message)
         except OAuthRefused as refused:
             raise SendRefused(refused.code) from None

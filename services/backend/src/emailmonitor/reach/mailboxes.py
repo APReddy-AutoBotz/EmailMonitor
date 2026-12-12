@@ -34,8 +34,8 @@ from emailmonitor.reach.checks import (
     domain_warnings,
     is_ip_literal,
 )
-from emailmonitor.reach.oauth import OAuthHTTP, load_client, refresh_token_of
-from emailmonitor.reach.oauth import check as oauth_check
+from emailmonitor.reach.oauth import OAuthHTTP, load_client, refresh_token_of, store_rotation
+from emailmonitor.reach.oauth import check_rotating as oauth_check
 from emailmonitor.reach.secrets import Sealed, SecretBox, SecretUnavailable
 
 Connector = Literal["imap_smtp", "microsoft_graph", "gmail"]
@@ -390,10 +390,17 @@ last_check_at=NULL WHERE organization_id=:org AND id=:id"""),
         with database.tenant(session, organization_id, Capability.MANAGE_MAILBOXES) as (c, _):
             mailbox = _mailbox(c, organization_id, mailbox_id, False)
             _current(mailbox, body.expected_revision)
+            # An OAuth mailbox's newest token may be a rotation stored after a send
+            # (migration 0062); the function returns it, still sealed.
             stored = (
                 c.execute(
-                    text("""SELECT key_version,nonce,ciphertext FROM emailmonitor.mailbox_secrets
-WHERE organization_id=:org AND mailbox_id=:id"""),
+                    text(
+                        """SELECT key_version,nonce,ciphertext FROM emailmonitor.mailbox_secrets
+WHERE organization_id=:org AND mailbox_id=:id"""
+                        if mailbox.connector == "imap_smtp"
+                        else """SELECT key_version,nonce,ciphertext,secret_row_version
+FROM emailmonitor.mailbox_oauth_secret(:org,:id)"""
+                    ),
                     {"org": organization_id, "id": mailbox_id},
                 )
                 .mappings()
@@ -406,6 +413,7 @@ WHERE organization_id=:org AND mailbox_id=:id"""),
                 except SecretUnavailable:
                     client = None
         result: dict[str, object] = {}
+        rotation: tuple[int, str, str] | None = None
         if mailbox.connector != "imap_smtp" and stored is None:
             result["login"] = "oauth_sign_in_required"
         elif mailbox.connector != "imap_smtp" and stored is not None:
@@ -429,11 +437,19 @@ WHERE organization_id=:org AND mailbox_id=:id"""),
                 except SecretUnavailable as error:
                     result["login"] = str(error)
                 else:
-                    result["login"] = (
-                        "oauth_sign_in_required"
-                        if refresh_token is None
-                        else oauth_check(oauth_http, client, refresh_token, mailbox.address)
-                    )
+                    if refresh_token is None:
+                        result["login"] = "oauth_sign_in_required"
+                    else:
+                        result["login"], rotated = oauth_check(
+                            oauth_http, client, refresh_token, mailbox.address
+                        )
+                        if rotated is not None and rotated != refresh_token:
+                            rotation = (
+                                int(stored["secret_row_version"]),
+                                refresh_token,
+                                rotated,
+                            )
+                        del rotated
                     del refresh_token
         elif stored is None:
             result["login"] = "secret_missing"
@@ -480,6 +496,8 @@ last_check=CAST(:check AS jsonb) WHERE organization_id=:org AND id=:id"""),
                     "check": json.dumps(result),
                 },
             )
+            if rotation is not None and secrets is not None:
+                store_rotation(c, secrets, organization_id, mailbox_id, *rotation)
             audit(c, ctx, "mailbox.checked", mailbox_id)
             return _mailbox(c, organization_id, mailbox_id, False)
 

@@ -62,6 +62,9 @@ class MockProvider:
     scope: str | None = None  # granted scopes, when not the requested ones
     refresh_ok: bool = True
     send_status: int | None = None
+    # Like Microsoft: each refresh returns a new refresh token and revokes the old one.
+    rotate: bool = False
+    revoked: set[str] = dataclasses.field(default_factory=set)
     calls: list[tuple[str, str, Mapping[str, str], bytes | None]] = dataclasses.field(
         default_factory=list
     )
@@ -92,9 +95,14 @@ class MockProvider:
                         "token_type": "Bearer",
                     }
                 ).encode()
-            if not self.refresh_ok:
+            if not self.refresh_ok or form["refresh_token"] in self.revoked:
                 return 400, json.dumps({"error": "invalid_grant"}).encode()
-            code = form["refresh_token"].removeprefix("rt-")
+            code = form["refresh_token"].removeprefix("rt-").rstrip("+")
+            if self.rotate:
+                self.revoked.add(form["refresh_token"])
+                return 200, json.dumps(
+                    {"access_token": "at-" + code, "refresh_token": form["refresh_token"] + "+"}
+                ).encode()
             return 200, json.dumps({"access_token": "at-" + code}).encode()
         bearer = headers.get("Authorization", "").removeprefix("Bearer at-")
         address = self.accounts.get(bearer)

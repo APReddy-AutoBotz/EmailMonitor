@@ -320,13 +320,23 @@ def send_message(http: OAuthHTTP, provider: str, access_token: str, message: Ema
 
 def check(http: OAuthHTTP, client: Client, refresh_token: str, address: str) -> str:
     """The setup check for an OAuth mailbox: ``ok`` or a short code."""
+    return check_rotating(http, client, refresh_token, address)[0]
+
+
+def check_rotating(
+    http: OAuthHTTP, client: Client, refresh_token: str, address: str
+) -> tuple[str, str | None]:
+    """The setup check, plus the refresh token the provider returned, if any."""
     try:
         tokens = refresh(http, client, refresh_token)
-        if address.lower() != account_address(http, client.provider, tokens.access_token):
-            return "account_mismatch"
     except OAuthRefused as error:
-        return error.code
-    return "ok"
+        return error.code, None
+    try:
+        if address.lower() != account_address(http, client.provider, tokens.access_token):
+            return "account_mismatch", tokens.refresh_token
+    except OAuthRefused as error:
+        return error.code, tokens.refresh_token
+    return "ok", tokens.refresh_token
 
 
 def load_client(
@@ -364,6 +374,42 @@ def refresh_token_of(secret: str) -> str | None:
         token = value.get("refresh_token")
         return token if isinstance(token, str) else None
     return None
+
+
+def store_rotation(
+    c: Connection,
+    secrets: SecretBox,
+    organization_id: UUID,
+    mailbox_id: UUID,
+    base_row_version: int,
+    used: str,
+    returned: str | None,
+) -> bool:
+    """Seal and store a refresh token the provider rotated; ``False`` when not stored.
+
+    Nothing is stored when the provider returned no new token or the same one, or when
+    the mailbox was signed in again since the token was read (the database compares the
+    secret row version).
+    """
+    if returned is None or returned == used:
+        return False
+    sealed = secrets.seal(organization_id, mailbox_id, sealed_refresh_token(returned))
+    return bool(
+        c.execute(
+            text(
+                "SELECT emailmonitor.store_rotated_refresh_token("
+                ":org,:id,:base,:version,:nonce,:ciphertext)"
+            ),
+            {
+                "org": organization_id,
+                "id": mailbox_id,
+                "base": base_row_version,
+                "version": sealed.key_version,
+                "nonce": sealed.nonce,
+                "ciphertext": sealed.ciphertext,
+            },
+        ).scalar_one()
+    )
 
 
 # --- Routes ---------------------------------------------------------------------------

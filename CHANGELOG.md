@@ -1,3 +1,8 @@
+## Mailboxes stay signed in when Microsoft renews their sign-in
+
+- When Microsoft (or Google) hands back a new sign-in token while sending or checking a mailbox, EmailMonitor now keeps it, sealed like the original, and uses it next time. Mailboxes no longer need signing in again every 90 days.
+- Signing a mailbox in again still replaces everything kept before.
+
 ## Gmail mailboxes can be connected for sending (decision D5)
 
 - Owners and admins can now enter their organisation's own Google app on the Settings screen and sign each Gmail mailbox in with Google. Campaigns, digests and acknowledgements can then be sent from it.
