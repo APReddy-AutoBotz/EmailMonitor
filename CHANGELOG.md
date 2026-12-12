@@ -4,6 +4,11 @@
 - Owners and admins can change the settings there. The external provider can be chosen only when the deployment has one and the notice has been acknowledged. Each bucket can have its own confidence threshold from 0.5 to 1. A blank threshold means the default, 0.9.
 - No deployment has an external provider yet, so every reply that isn't a bounce or an automatic reply still goes to a person.
 
+## See the monthly usage statement on the Usage screen (WP-7.2)
+
+- Owners, admins and managers can now open the monthly usage statement on the Usage screen. Choose one of the last 12 months (UTC) to see the counts of jobs, emails, digests, inbound messages and decision-provider use, and download it as CSV.
+- It shows counts only, no message or contact content. Prices, invoices and payment are still not built.
+
 ## A Manager role for approving campaigns (document 109)
 
 - Owners and admins can now give a member the Manager role. A manager approves campaigns, sets up and sends the manager digest, and reads the monthly usage statement. Like every member, a manager also reads results, the dashboard and the inbox.
