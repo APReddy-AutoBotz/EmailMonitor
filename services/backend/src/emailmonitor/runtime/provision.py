@@ -249,6 +249,12 @@ def provision_tenant(
                     else {}
                 ),
                 "mail_reading": mail_reading,
+                # WP-7.1: /metrics exists once `metrics-token` has run.
+                **(
+                    {"metrics_token": "/run/secrets/metrics_token"}
+                    if (out / "metrics_token").is_file()
+                    else {}
+                ),
                 **live,
             }
         )
@@ -270,9 +276,17 @@ def provision_mail_key(out: Path) -> dict[str, object]:
     return {"written": ["mailbox_master_key"]}
 
 
+def provision_metrics_token(out: Path) -> dict[str, object]:
+    """Create the bearer token for ``/metrics`` once (WP-7.1, document 99). Never
+    overwrites; to rotate it, delete the file, run this again, restart the API and
+    update the scraper."""
+    write_secret(out / "metrics_token", secrets.token_urlsafe(48) + "\n")
+    return {"written": ["metrics_token"]}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Provision production logins and configuration")
-    parser.add_argument("command", choices=("logins", "tenant", "mail-key"))
+    parser.add_argument("command", choices=("logins", "tenant", "mail-key", "metrics-token"))
     parser.add_argument("--admin-url-file", type=Path)
     parser.add_argument("--secrets", type=Path, required=True)
     parser.add_argument("--organization", type=UUID)
@@ -292,6 +306,9 @@ def main(argv: list[str] | None = None) -> int:
         out = secrets_dir(options.secrets)
         if options.command == "mail-key":
             print(json.dumps(provision_mail_key(out)))
+            return 0
+        if options.command == "metrics-token":
+            print(json.dumps(provision_metrics_token(out)))
             return 0
         if options.admin_url_file is None:
             raise Refused("admin_url_file_required")
