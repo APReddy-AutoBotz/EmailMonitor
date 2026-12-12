@@ -67,3 +67,32 @@ class EgressOAuthHTTP:
             code = "host_not_allowed" if str(denied) == "egress_host_denied" else None
             raise OAuthRefused(code or "provider_unreachable") from None
         return reply.status_code, reply.body
+
+    def download(self, url: str, authorization: str, max_bytes: int) -> tuple[int, bytes]:
+        """A bounded GET for the Microsoft 365 reader: delta pages and message MIME.
+
+        Same host and URL rules as ``request`` (only the transport's approved hosts),
+        GET with a bearer token only; a reply over ``max_bytes`` (at
+        most the transport's 1 MiB) is the short code ``reply_too_large``.
+        """
+        parts = urlsplit(url)
+        host = parts.hostname or ""
+        if parts.scheme != "https" or parts.port is not None or parts.username or parts.fragment:
+            raise OAuthRefused("host_not_allowed")
+        path = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
+        try:
+            reply = self.transport.provider_request(
+                "GET",
+                SafeURL(normalized=f"https://{host}{path}", host=host, path=path),
+                content_type=None,
+                authorization=authorization,
+                body=None,
+                max_bytes=max_bytes,
+            )
+        except FetchDenied as denied:
+            codes = {
+                "egress_host_denied": "host_not_allowed",
+                "egress_body_too_large": "reply_too_large",
+            }
+            raise OAuthRefused(codes.get(str(denied), "provider_unreachable")) from None
+        return reply.status_code, reply.body
