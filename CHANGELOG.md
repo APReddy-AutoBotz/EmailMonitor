@@ -1,3 +1,9 @@
+## One API serves every active customer without hand edits (WP-7.2)
+
+- A new `provision api` command writes the API configuration again for every active customer organisation, so adding or removing a customer no longer means editing the bindings by hand. It creates no logins, keeps the sign-in settings, and keeps the replaced file as `api.json.previous`.
+- The same command switches the scheduler, mail reading and metrics on or off. A switch left out of a run is off.
+- Fixed: `provision tenant --identity-file` refused every identity file, because the configuration check didn't accept the file's lists. It now checks the configuration the way the API reads it.
+
 ## Self-hosted installs can collect health metrics (WP-7.1)
 
 - The API can now serve a small set of health numbers at `/metrics` for a monitoring tool such as Prometheus: the running version, whether the database is ready, uptime, and request counts by method and result class (for example "GET, 2xx").

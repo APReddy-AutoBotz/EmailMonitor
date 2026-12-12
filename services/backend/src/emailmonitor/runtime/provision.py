@@ -14,10 +14,15 @@ read from a secret file. It never prints a password or URL.
   (``ProductionServiceConfig``). With ``--identity-file`` (the owner's OIDC client
   block, written by the owner) it also writes ``api.json`` (``ProductionAPI``);
   without it, ``api.json`` is not written.
+* ``api`` writes ``api.json`` again, with a binding for every active tenant read from
+  the database, and creates no login. It keeps the current identity block and public
+  origin unless new ones are given; the switches come from this run only. The file
+  it replaces is kept as ``api.json.previous``.
 
 An existing login is never altered and its password is never rotated here; an
-existing configuration file is never overwritten. Every file is written with mode
-0600 into ``--secrets``, which must be outside the repository.
+existing configuration file is never overwritten, except ``api.json`` by ``api``.
+Every file is written with mode 0600 into ``--secrets``, which must be outside the
+repository.
 """
 
 from __future__ import annotations
@@ -148,7 +153,6 @@ def provision_tenant(
 ) -> dict[str, object]:
     from sqlalchemy import text
 
-    from emailmonitor.runtime.production_api import ProductionAPI
     from emailmonitor.runtime.production_config import ProductionServiceConfig, production_queue
 
     suffix = organization.hex[:8]
@@ -215,48 +219,20 @@ def provision_tenant(
         write_secret(out / f"{kind}.json", config.model_dump_json())
     written = ["worker.json", "publisher.json"]
     if identity is not None:
-        runtime = (out / "api_runtime_database_url").read_text(encoding="ascii").strip()
-        authentication = (
-            (out / "api_authentication_database_url").read_text(encoding="ascii").strip()
-        )
-        api = ProductionAPI.model_validate(
-            {
-                "environment": "production",
-                "profile": "production-service",
-                "runtime_database_url": runtime,
-                "authentication_database_url": authentication,
-                "internal_network_plaintext": True,
-                "bindings": {
-                    "tenants": [
-                        {
-                            "organization": organization,
-                            "worker": principals["worker"],
-                            "publisher": principals["publisher"],
-                        }
-                    ]
-                },
-                "identity": identity,
-                "public_origin": public_origin,
-                "certificate": Path("/run/secrets/api_certificate"),
-                "private_key": Path("/run/secrets/api_private_key"),
-                "egress_proxy": "http://egress-proxy:3128",
-                "scheduler": scheduler,
-                # Document 108: the key file exists once `mail-key` has run; the
-                # API reads mail only with --mail-reading.
-                **(
-                    {"mailbox_master_key": "/run/secrets/mailbox_master_key"}
-                    if (out / "mailbox_master_key").is_file()
-                    else {}
-                ),
-                "mail_reading": mail_reading,
-                # WP-7.1: /metrics exists once `metrics-token` has run.
-                **(
-                    {"metrics_token": "/run/secrets/metrics_token"}
-                    if (out / "metrics_token").is_file()
-                    else {}
-                ),
-                **live,
-            }
+        api = api_document(
+            out,
+            [
+                {
+                    "organization": organization,
+                    "worker": principals["worker"],
+                    "publisher": principals["publisher"],
+                }
+            ],
+            identity=identity,
+            public_origin=public_origin,
+            scheduler=scheduler,
+            mail_reading=mail_reading,
+            live=live,
         )
         write_secret(out / "api.json", api.model_dump_json())
         written.append("api.json")
@@ -266,6 +242,158 @@ def provision_tenant(
         "publisher_principal": str(principals["publisher"]),
         "scheduler_identity": str(scheduler_identity),
         "written": written,
+    }
+
+
+def api_document(
+    out: Path,
+    tenants: list[dict[str, UUID]],
+    *,
+    identity: object,
+    public_origin: str,
+    scheduler: bool,
+    mail_reading: bool,
+    live: dict[str, object],
+) -> Any:
+    """The API configuration (``ProductionAPI``) for these tenant bindings."""
+    from emailmonitor.runtime.production_api import ProductionAPI
+
+    runtime = (out / "api_runtime_database_url").read_text(encoding="ascii").strip()
+    authentication = (out / "api_authentication_database_url").read_text(encoding="ascii").strip()
+    document = {
+        "environment": "production",
+        "profile": "production-service",
+        "runtime_database_url": runtime,
+        "authentication_database_url": authentication,
+        "internal_network_plaintext": True,
+        "bindings": {"tenants": tenants},
+        "identity": identity,
+        "public_origin": public_origin,
+        "certificate": Path("/run/secrets/api_certificate"),
+        "private_key": Path("/run/secrets/api_private_key"),
+        "egress_proxy": "http://egress-proxy:3128",
+        "scheduler": scheduler,
+        # Document 108: the key file exists once `mail-key` has run; the
+        # API reads mail only with --mail-reading.
+        **(
+            {"mailbox_master_key": "/run/secrets/mailbox_master_key"}
+            if (out / "mailbox_master_key").is_file()
+            else {}
+        ),
+        "mail_reading": mail_reading,
+        # WP-7.1: /metrics exists once `metrics-token` has run.
+        **(
+            {"metrics_token": "/run/secrets/metrics_token"}
+            if (out / "metrics_token").is_file()
+            else {}
+        ),
+        **live,
+    }
+    # Validated as JSON: the strict model takes lists and strings there, as in the
+    # file itself, but refuses them in Python mode (an identity file is JSON).
+    return ProductionAPI.model_validate_json(json.dumps(document, default=_jsonable))
+
+
+def _jsonable(value: object) -> object:
+    if isinstance(value, frozenset | set):
+        return sorted(value)
+    if isinstance(value, UUID | Path):
+        return str(value)
+    raise TypeError(type(value).__name__)
+
+
+ACTIVE_PRINCIPALS = (
+    "SELECT p.organization_id, p.kind, p.id FROM emailmonitor.service_principals p "
+    "JOIN emailmonitor.organizations o ON o.id = p.organization_id "
+    "WHERE p.active AND o.status = 'active' ORDER BY p.organization_id, p.kind"
+)
+
+
+def active_bindings(connection: Any) -> list[dict[str, UUID]]:
+    """One worker and one publisher principal for each active organization that has
+    both, read from the database: offboarded tenants and revoked principals drop out."""
+    from sqlalchemy import text
+
+    rows = connection.execute(text(ACTIVE_PRINCIPALS)).all()
+    found: dict[UUID, dict[str, UUID]] = {}
+    for organization, kind, principal in rows:
+        entry = found.setdefault(organization, {"organization": organization})
+        if kind in entry:
+            raise Refused("principals_ambiguous")
+        entry[kind] = principal
+    return [entry for entry in found.values() if {"worker", "publisher"} <= entry.keys()]
+
+
+def replace_api_json(out: Path, data: str) -> None:
+    """Write ``api.json`` atomically; the file it replaces is kept as ``api.json.previous``."""
+    target = out / "api.json"
+    staged = out / "api.json.new"
+    if target.is_symlink() or staged.is_symlink():
+        raise Refused("api_json_invalid")
+    staged.unlink(missing_ok=True)
+    write_secret(staged, data)
+    if target.is_file():
+        previous = out / "api.json.previous"
+        if previous.is_symlink():
+            raise Refused("api_json_invalid")
+        previous.unlink(missing_ok=True)
+        write_secret(previous, target.read_text(encoding="utf-8"))
+    os.replace(staged, target)
+
+
+def provision_api(
+    engine: Any,
+    out: Path,
+    *,
+    identity: object | None,
+    public_origin: str | None,
+    live_sources: list[str],
+    approval: str | None,
+    scheduler: bool,
+    mail_reading: bool,
+) -> dict[str, object]:
+    """Write ``api.json`` again for every active tenant, without creating any login.
+
+    Keeps the identity block and public origin of the current ``api.json`` unless new
+    ones are given. Switches (scheduler, mail reading, live sources) are taken from
+    this run only, so a switch left out is off. The metrics token and mailbox key are
+    named when their files exist.
+    """
+    from emailmonitor.runtime.production_api import ProductionAPI
+
+    current = None
+    if (out / "api.json").is_file() and not (out / "api.json").is_symlink():
+        current = ProductionAPI.model_validate_json((out / "api.json").read_text(encoding="utf-8"))
+    if identity is None:
+        if current is None:
+            raise Refused("identity_required")
+        identity = current.identity.model_dump(mode="json")
+    origin = public_origin or (current.public_origin if current else "https://localhost:8443")
+    with engine.begin() as connection:
+        tenants = active_bindings(connection)
+    if not tenants:
+        raise Refused("no_active_tenants")
+    live: dict[str, object] = (
+        {"live_sources": frozenset(live_sources), "live_approval_reference": approval}
+        if live_sources
+        else {}
+    )
+    api = api_document(
+        out,
+        tenants,
+        identity=identity,
+        public_origin=origin,
+        scheduler=scheduler,
+        mail_reading=mail_reading,
+        live=live,
+    )
+    replace_api_json(out, api.model_dump_json())
+    return {
+        "tenants": sorted(str(entry["organization"]) for entry in tenants),
+        "scheduler": api.scheduler,
+        "mail_reading": api.mail_reading,
+        "metrics": api.metrics_token is not None,
+        "written": ["api.json"],
     }
 
 
@@ -286,13 +414,13 @@ def provision_metrics_token(out: Path) -> dict[str, object]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Provision production logins and configuration")
-    parser.add_argument("command", choices=("logins", "tenant", "mail-key", "metrics-token"))
+    parser.add_argument("command", choices=("logins", "tenant", "api", "mail-key", "metrics-token"))
     parser.add_argument("--admin-url-file", type=Path)
     parser.add_argument("--secrets", type=Path, required=True)
     parser.add_argument("--organization", type=UUID)
     parser.add_argument("--broker-url-file", type=Path)
     parser.add_argument("--identity-file", type=Path)
-    parser.add_argument("--public-origin", default="https://localhost:8443")
+    parser.add_argument("--public-origin")
     parser.add_argument("--live-source", action="append", default=[], choices=["europe-pmc"])
     parser.add_argument("--live-approval-reference")
     # Document 107: run enabled schedules inside the API. Off unless given.
@@ -316,16 +444,27 @@ def main(argv: list[str] | None = None) -> int:
         database = database_name(admin_url)
         engine = create_engine(admin_url, hide_parameters=True)
         try:
+            identity = None
+            if options.identity_file is not None:
+                if options.identity_file.stat().st_size > 16_384:
+                    raise Refused("identity_file_invalid")
+                identity = json.loads(options.identity_file.read_text(encoding="utf-8"))
             if options.command == "logins":
                 result = provision_logins(engine, out, database)
+            elif options.command == "api":
+                result = provision_api(
+                    engine,
+                    out,
+                    identity=identity,
+                    public_origin=options.public_origin,
+                    live_sources=options.live_source,
+                    approval=options.live_approval_reference,
+                    scheduler=options.scheduler,
+                    mail_reading=options.mail_reading,
+                )
             else:
                 if options.organization is None or options.broker_url_file is None:
                     raise Refused("organization_and_broker_required")
-                identity = None
-                if options.identity_file is not None:
-                    if options.identity_file.stat().st_size > 16_384:
-                        raise Refused("identity_file_invalid")
-                    identity = json.loads(options.identity_file.read_text(encoding="utf-8"))
                 result = provision_tenant(
                     engine,
                     out,
@@ -335,7 +474,7 @@ def main(argv: list[str] | None = None) -> int:
                     live_sources=options.live_source,
                     approval=options.live_approval_reference,
                     identity=identity,
-                    public_origin=options.public_origin,
+                    public_origin=options.public_origin or "https://localhost:8443",
                     scheduler=options.scheduler,
                     mail_reading=options.mail_reading,
                 )

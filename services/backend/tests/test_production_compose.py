@@ -357,6 +357,16 @@ def test_two_tenants_get_separate_principals_and_configs(admin_url: str, tmp_pat
         # `check` command): connect with it and compare the organisation.
         from urllib.parse import urlsplit
 
+        # `provision api` binds exactly these active principals (WP-7.2).
+        with engine.begin() as connection:
+            listed = {
+                (row[0], row[1], row[2])
+                for row in connection.execute(text(provision.ACTIVE_PRINCIPALS)).all()
+            }
+        for result, organization in zip(written, organizations, strict=True):
+            for kind in ("worker", "publisher"):
+                principal = UUID(str(result[f"{kind}_principal"]))
+                assert (organization, kind, principal) in listed
         from emailmonitor.runtime.database import ServiceDatabase
 
         admin = urlsplit(admin_url)
