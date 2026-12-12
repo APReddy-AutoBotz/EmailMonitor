@@ -130,6 +130,10 @@ class ProductionAPI(BaseModel):
     # Graph, through the egress proxy to the two Microsoft hosts only. Needs the
     # mailbox key, which seals each tenant's OAuth app secret and refresh tokens.
     microsoft_mail: bool = False
+    # Document 106 "Sender wiring" (owner go-live approval 2026-12-12): campaigns, the
+    # digest and acknowledgements send from ready Microsoft 365 mailboxes. Every send
+    # still goes only to seed addresses until the tenant is live (decision D6).
+    sending: bool = False
     # WP-7.1: health metrics at /metrics, only with this bearer token (document 99).
     # Off by default; the route does not exist without the token file.
     metrics_token: Literal["/run/secrets/metrics_token"] | None = None
@@ -163,6 +167,8 @@ class ProductionAPI(BaseModel):
             raise ValueError("Mail reading requires the mailbox key")
         if self.microsoft_mail and self.mailbox_master_key is None:
             raise ValueError("Microsoft 365 mail requires the mailbox key")
+        if self.sending and not self.microsoft_mail:
+            raise ValueError("Sending requires Microsoft 365 mail")
         self.settings()
         return self
 
@@ -335,6 +341,13 @@ def mail_parts(foundation: Foundation, config: ProductionAPI) -> Foundation:
             oauth_http=EgressOAuthHTTP.microsoft(config.egress_proxy),
             oauth_redirect_uri=config.public_origin + "/api/v1/oauth/callback",
         )
+        if config.sending:
+            from emailmonitor.reach.dispatcher import MailboxSender
+
+            assert foundation.oauth_http is not None
+            foundation = dataclasses.replace(
+                foundation, mail_sender=MailboxSender(box, foundation.oauth_http)
+            )
     if not config.mail_reading:
         return dataclasses.replace(foundation, mailbox_secrets=box)
     # The proxy resolves names and refuses private addresses (squid.conf R5).

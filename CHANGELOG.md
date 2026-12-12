@@ -1,3 +1,9 @@
+## Campaigns can be sent from Microsoft 365 mailboxes
+
+- Approved campaigns, manager digests and acknowledgements can now be sent from a connected Microsoft 365 mailbox, once the deployment operator turns sending on with `provision api --microsoft-mail --sending`. Sending stays off until then.
+- Only the mailbox's own address can appear as the sender, and only that organisation's mailboxes can be used. Secrets are opened only for the moment of sending and never appear in replies or logs.
+- Microsoft can renew a mailbox's sign-in during sending; that renewal isn't kept yet, so sign each mailbox in again within about 90 days.
+
 ## One-click unsubscribe and "where we found your address" (decision D6)
 
 - Every campaign message now says where the address was found: the article's title and the web page it came from.

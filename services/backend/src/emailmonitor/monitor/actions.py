@@ -35,7 +35,13 @@ from sqlalchemy import Connection, RowMapping, text
 from emailmonitor.monitor.decisions import Decision
 from emailmonitor.organizations.database import Database, TenantContext
 from emailmonitor.organizations.roles import Capability
-from emailmonitor.reach.campaigns import Sender, SendRefused, build_message, single_address
+from emailmonitor.reach.campaigns import (
+    Sender,
+    SendRefused,
+    build_message,
+    deliver,
+    single_address,
+)
 
 # Settled without a person; anything else waits in the queue.
 NO_PERSON_NEEDED = frozenset({"bounce", "out_of_office", "spam", "unsubscribe"})
@@ -418,7 +424,7 @@ VALUES(:id,:org,:message,:bucket,:key,:state,:outcome,:message_id,:actor)"""),
                 audit(c, ctx, "reply.acknowledgement_skipped", message)
                 return "skipped"
             try:
-                sender(row["mailbox_id"], reply)
+                deliver(sender, c, org, row["mailbox_id"], reply)
             except SendRefused as error:
                 code = str(error.args[0]) if error.args else "send_refused"
                 code = code if re.fullmatch(r"[a-z0-9_]{1,64}", code) else "send_refused"

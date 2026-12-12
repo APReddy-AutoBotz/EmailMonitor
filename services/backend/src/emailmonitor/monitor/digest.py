@@ -29,7 +29,7 @@ from emailmonitor.jobs.scheduler import Cadence, following
 from emailmonitor.monitor.dashboard import Dashboard, MailboxNumbers, compute
 from emailmonitor.organizations.database import Database, TenantContext
 from emailmonitor.organizations.roles import Capability
-from emailmonitor.reach.campaigns import Sender, build_message
+from emailmonitor.reach.campaigns import Sender, build_message, deliver
 
 Frequency = Literal["daily", "hourly"]
 OLDEST_ITEMS = 5
@@ -258,7 +258,7 @@ ON CONFLICT(organization_id,period_end,recipient) DO NOTHING
                     results.append(SendOutcome(recipient=recipient, outcome="already_sent"))
                     continue
                 assert s.mailbox_id is not None
-                sender(s.mailbox_id, message)
+                deliver(sender, c, organization_id, s.mailbox_id, message)
                 results.append(SendOutcome(recipient=recipient, outcome="sent"))
             audit(c, ctx, "digest.sent", organization_id)
             return results
