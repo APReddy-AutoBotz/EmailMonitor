@@ -40,6 +40,13 @@ The rest of this document is the analysis the owner decided on. This document se
 * Per-country send rules.
 * Lifting the seed-only rule for that tenant, with the owner's explicit go-live.
 
+**Built after the "go" (2026-12-12, migration `0058_go_live`):**
+* **Sender details.** Each tenant's owner or admin enters the organisation's legal name and postal address (Settings screen; `GET/POST /organizations/{id}/sending-profile`). SQL refuses to approve a campaign before they exist (`SENDING_PROFILE_REQUIRED`), and every campaign message carries them above the opt-out line.
+* **Go-live per tenant.** A tenant stays seed-only until the deployment operator runs `provision go-live --organization <id> --reference <owner's go-ahead>` (document 95). Only the administrator login can write `tenant_go_live`; it is insert-only, needs an active tenant with sender details, and cannot be changed or removed. Campaigns, the digest and acknowledgements all check `emailmonitor.may_receive(org, address)`: a seed address, or any address once that tenant is live. Suppression and every other check still apply.
+* **Where the address was found (article 14).** Every campaign message says where the address was found: the article title and the web address of the contact's evidence (`source_line`), below the sender details.
+* **HTTPS one-click unsubscribe (RFC 8058, migration `0059_one_click_unsubscribe`).** With a public unsubscribe origin in the API configuration (`provision api --unsubscribe-origin https://<public name>`), each campaign message gets its own link, first in `List-Unsubscribe`, with `List-Unsubscribe-Post: List-Unsubscribe=One-Click`, and in the body. Only the SHA-256 of the link's token is stored, and the runtime cannot read it back. Opening the link signed out shows the sender's name and changes nothing. Confirming it, or a provider's one-click POST, adds a `one_click` suppression for that tenant and address. SQL accepts that suppression only with a matching link in the same transaction. Without the origin, messages keep the mailto opt-out only. **The PC install is not reachable from the internet, so the link stays off until the owner chooses a public name that forwards to the API.** Gmail requires one-click above 5,000 messages a day.
+* **Still to do:** per-country send rules. Counsel's per-country review stays the owner's: go live for a tenant only once it is done for the countries that tenant writes to.
+
 ## D7 — Software licence for code sold to publishers
 
 **Facts.** No project licence is chosen ([NOTICE.md](../NOTICE.md)). The repository's own code is the owner's. Third-party parts keep their licences:

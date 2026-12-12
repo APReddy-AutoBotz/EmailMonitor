@@ -81,6 +81,20 @@ def _p(org: UUID, suffix: str) -> str:
     return f"/api/v1/organizations/{org}{suffix}"
 
 
+def sender_details(client: Any, org: UUID, headers: dict[str, str]) -> None:
+    """Enter the tenant's sender details (D6) once; a campaign is approved only after."""
+    path = _p(org, "/sending-profile")
+    if client.get(path).json()["revision"]:
+        return
+    body = {
+        "expected_revision": 0,
+        "legal_name": "Example Journals Ltd",
+        "postal_address": "1 Example Street\nExample Town EX1 2MP",
+    }
+    saved = client.post(path, json=body, headers=headers)
+    assert saved.status_code == 200, saved.text
+
+
 def _second_job(results: Results, org: UUID) -> UUID:
     """One more fixture job in the same tenant, under the policy already approved."""
     ledger = Ledger(results.database, results.token, SETTINGS)
@@ -188,6 +202,10 @@ def test_campaign_needs_approval_seed_and_no_suppression(scenario: Scenario) -> 
         )
         assert owner_b.post(hidden + "/send-next", headers=ob).status_code == 404
         assert sent == []
+        # Approval waits for the sender details of the legal footer (D6).
+        early = owner.post(path + "/approve", json={"expected_revision": 1}, headers=ow)
+        assert early.status_code == 409 and "sender details" in early.text
+        sender_details(owner, a, ow)
         approved = owner.post(path + "/approve", json={"expected_revision": 1}, headers=ow)
         assert approved.status_code == 200 and approved.json()["state"] == "approved"
 

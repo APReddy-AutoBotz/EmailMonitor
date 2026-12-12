@@ -16,7 +16,7 @@ const outcomes: Record<string, string> = {
   sent: 'Sent.', nothing_pending: 'Nothing left to send.', skipped_suppressed: 'Skipped: the address is suppressed.',
   skipped_not_seed: 'Skipped: not a seed address (sending is test-only until go-live).', failed: 'The provider refused the message.',
   outside_sending_window: 'Outside the sending window.', daily_cap_reached: "The mailbox reached today's cap.", minimum_gap: 'Too soon after the last message.',
-  mailbox_not_ready: 'The mailbox has not passed its check.', warm_up_cap_reached: "The mailbox is warming up and reached today's smaller allowance.", recipient_taken: 'Another send took that recipient; try again.',
+  mailbox_not_ready: 'The mailbox has not passed its check.', sending_profile_missing: 'Enter the sender details (Settings) before sending.', warm_up_cap_reached: "The mailbox is warming up and reached today's smaller allowance.", recipient_taken: 'Another send took that recipient; try again.',
 }
 const address = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 

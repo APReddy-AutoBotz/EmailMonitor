@@ -20,7 +20,9 @@ has none until the owner switches sending on, so dispatch is refused there.
 
 from __future__ import annotations
 
+import hashlib
 import re
+import secrets
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from email.message import EmailMessage
@@ -115,17 +117,58 @@ def build_message(
     subject: str,
     body: str,
     now: datetime,
+    footer: str | None = None,
+    source: str | None = None,
+    unsubscribe_url: str | None = None,
 ) -> EmailMessage:
-    """A plain-text message with the opt-out line and List-Unsubscribe header."""
+    """A plain-text message with the opt-out line and List-Unsubscribe header.
+
+    A campaign message also carries the tenant's sender details (D6): its legal name and
+    postal address, then where the address was found (GDPR article 14), above the
+    opt-out line. With an HTTPS unsubscribe link it also offers one-click unsubscribe
+    (RFC 8058): the link first in List-Unsubscribe, and List-Unsubscribe-Post.
+    """
     message = EmailMessage()
     message["From"] = formataddr((display_name or "", sender_address))
     message["To"] = recipient
     message["Subject"] = " ".join(subject.split())
     message["Date"] = format_datetime(now)
     message["Message-ID"] = make_msgid(domain=sender_address.rpartition("@")[2])
-    message["List-Unsubscribe"] = f"<mailto:{sender_address}?subject=unsubscribe>"
-    message.set_content(body.rstrip() + "\n\n--\n" + OPT_OUT + "\n")
+    mailto = f"<mailto:{sender_address}?subject=unsubscribe>"
+    if unsubscribe_url is None:
+        message["List-Unsubscribe"] = mailto
+    else:
+        message["List-Unsubscribe"] = f"<{unsubscribe_url}>, {mailto}"
+        message["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
+    lines = [footer.strip()] if footer else []
+    if source:
+        lines.append(source)
+    lines.append(OPT_OUT)
+    if unsubscribe_url is not None:
+        lines.append(f"Or unsubscribe at once: {unsubscribe_url}")
+    message.set_content(body.rstrip() + "\n\n--\n" + "\n".join(lines) + "\n")
     return message
+
+
+def source_line(title: str | None, source_url: str | None) -> str | None:
+    """Where the address was found (GDPR article 14), from the contact's evidence."""
+    title = " ".join((title or "").split())[:300]
+    url = (source_url or "").strip()
+    if not url.startswith(("https://", "http://")) or any(c.isspace() for c in url):
+        url = ""
+    if title and url:
+        return f'We found your address in your published article "{title}" ({url}).'
+    if title:
+        return f'We found your address in your published article "{title}".'
+    if url:
+        return f"We found your address at {url}."
+    return None
+
+
+def unsubscribe_token() -> tuple[str, str]:
+    """A random link token and the SHA-256 of it, which is all the database keeps."""
+    token = secrets.token_urlsafe(32)
+    return token, hashlib.sha256(token.encode("ascii")).hexdigest()
 
 
 class RecipientInput(BaseModel):
@@ -301,6 +344,7 @@ def campaign_router(
     bindings: ServiceBindings | None = None,
     sender: Sender | None = None,
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+    unsubscribe_origin: str | None = None,
 ) -> APIRouter:
     router = APIRouter()
     org_path = "/organizations/{organization_id}"
@@ -489,6 +533,12 @@ address,state) VALUES(:org,:campaign,:association,:batch,:address,'pending')
                 raise HTTPException(409, "Campaign revision conflict")
             if current.state != "draft":
                 raise HTTPException(409, "Only a draft campaign can be approved")
+            if not c.execute(
+                text("""SELECT EXISTS(SELECT 1 FROM emailmonitor.sending_profiles
+WHERE organization_id=:org)"""),
+                {"org": organization_id},
+            ).scalar_one():
+                raise HTTPException(409, "Enter the sender details before approving a campaign")
             c.execute(
                 text("""UPDATE emailmonitor.campaigns SET state='approved',approved_by=:actor,
 approved_at=now() WHERE organization_id=:org AND id=:id"""),
@@ -564,6 +614,18 @@ WHERE organization_id=:org AND id=:id FOR UPDATE"""),
             )
             if mailbox["state"] != "ready":
                 return SendResult(outcome="mailbox_not_ready")
+            profile = (
+                c.execute(
+                    text("""SELECT legal_name,postal_address FROM emailmonitor.sending_profiles
+WHERE organization_id=:org"""),
+                    {"org": organization_id},
+                )
+                .mappings()
+                .first()
+            )
+            if profile is None:
+                # Approval needs sender details; one approved before they existed waits.
+                return SendResult(outcome="sending_profile_missing")
             now = clock()
             zone = ZoneInfo(campaign.time_zone)
             pacing = c.execute(
@@ -622,8 +684,8 @@ WHERE organization_id=:org AND address=:address)"""),
             ).scalar_one():
                 skip = "skipped_suppressed"
             elif not c.execute(
-                text("""SELECT EXISTS(SELECT 1 FROM emailmonitor.seed_addresses
-WHERE organization_id=:org AND address=:address)"""),
+                # Seed addresses only, until the owner has switched this tenant live.
+                text("SELECT emailmonitor.may_receive(:org, :address)"),
                 {"org": organization_id, "address": address},
             ).scalar_one():
                 skip = "skipped_not_seed"
@@ -635,6 +697,20 @@ WHERE organization_id=:org AND campaign_id=:id AND association_id=:association""
                 )
                 audit(c, ctx, "campaign." + skip, campaign_id)
                 return SendResult(outcome=skip, association_id=peek["association_id"])
+            link = None
+            if unsubscribe_origin is not None:
+                link_token, link_hash = unsubscribe_token()
+                c.execute(
+                    text("""INSERT INTO emailmonitor.unsubscribe_links
+(token_hash,organization_id,campaign_id,address) VALUES(:hash,:org,:id,:address)"""),
+                    {
+                        "hash": link_hash,
+                        "org": organization_id,
+                        "id": campaign_id,
+                        "address": address,
+                    },
+                )
+                link = f"{unsubscribe_origin}/api/v1/unsubscribe/{link_token}"
             version = (
                 c.execute(
                     text("""SELECT subject,body FROM emailmonitor.message_template_versions
@@ -655,6 +731,9 @@ WHERE organization_id=:org AND template_id=:template AND version=:version"""),
                 fill(str(version["subject"]), values, single_line=True),
                 fill(str(version["body"]), values, single_line=False),
                 now,
+                footer=f"{profile['legal_name']}\n{profile['postal_address']}",
+                source=source_line(contact.title, contact.source_url),
+                unsubscribe_url=link,
             )
             message_id = str(message["Message-ID"])
             if not single_address(address) or [

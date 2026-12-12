@@ -35,6 +35,7 @@ from emailmonitor.results.models import Contact, Filters
 from emailmonitor.results.service import Results
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import DBAPIError
+from test_campaigns_tenant import sender_details
 from test_decisions_tenant import _client, _p, _ready_mailbox, answer
 from test_durable_jobs import SETTINGS
 from test_html_extraction_tenant import extraction_policy
@@ -254,6 +255,7 @@ def test_search_to_inbox_triage_in_two_tenants(scenario: Scenario) -> None:
             )
             for address in addresses:
                 client.post(_p(org, "/seed-addresses"), json={"address": address}, headers=headers)
+            sender_details(client, org, headers)
             approved = client.post(
                 _p(org, f"/campaigns/{campaigns[org]}/approve"),
                 json={"expected_revision": 1},

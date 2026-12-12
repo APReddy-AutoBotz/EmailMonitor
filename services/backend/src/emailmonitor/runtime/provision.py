@@ -257,6 +257,7 @@ def api_document(
     microsoft_mail: bool = False,
     decision_provider: bool = False,
     decision_cost_cap: float | None = None,
+    unsubscribe_origin: str | None = None,
 ) -> Any:
     """The API configuration (``ProductionAPI``) for these tenant bindings."""
     from emailmonitor.runtime.production_api import ProductionAPI
@@ -295,6 +296,8 @@ def api_document(
             else {}
         ),
         **live,
+        # Decision D6: the one-click unsubscribe link, only with a public origin.
+        **({"unsubscribe_origin": unsubscribe_origin} if unsubscribe_origin else {}),
     }
     # Document 103: the decision provider needs its key file and this run's switch.
     if decision_provider:
@@ -367,12 +370,14 @@ def provision_api(
     mail_reading: bool,
     decision_provider: bool = False,
     decision_cost_cap: float | None = None,
+    unsubscribe_origin: str | None = None,
     microsoft_mail: bool = False,
 ) -> dict[str, object]:
     """Write ``api.json`` again for every active tenant, without creating any login.
 
     Keeps the identity block and public origin of the current ``api.json`` unless new
-    ones are given. Switches (scheduler, mail reading, live sources) are taken from
+    ones are given. Switches (scheduler, mail reading, live sources, the unsubscribe
+    origin) are taken from
     this run only, so a switch left out is off. The metrics token and mailbox key are
     named when their files exist.
     """
@@ -405,6 +410,7 @@ def provision_api(
         live=live,
         decision_provider=decision_provider,
         decision_cost_cap=decision_cost_cap,
+        unsubscribe_origin=unsubscribe_origin,
         microsoft_mail=microsoft_mail,
     )
     replace_api_json(out, api.model_dump_json())
@@ -414,9 +420,47 @@ def provision_api(
         "mail_reading": api.mail_reading,
         "metrics": api.metrics_token is not None,
         "decision_provider": api.decision_provider_key is not None,
+        "unsubscribe_origin": api.unsubscribe_origin,
         "microsoft_mail": api.microsoft_mail,
         "written": ["api.json"],
     }
+
+
+def provision_go_live(engine: Any, organization: UUID, reference: str | None) -> dict[str, object]:
+    """Decision D6: let one tenant write to people outside its seed list.
+
+    Run only on the owner's go-ahead for that tenant; the reference records it (a ticket,
+    a date, the owner's message). It cannot be undone here: a tenant is taken off live by
+    closing it. The database refuses a tenant that is not active.
+    """
+    from sqlalchemy import text
+
+    reference = (reference or "").strip()
+    if not 3 <= len(reference) <= 200:
+        raise Refused("go_live_reference_required")
+    with engine.begin() as connection:
+        found = connection.execute(
+            text("SELECT status FROM emailmonitor.organizations WHERE id=:id"),
+            {"id": organization},
+        ).first()
+        if found is None or found[0] != "active":
+            raise Refused("organization_not_active")
+        if connection.execute(
+            text("SELECT emailmonitor.sending_live(:org)"), {"org": organization}
+        ).scalar_one():
+            raise Refused("already_live")
+        if not connection.execute(
+            text("""SELECT EXISTS(SELECT 1 FROM emailmonitor.sending_profiles
+WHERE organization_id=:org)"""),
+            {"org": organization},
+        ).scalar_one():
+            raise Refused("sending_profile_required")
+        live_at = connection.execute(
+            text("""INSERT INTO emailmonitor.tenant_go_live(organization_id,reference)
+VALUES(:org,:reference) RETURNING live_at"""),
+            {"org": organization, "reference": reference},
+        ).scalar_one()
+    return {"organization": str(organization), "live": True, "live_at": live_at.isoformat()}
 
 
 def provision_mail_key(out: Path) -> dict[str, object]:
@@ -436,7 +480,10 @@ def provision_metrics_token(out: Path) -> dict[str, object]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Provision production logins and configuration")
-    parser.add_argument("command", choices=("logins", "tenant", "api", "mail-key", "metrics-token"))
+    parser.add_argument(
+        "command",
+        choices=("logins", "tenant", "api", "mail-key", "metrics-token", "go-live"),
+    )
     parser.add_argument("--admin-url-file", type=Path)
     parser.add_argument("--secrets", type=Path, required=True)
     parser.add_argument("--organization", type=UUID)
@@ -445,6 +492,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--public-origin")
     parser.add_argument("--live-source", action="append", default=[], choices=["europe-pmc"])
     parser.add_argument("--live-approval-reference")
+    # Decision D6: the owner's go-ahead for `go-live`, recorded with the tenant.
+    parser.add_argument("--reference")
     # Document 107: run enabled schedules inside the API. Off unless given.
     parser.add_argument("--scheduler", action="store_true")
     # Document 108: read mailboxes through the proxy's mail allowlist. Off unless given.
@@ -452,6 +501,8 @@ def main(argv: list[str] | None = None) -> int:
     # Document 103: offer the external decision provider (Jev). Needs the key file.
     parser.add_argument("--decision-provider", action="store_true")
     parser.add_argument("--decision-cost-cap", type=float)
+    # Decision D6: a public HTTPS origin that forwards to this API (`api` only).
+    parser.add_argument("--unsubscribe-origin")
     # Document 106: Microsoft 365 sign-in and Graph mail. Needs the mailbox key.
     parser.add_argument("--microsoft-mail", action="store_true")
     options = parser.parse_args(argv)
@@ -478,6 +529,10 @@ def main(argv: list[str] | None = None) -> int:
                 identity = json.loads(options.identity_file.read_text(encoding="utf-8"))
             if options.command == "logins":
                 result = provision_logins(engine, out, database)
+            elif options.command == "go-live":
+                if options.organization is None:
+                    raise Refused("organization_required")
+                result = provision_go_live(engine, options.organization, options.reference)
             elif options.command == "api":
                 result = provision_api(
                     engine,
@@ -490,6 +545,7 @@ def main(argv: list[str] | None = None) -> int:
                     mail_reading=options.mail_reading,
                     decision_provider=options.decision_provider,
                     decision_cost_cap=options.decision_cost_cap,
+                    unsubscribe_origin=options.unsubscribe_origin,
                     microsoft_mail=options.microsoft_mail,
                 )
             else:

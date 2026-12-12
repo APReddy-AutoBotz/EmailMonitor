@@ -9,9 +9,10 @@ Automatic acknowledgements (WP-5.4b; migration 0049) are a separate, explicit st
 owner or admin enables a rule for an answerable bucket, stating a measured precision
 of at least 0.97 (WP-5.3, document 104). A reply is acknowledged only when the
 provider decided it, at or above the rule's confidence, with no unsubscribe or
-complaint flag. The sender must be on the seed allowlist and not suppressed, and the
-thread must not have been acknowledged already. At most one acknowledgement goes to
-an address per day. Bounces, automatic replies, unsubscribes, complaints and spam
+complaint flag. The sender must be on the seed allowlist, or the tenant switched live by
+the owner (D6), and not suppressed, and the thread must not have been acknowledged
+already. At most one acknowledgement goes to an address per day. Bounces, automatic
+replies, unsubscribes, complaints and spam
 are never acknowledged. Every attempt is recorded once and audited.
 """
 
@@ -342,7 +343,7 @@ WHERE organization_id=:org AND id=:id"""),
             checks = c.execute(
                 text("""SELECT
  EXISTS(SELECT 1 FROM emailmonitor.suppressions WHERE organization_id=:org AND address=:address),
- EXISTS(SELECT 1 FROM emailmonitor.seed_addresses WHERE organization_id=:org AND address=:address),
+ emailmonitor.may_receive(:org, :address),
  EXISTS(SELECT 1 FROM emailmonitor.acknowledgements
    WHERE organization_id=:org AND thread_key=:key AND state='sent'),
  EXISTS(SELECT 1 FROM emailmonitor.acknowledgements a JOIN emailmonitor.inbound_messages m
