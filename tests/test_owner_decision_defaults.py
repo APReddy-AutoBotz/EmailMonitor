@@ -1,7 +1,7 @@
 """Owner decisions D5-D7 (WP-7.3, document 101): safe defaults and decided answers.
 
 When the owner decides one of these, this test changes in the same pull request.
-D7 was decided on 2026-12-12 (option A); D5 and D6 change with their own work.
+D5 and D7 were decided on 2026-12-12 (option A each); D6 ("go") changes with its own work.
 """
 
 from __future__ import annotations
@@ -15,7 +15,12 @@ sys.path.insert(0, str(ROOT / "services" / "backend" / "src"))
 
 from emailmonitor.api import Capabilities  # noqa: E402
 
-GMAIL_SCOPE = re.compile(r"gmail\.(readonly|modify|send|compose|insert|labels|metadata)|auth/gmail")
+# Restricted or broader Gmail scopes (reading, changing or full access) need Google's
+# verification and a yearly security assessment; option A never asks for them.
+RESTRICTED_GMAIL = re.compile(
+    r"gmail\.(readonly|modify|compose|insert|labels|metadata|settings)|mail\.google\.com"
+)
+GMAIL_ANY = re.compile(r"auth/gmail\.[a-z.]+")
 
 
 def _sources() -> list[Path]:
@@ -23,11 +28,20 @@ def _sources() -> list[Path]:
     return [p for r in roots for p in r.rglob("*") if p.suffix in {".py", ".ts", ".tsx"}]
 
 
-def test_d5_no_gmail_scope_and_sign_in_asks_only_openid() -> None:
-    offenders = [str(p) for p in _sources() if GMAIL_SCOPE.search(p.read_text(encoding="utf-8"))]
+def test_d5_gmail_own_app_asks_only_to_send_and_sign_in_asks_only_openid() -> None:
+    """Owner decision D5, option A (2026-12-12): each publisher's own Google app."""
+    offenders = [str(p) for p in _sources() if RESTRICTED_GMAIL.search(p.read_text("utf-8"))]
     assert offenders == []
+    scopes = {
+        str(p.relative_to(ROOT)): sorted(set(GMAIL_ANY.findall(p.read_text("utf-8"))))
+        for p in _sources()
+        if GMAIL_ANY.search(p.read_text("utf-8"))
+    }
+    assert scopes == {"services/backend/src/emailmonitor/reach/oauth.py": ["auth/gmail.send"]}
     oidc = (ROOT / "services/backend/src/emailmonitor/identity/oidc.py").read_text(encoding="utf-8")
     assert re.findall(r'"scope":\s*"([^"]*)"', oidc) == ["openid"]
+    services = (ROOT / "deploy/compose/egress-proxy/approved-services.json").read_text("utf-8")
+    assert '"mail-provider-google"' in services and "D5" in services
 
 
 def test_d6_outbound_email_and_external_ai_reported_off() -> None:

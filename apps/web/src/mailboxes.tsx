@@ -9,7 +9,7 @@ export type Mailbox = {
   state: 'needs_secret' | 'needs_check' | 'ready' | 'disabled'; last_check_at: string | null
   last_check: { login?: string; domain?: string; warnings?: string[] } | null; row_version: number; secret_stored: boolean
 }
-const connectors = { imap_smtp: 'IMAP and SMTP (password or app password)', microsoft_graph: 'Microsoft 365 (sign in with Microsoft)', gmail: 'Google Workspace or Gmail (sign-in comes later)' } as const
+const connectors = { imap_smtp: 'IMAP and SMTP (password or app password)', microsoft_graph: 'Microsoft 365 (sign in with Microsoft)', gmail: 'Google Workspace or Gmail (sign in with Google, sending only)' } as const
 const states = { needs_secret: 'Needs password', needs_check: 'Needs check', ready: 'Ready', disabled: 'Disabled' } as const
 const warnings: Record<string, string> = {
   spf_missing: 'No SPF record for the domain.', spf_multiple_records: 'More than one SPF record.', spf_allows_any_sender: 'SPF allows any sender.',
@@ -90,6 +90,32 @@ export async function startMicrosoftSignIn(c: Context, row: Mailbox, go: (url: s
   if (!started.authorize_url.startsWith(MICROSOFT_SIGN_IN)) throw new Error('The sign-in address was not Microsoft\'s.')
   go(started.authorize_url)
 }
+// Decision D5, option A: each organization registers its own Google Cloud app. Gmail
+// mailboxes only send (gmail.send); they are never read.
+export function googleClientInput(form: { client_id: string; client_secret: string }, revision: number) {
+  const client_id = form.client_id.trim()
+  if (!/^[A-Za-z0-9._-]{8,200}$/.test(client_id) || !client_id.endsWith('.apps.googleusercontent.com')) throw new Error('Enter the OAuth client ID exactly as Google Cloud shows it (it ends in .apps.googleusercontent.com).')
+  if (form.client_secret.length < 8 || form.client_secret.length > 1000) throw new Error('Enter the client secret (8 to 1000 characters).')
+  return { provider: 'gmail', client_id, client_secret: form.client_secret, expected_revision: revision }
+}
+const GOOGLE_SIGN_IN = 'https://accounts.google.com/o/oauth2/'
+/** Start the Google sign-in for one Gmail mailbox; the browser goes to Google and back. */
+export async function startGoogleSignIn(c: Context, row: Mailbox, go: (url: string) => void = url => window.location.assign(url)) {
+  const started = await c.scope.write<{ authorize_url: string }>(`/mailboxes/${uid(row.id)}/oauth/start`, undefined)
+  if (!started.authorize_url.startsWith(GOOGLE_SIGN_IN)) throw new Error('The sign-in address was not Google\'s.')
+  go(started.authorize_url)
+}
+function GoogleApp({ c }: { c: Context }) {
+  const clients = useResource<OAuthClient[]>(c.scope, '/oauth-clients', c.revision)
+  const [form, setForm] = useState({ client_id: '', client_secret: '' }), [problem, setProblem] = useState('')
+  return <Load resource={clients}>{list => { const current = list.find(item => item.provider === 'gmail'); return <form aria-label="Google app" onSubmit={event => { event.preventDefault(); setProblem(''); try { const body = googleClientInput(form, current?.revision ?? 0); setForm({ ...form, client_secret: '' }); void c.act('Save Google app', () => c.scope.write('/oauth-clients', body), 'Google app saved. The secret is stored encrypted and will not be shown again.') } catch (error) { setProblem(error instanceof Error ? error.message : String(error)) } }}>
+    <p>{current ? <>Google app: client ID {current.client_id}{current.secret_stored ? ', secret stored' : ''}.</> : 'No Google app yet. Create an OAuth client in your own Google Cloud project with the redirect URI shown in the install guide, then enter it here. Gmail mailboxes only send; they are never read.'}</p>
+    {problem && <p role="alert" className="error">{problem}</p>}
+    <label>OAuth client ID<input value={form.client_id} maxLength={200} onChange={event => setForm({ ...form, client_id: event.target.value })} /></label>
+    <label>Client secret<input type="password" autoComplete="new-password" value={form.client_secret} maxLength={1000} onChange={event => setForm({ ...form, client_secret: event.target.value })} /></label>
+    <button type="submit">{current ? 'Replace Google app' : 'Save Google app'}</button>
+  </form> }}</Load>
+}
 function MicrosoftApp({ c }: { c: Context }) {
   const clients = useResource<OAuthClient[]>(c.scope, '/oauth-clients', c.revision)
   const [form, setForm] = useState<OAuthClientForm>({ client_id: '', directory: '', client_secret: '' }), [problem, setProblem] = useState('')
@@ -113,6 +139,7 @@ function Row({ c, row, manager, schedule, scheduler }: { c: Context; row: Mailbo
     <td>{problem && <p role="alert" className="error">{problem}</p>}{manager && row.state !== 'disabled' && <>
       {row.connector === 'imap_smtp' && <label>Password or app password<input type="password" autoComplete="new-password" value={secret} onChange={event => setSecret(event.target.value)} /><button type="button" onClick={() => guarded(() => { const typed = secret; setSecret(''); return storeSecret(c, row, typed) })}>Store</button></label>}
       {row.connector === 'microsoft_graph' && <button type="button" onClick={() => { setProblem(''); startMicrosoftSignIn(c, row).catch(error => setProblem(error instanceof Error ? error.message : String(error))) }}>Sign in with Microsoft</button>}
+      {row.connector === 'gmail' && <button type="button" onClick={() => { setProblem(''); startGoogleSignIn(c, row).catch(error => setProblem(error instanceof Error ? error.message : String(error))) }}>Sign in with Google</button>}
       <label>DKIM selector<input value={selector} maxLength={63} onChange={event => setSelector(event.target.value)} /></label>
       <button type="button" onClick={() => guarded(() => checkMailbox(c, row, selector))}>Run check</button>
       <button type="button" className="danger" onClick={() => c.confirm('Disable mailbox', `Disable ${row.address}. It cannot be used again; add it again to reconnect.`, () => c.scope.write(`/mailboxes/${uid(row.id)}/disable`, { expected_revision: row.row_version }))}>Disable</button>
@@ -135,6 +162,7 @@ export function Mailboxes({ context: c }: { context: Context }) {
     <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide mailboxes' : 'Show mailboxes'}</button>
     {open && <>
       {manager && <MicrosoftApp c={c} />}
+      {manager && <GoogleApp c={c} />}
       {manager && <div role="group" aria-label="Add a journal"><label>Journal name<input value={journalName} maxLength={200} onChange={event => setJournalName(event.target.value)} /></label><button type="button" onClick={() => guarded(() => { if (!journalName.trim()) throw new Error('Enter a journal name.'); return c.act('Add journal', () => c.scope.write('/journals', { name: journalName.trim() })) })}>Add journal</button></div>}
       <Load resource={journals}>{list => <>
         {manager && list.length > 0 && <div role="group" aria-label="Add a mailbox">

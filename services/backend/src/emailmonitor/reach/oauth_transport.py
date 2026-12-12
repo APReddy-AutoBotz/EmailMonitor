@@ -1,8 +1,8 @@
-"""The real ``OAuthHTTP`` for Microsoft 365: HTTPS through the egress proxy (document 106).
+"""The real ``OAuthHTTP`` for Microsoft 365 and Gmail: HTTPS through the egress proxy.
 
-Only the two Microsoft hosts, and only the headers ``reach.oauth`` sends: Content-Type
-and Authorization. Every transport failure becomes the short code
-``provider_unreachable``; no URL, token or provider text is put in an error.
+Only the approved provider hosts (document 106; decision D5), and only the headers
+``reach.oauth`` sends: Content-Type and Authorization. Every transport failure
+becomes the short code ``provider_unreachable``; no URL, token or provider text is put in an error.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 from emailmonitor.fetching.egress import EgressProxy, EgressProxyTransport
 from emailmonitor.fetching.safety import FetchDenied, SafeURL
 from emailmonitor.reach.oauth import MAX_REPLY_BYTES, OAuthRefused
-from emailmonitor.reach.provider_hosts import MICROSOFT_HOSTS
+from emailmonitor.reach.provider_hosts import GOOGLE_HOSTS, MICROSOFT_HOSTS
 
 ALLOWED_HEADERS = frozenset({"content-type", "authorization", "accept"})
 
@@ -25,10 +25,19 @@ class EgressOAuthHTTP:
 
     @classmethod
     def microsoft(cls, proxy_url: str) -> EgressOAuthHTTP:
+        return cls.providers(proxy_url, microsoft=True, google=False)
+
+    @classmethod
+    def providers(cls, proxy_url: str, *, microsoft: bool, google: bool) -> EgressOAuthHTTP:
+        hosts = (MICROSOFT_HOSTS if microsoft else frozenset()) | (
+            GOOGLE_HOSTS if google else frozenset()
+        )
+        if not hosts:
+            raise ValueError("At least one mail provider required")
         return cls(
             EgressProxyTransport(
                 EgressProxy.from_url(proxy_url),
-                allowed_hosts=MICROSOFT_HOSTS,
+                allowed_hosts=hosts,
                 deadline_seconds=30,
                 reuse_connections=False,
             )

@@ -3,13 +3,13 @@
 Campaigns, the digest and acknowledgements prepare one message and check the seed
 list or go-live, suppression and pacing themselves; then they hand the message to the
 deployment's sender with ``deliver``. This dispatcher sends it from the chosen mailbox:
-it reads the mailbox's sealed refresh token and the tenant's sealed Microsoft app
+it reads the mailbox's sealed refresh token and the tenant's sealed provider app
 secret through ``emailmonitor.mailbox_sender_secret`` (in the caller's own tenant
 session), opens them with the deployment's key, gets a fresh access token and sends
-through Microsoft Graph. Every failure is a short ``SendRefused`` code; no token,
+through Graph or the Gmail API. Every failure is a short ``SendRefused`` code; no token,
 secret or provider text leaves this module.
 
-Only Microsoft 365 mailboxes can send for now. IMAP/SMTP sending needs SMTP through
+Microsoft 365 and Gmail (decision D5) mailboxes can send. IMAP/SMTP sending needs SMTP through
 the egress proxy, which has no approved host yet.
 """
 

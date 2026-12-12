@@ -2,9 +2,12 @@
 # Exact host names the egress proxy may open HTTPS tunnels to.
 api.crossref.org
 bg.copernicus.org
+gmail.googleapis.com
 graph.microsoft.com
 journals.plos.org
 login.microsoftonline.com
+oauth2.googleapis.com
+openidconnect.googleapis.com
 openrouter.ai
 www.beilstein-journals.org
 www.ebi.ac.uk

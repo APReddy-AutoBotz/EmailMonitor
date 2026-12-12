@@ -1,3 +1,9 @@
+## Gmail mailboxes can be connected for sending (decision D5)
+
+- Owners and admins can now enter their organisation's own Google app on the Settings screen and sign each Gmail mailbox in with Google. Campaigns, digests and acknowledgements can then be sent from it.
+- EmailMonitor only asks Google for permission to send. It never reads Gmail.
+- The deployment operator turns this on with `provision api --google-mail`.
+
 ## Campaigns can be sent from Microsoft 365 mailboxes
 
 - Approved campaigns, manager digests and acknowledgements can now be sent from a connected Microsoft 365 mailbox, once the deployment operator turns sending on with `provision api --microsoft-mail --sending`. Sending stays off until then.

@@ -4,7 +4,7 @@
 
 | Decision | Answer | Built in |
 |---|---|---|
-| D5 | Option A: each publisher registers its own Google app | Gmail connector work (WP-4.1) |
+| D5 | Option A: each publisher registers its own Google app (decided 2026-12-12; built, sending only) | Gmail connector work (WP-4.1) |
 | D6 | Go, with the counsel checks below remaining the owner's and each customer's responsibility | Legal footer, one-click unsubscribe, article 14 notice and per-tenant go-live |
 | D7 | Option A: proprietary commercial licence | `LICENSE`, `NOTICE.md`, notices shipped in the image (this change) |
 
@@ -20,7 +20,9 @@ The rest of this document is the analysis the owner decided on. This document se
 | B. One verified app for the hosted service | The owner's company registers one app, passes verification and CASA every year, and publishes a privacy policy and limited-use statement. | The same connector, plus the yearly assessment, a security programme and incident process, and a budget for the assessor. |
 | C. No Gmail in hosted mode | Hosted customers use Microsoft 365 (Graph) or IMAP/SMTP with an app password. | None beyond the Graph connector. |
 
-**Enforced now:** no code asks for any Gmail scope. Sign-in asks only for `openid`, a check in `tests/test_owner_decision_defaults.py`. A `gmail` mailbox can be recorded but cannot be checked or read. "Check now" refuses until it is ready, and no deployment has a mail source.
+**Decided 2026-12-12: option A.** Each publisher registers its own Google app.
+
+**Built after the decision (migration `0061_gmail_mailboxes`, document 106 "Gmail"):** a tenant enters its own Google OAuth client on the Settings screen, signs each Gmail mailbox in with Google, and the dispatcher sends through the Gmail API. Only `gmail.send` (sensitive) plus `openid email` is asked for; no restricted Gmail scope appears in source, so Gmail mailboxes are never read (`tests/test_owner_decision_defaults.py`). EmailMonitor's own staff sign-in still asks only for `openid`. The server reaches Google only through the egress proxy, as the approved service `mail-provider-google`, and only with `provision api --google-mail`. Still the owner's: each publisher's Google Cloud project and consent screen, and a sign-in with a test Gmail mailbox.
 
 ## D6 — Legal review of cold outreach and the customer contract
 

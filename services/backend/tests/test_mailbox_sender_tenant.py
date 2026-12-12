@@ -1,8 +1,9 @@
-"""The sending dispatcher (document 106, "Sender wiring"), two tenants, mock Microsoft.
+"""The sending dispatcher (document 106, "Sender wiring"), two tenants, mock providers.
 
 A campaign is sent from a signed-in Microsoft 365 mailbox through Graph: the operator
 who dispatches it never sees the mailbox's secrets, and another tenant cannot send
-from it. Nothing leaves the process.
+from it. A Gmail mailbox (decision D5, option A) signs in with the tenant's own Google
+app, asking only to send, and sends through the Gmail API. Nothing leaves the process.
 """
 
 from __future__ import annotations
@@ -36,24 +37,44 @@ from test_results_tenant import prepared
 from test_tenant_foundation import ORIGIN, Scenario
 from test_tenant_foundation import scenario as scenario
 
+GMAIL_BOX = "editor@gmail-journal.example"
+GOOGLE_CLIENT = "123456789012-abcdefghijklmnop.apps.googleusercontent.com"
 
-def _signed_in_mailbox(owner: APIClient, ow: dict[str, str], org: UUID) -> str:
+
+def _signed_in_mailbox(
+    owner: APIClient,
+    ow: dict[str, str],
+    org: UUID,
+    connector: str = "microsoft_graph",
+    address: str = GRAPH_BOX,
+    code: str = "graph",
+) -> str:
     journal = owner.post(_p(org, "/journals"), json={"name": "J"}, headers=ow).json()
     box = owner.post(
         _p(org, "/mailboxes"),
-        json={"journal_id": journal["id"], "address": GRAPH_BOX, "connector": "microsoft_graph"},
+        json={"journal_id": journal["id"], "address": address, "connector": connector},
         headers=ow,
     ).json()
+    client_id = GOOGLE_CLIENT if connector == "gmail" else "00000000-aaaa-bbbb-cccc-000000000001"
     app = {
-        "provider": "microsoft_graph",
-        "client_id": "00000000-aaaa-bbbb-cccc-000000000001",
+        "provider": connector,
+        "client_id": client_id,
         "client_secret": CLIENT_SECRET,
         "expected_revision": 0,
     }
     assert owner.post(_p(org, "/oauth-clients"), json=app, headers=ow).status_code == 200
     started = owner.post(_p(org, f"/mailboxes/{box['id']}/oauth/start"), headers=ow).json()
-    state = parse_qs(urlsplit(started["authorize_url"]).query)["state"][0]
-    back = owner.get("/api/v1/oauth/callback", params={"state": state, "code": "graph"})
+    authorize = urlsplit(started["authorize_url"])
+    query = {k: v[0] for k, v in parse_qs(authorize.query).items()}
+    if connector == "gmail":
+        # Only the sensitive send scope and the address; never a restricted Gmail scope.
+        assert authorize.hostname == "accounts.google.com"
+        assert authorize.path == "/o/oauth2/v2/auth"
+        assert query["scope"] == "openid email https://www.googleapis.com/auth/gmail.send"
+        assert (query["access_type"], query["prompt"]) == ("offline", "consent")
+        assert query["client_id"] == GOOGLE_CLIENT and query["code_challenge_method"] == "S256"
+    state = query["state"]
+    back = owner.get("/api/v1/oauth/callback", params={"state": state, "code": code})
     assert back.status_code == 200, back.text
     checked = owner.post(
         _p(org, f"/mailboxes/{box['id']}/check"), json={"expected_revision": 2}, headers=ow
@@ -168,3 +189,60 @@ def test_campaign_sends_through_graph_without_exposing_secrets(scenario: Scenari
         with database.tenant(token_o, a, Capability.READ_ORGANIZATION) as (c, _):
             with pytest.raises(SendRefused, match="sender_mismatch"):
                 dispatcher.deliver(c, a, UUID(mailbox), forged)
+
+
+def test_gmail_signs_in_with_own_google_app_and_sends(scenario: Scenario) -> None:
+    a, b = scenario.organizations
+    mock = MockProvider(accounts={"gm": GMAIL_BOX})
+    box = SecretBox(bytes(32))
+    parts: dict[str, Any] = {
+        "mailbox_secrets": box,
+        "oauth_http": mock,
+        "oauth_redirect_uri": REDIRECT,
+        "mailbox_dns": lambda name: [],
+        "mail_sender": MailboxSender(box, mock),
+        "reach_clock": Clock(),
+    }
+    with (
+        _client(scenario, **parts) as owner,
+        _client(scenario, **parts) as operator,
+        _client(scenario, **parts) as owner_b,
+    ):
+        ow = {"Origin": ORIGIN, "X-CSRF-Token": scenario.login(owner, "owner")}
+        scenario.login(operator, "operator")
+        scenario.login(owner_b, "owner_b")
+        mailbox = _signed_in_mailbox(owner, ow, a, "gmail", GMAIL_BOX, "gm")
+        hosts = {urlsplit(call[1]).hostname for call in mock.calls}
+        assert hosts == {"oauth2.googleapis.com", "openidconnect.googleapis.com"}
+        # Tenant B sees no Google app of tenant A's.
+        assert owner_b.get(_p(b, "/oauth-clients")).json() == []
+
+        message = EmailMessage()
+        message["From"] = GMAIL_BOX
+        message["To"] = "seed@journal.example"
+        message["Subject"] = "Invitation"
+        message.set_content("Dear author,")
+        dispatcher = MailboxSender(box, mock)
+        database = scenario.foundation.database
+        token_o = str(operator.cookies.get(COOKIE))
+        before = len(mock.calls)
+        with database.tenant(token_o, a, Capability.READ_ORGANIZATION) as (c, _):
+            dispatcher.deliver(c, a, UUID(mailbox), message)
+        calls = mock.calls[before:]
+        assert [c[1] for c in calls] == [
+            "https://oauth2.googleapis.com/token",
+            "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+        ]
+        assert calls[1][2]["Authorization"] == "Bearer at-gm"
+        delivered = message_from_bytes(base64.b64decode(mock.sent[-1]), policy=policy.default)
+        assert delivered["Subject"] == "Invitation" and delivered["To"] == "seed@journal.example"
+
+        # Google's refusals are short codes, never provider text.
+        mock.send_status = 429
+        with database.tenant(token_o, a, Capability.READ_ORGANIZATION) as (c, _):
+            with pytest.raises(SendRefused, match="rate_limited"):
+                dispatcher.deliver(c, a, UUID(mailbox), message)
+        token_b = str(owner_b.cookies.get(COOKIE))
+        with database.tenant(token_b, b, Capability.READ_ORGANIZATION) as (c, _):
+            with pytest.raises(SendRefused, match="mailbox_cannot_send"):
+                dispatcher.deliver(c, b, UUID(mailbox), message)
