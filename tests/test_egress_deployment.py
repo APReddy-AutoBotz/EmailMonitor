@@ -72,12 +72,14 @@ def test_allowlist_is_generated_from_approved_sources() -> None:
     assert (COMPOSE / "egress-proxy" / "allowlist.txt").read_text(
         encoding="utf-8"
     ) == generator.generate()
-    # Europe PMC and Crossref (approved sources; Crossref owner 2026-12-09) plus the
-    # four D2 publisher hosts (owner, 2026-12-06).
+    # Europe PMC and Crossref (approved sources; Crossref owner 2026-12-09), the
+    # four D2 publisher hosts (owner, 2026-12-06) and the decision provider
+    # (owner, 2026-12-12, document 103).
     assert _hosts(COMPOSE / "egress-proxy" / "allowlist.txt") == [
         "api.crossref.org",
         "bg.copernicus.org",
         "journals.plos.org",
+        "openrouter.ai",
         "www.beilstein-journals.org",
         "www.ebi.ac.uk",
         "www.scielo.br",
@@ -118,6 +120,24 @@ def test_unknown_source_cannot_add_hosts(tmp_path: Path) -> None:
     (tmp_path / "approved-publisher-hosts.txt").write_text("", encoding="utf-8")
     with pytest.raises(ValueError, match="Unknown or unsupported"):
         _generator().generate(tmp_path)
+
+
+def test_unknown_service_cannot_add_hosts_and_each_needs_a_decision(tmp_path: Path) -> None:
+    generator = _generator()
+    (tmp_path / "approved-sources.json").write_text('{"sources": []}', encoding="utf-8")
+    (tmp_path / "approved-publisher-hosts.txt").write_text("", encoding="utf-8")
+    (tmp_path / "approved-services.json").write_text(
+        '{"services": [{"service": "openai", "decision": "x"}]}', encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match="Unknown outbound service"):
+        generator.generate(tmp_path)
+    (tmp_path / "approved-services.json").write_text(
+        '{"services": [{"service": "decision-provider-jev", "decision": ""}]}', encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match="without a decision"):
+        generator.generate(tmp_path)
+    (tmp_path / "approved-services.json").write_text('{"services": []}', encoding="utf-8")
+    assert "openrouter.ai" not in generator.generate(tmp_path)
 
 
 def test_test_allowlist_is_generated_list_plus_synthetic_names_only() -> None:

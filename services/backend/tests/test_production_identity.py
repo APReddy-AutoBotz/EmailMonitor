@@ -489,12 +489,54 @@ IDENTITY = api_document()["identity"]
         {"mailbox_master_key": "/tmp/key"},
         {"metrics_token": "/tmp/token"},
         {"metrics_token": "/run/secrets/mailbox_master_key"},
+        {"decision_provider_key": "/tmp/openrouter"},
+        {"decision_daily_cost_cap": 0},
+        {"decision_daily_cost_cap": 100.5},
     ],
 )
 def test_production_api_refuses(changes: dict[str, object]) -> None:
     with pytest.raises(ValidationError) as caught:
         api(api_document(**changes))
     assert SECRET not in str(caught.value)
+
+
+def test_decision_provider_is_offered_only_with_its_key_file(tmp_path: Path) -> None:
+    from emailmonitor.monitor.decisions import JevProvider
+    from emailmonitor.monitor.jev_transport import load_jev_key
+    from emailmonitor.runtime import production_api as production
+
+    base = Foundation(database=object(), provider=object(), authentication=object())  # type: ignore[arg-type]
+    off = production.decision_parts(base, api(api_document()))
+    assert off.decision_providers is None and off.decision_daily_cost_cap == 1.0
+    key_file = tmp_path / "openrouter_api_key"
+    key_file.write_text("sk-or-synthetic-0123456789\n", encoding="ascii")
+    assert str(load_jev_key(key_file)) == "JevKey(****)"
+    for bad in ("short", "has space in it", ""):
+        key_file.write_text(bad, encoding="ascii")
+        with pytest.raises(ValueError, match="Decision provider key"):
+            load_jev_key(key_file)
+    with pytest.raises(ValueError, match="key file required"):
+        load_jev_key(tmp_path / "missing")
+    key_file.write_text("sk-or-synthetic-0123456789", encoding="ascii")
+    on = api(
+        api_document(
+            decision_provider_key="/run/secrets/openrouter_api_key", decision_daily_cost_cap=2.5
+        )
+    )
+    loaded: list[Path] = []
+
+    def load(path: Path) -> object:
+        loaded.append(path)
+        return load_jev_key(key_file)
+
+    offered = production.decision_parts(base, on, load)
+    assert loaded == [Path("/run/secrets/openrouter_api_key")]
+    assert offered.decision_daily_cost_cap == 2.5
+    assert offered.decision_providers is not None
+    provider = offered.decision_providers(ORG)
+    assert isinstance(provider, JevProvider)
+    assert offered.decision_providers(UUID(int=7)) is provider
+    assert "sk-or-synthetic" not in repr(offered)
 
 
 def test_metrics_are_off_unless_the_token_file_is_named() -> None:
