@@ -36,6 +36,8 @@ from typing import Final, Literal, Protocol
 from urllib.parse import urlsplit
 from uuid import UUID
 
+from emailmonitor.reach.provider_hosts import SERVICE_ONLY_HOSTS
+
 PRODUCT_TOKEN: Final = "AuthorRelay"
 DEFAULT_INTERVAL_SECONDS: Final = 2.0
 MAX_CRAWL_DELAY_SECONDS: Final = 60.0
@@ -100,6 +102,13 @@ class HostPolicyError(ValueError):
 
 
 def normalise_host(host: str) -> str:
+    value = _exact_host(host)
+    if value in SERVICE_ONLY_HOSTS:
+        raise HostPolicyError("A service host, not a publisher host")
+    return value
+
+
+def _exact_host(host: str) -> str:
     value = host.strip().lower().rstrip(".")
     try:
         ipaddress.ip_address(value.strip("[]"))
@@ -176,8 +185,9 @@ def load_proxy_allowlist(lines: Iterable[str]) -> frozenset[str]:
     for line in lines:
         entry = line.strip()
         if entry and not entry.startswith("#"):
-            hosts.add(normalise_host(entry))
-    return frozenset(hosts)
+            hosts.add(_exact_host(entry))
+    # Service hosts (Jev, Microsoft 365) share the proxy list but are never pages.
+    return frozenset(hosts - SERVICE_ONLY_HOSTS)
 
 
 @dataclass

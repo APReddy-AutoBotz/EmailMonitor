@@ -10,6 +10,12 @@
 - A customer can now be switched live, so its campaign mail, digests and acknowledgements may go beyond its seed addresses. Only the deployment operator can do this, with `provision go-live` and a reference to the owner's go-ahead. It can't be changed or undone from the app. Suppression, pacing and every other check still apply.
 - No customer is live yet. Until one is switched live, sending stays limited to seed addresses, as before.
 
+## Microsoft 365 mailboxes can be connected (document 106)
+
+- Owners and admins can now enter their organisation's Microsoft 365 app on the Settings screen, and sign each Microsoft 365 mailbox in with Microsoft. After signing in, the browser shows whether the mailbox was connected, and why not if it wasn't.
+- The server reaches only Microsoft's sign-in and mail hosts, through the outbound proxy. The owner approved both hosts on 2026-12-12. The operator switches this on with `provision api --microsoft-mail`.
+- Nothing is sent from these mailboxes yet. Sending comes with the sending dispatcher.
+
 ## Jev can be switched on for reply decisions (WP-5.2b, document 103)
 
 - The owner approved sending minimised reply text to Jev on 2026-12-12. The egress proxy now allows `openrouter.ai`, and the API can offer Jev once the operator adds the OpenRouter key and runs `provision api --decision-provider`.

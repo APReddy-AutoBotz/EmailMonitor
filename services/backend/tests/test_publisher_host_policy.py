@@ -224,10 +224,10 @@ def test_unapproved_host_is_never_fetched_by_policy_or_proxy() -> None:
     narrow.approvals = approvals
     assert narrow.admit(tenant, url("/a", OTHER)).refusal is Refusal.HOST_NOT_IN_PROXY_ALLOWLIST
     assert fixtures.calls == [] and narrow_calls.calls == []
-    # The shipped proxy allow list holds exactly the D2 publisher hosts (owner,
-    # 2026-12-06) besides Europe PMC and Crossref (owner, 2026-12-09) and the Jev
-    # decision provider (owner, 2026-12-12; not a publisher host, so no tenant can
-    # approve it for fetching); conditional and refused hosts are absent.
+    # For page fetching, the shipped proxy allow list holds exactly the D2 publisher
+    # hosts (owner, 2026-12-06) besides Europe PMC and Crossref (owner, 2026-12-09).
+    # The service hosts on it (Jev, Microsoft 365; owner, 2026-12-12) are left out, and
+    # no tenant can approve one; conditional and refused hosts are absent.
     shipped = load_proxy_allowlist(
         (ROOT / "deploy/compose/egress-proxy/allowlist.txt")
         .read_text(encoding="utf-8")
@@ -241,7 +241,6 @@ def test_unapproved_host_is_never_fetched_by_policy_or_proxy() -> None:
             "journals.plos.org",
             "www.beilstein-journals.org",
             "www.scielo.br",
-            "openrouter.ai",
         }
     )
     assert shipped.isdisjoint(
@@ -300,3 +299,14 @@ def test_user_agent_needs_a_configured_contact() -> None:
     assert agent == (
         "AuthorRelay/0.1 (academic contact research; +https://operator.example.test/contact)"
     )
+
+
+def test_service_hosts_can_never_be_approved_as_publisher_hosts() -> None:
+    from emailmonitor.fetching.publisher_policy import HostPolicyError, normalise_host
+    from emailmonitor.monitor.jev_transport import JEV_HOST
+    from emailmonitor.reach.provider_hosts import MICROSOFT_HOSTS, SERVICE_ONLY_HOSTS
+
+    assert JEV_HOST in SERVICE_ONLY_HOSTS and MICROSOFT_HOSTS <= SERVICE_ONLY_HOSTS
+    for host in sorted(SERVICE_ONLY_HOSTS):
+        with pytest.raises(HostPolicyError):
+            normalise_host(host.upper() + ".")
