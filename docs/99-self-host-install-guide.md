@@ -86,11 +86,11 @@ Migrations only go forward (every `downgrade()` raises). The application refuses
 * The worker and publisher write JSON lines to standard error with counts and reason codes only (document 95). Collect them with the host's log driver.
 * **Metrics (optional, off by default).** The API can serve Prometheus-format counts at `https://<public origin>/metrics`:
   1. `python -m emailmonitor.runtime.provision metrics-token --secrets <folder>` creates `metrics_token` (64 random characters, mode 0600). It never overwrites an existing token.
-  2. Provision `api.json` again (`provision tenant ...`), so it names the token.
+  2. Add `"metrics_token": "/run/secrets/metrics_token"` to `api.json`. A first `provision tenant` run with `--identity-file` adds it by itself when the token file already exists. `provision tenant` never rewrites an existing `api.json`, so for a running install, edit the file by hand.
   3. Start with `-f compose.metrics.yaml` as well. It can be combined with `compose.mail-reading.yaml`.
   4. Point the scraper at `/metrics` with the header `Authorization: Bearer <contents of metrics_token>`.
 
-  It reports `emailmonitor_build_info` (version), `emailmonitor_ready` (the same check as `/readyz`), `emailmonitor_uptime_seconds` and `emailmonitor_http_requests_total` by method and status class (`2xx`, `4xx`...). It records no paths, organizations, people or message content. Without the token the address answers 404 like any unknown path, and every answer is marked `no-store`. To rotate the token, delete the file, run steps 1 and 2 again, restart the API and update the scraper. To switch metrics off, delete the token file, provision `api.json` again and start without `compose.metrics.yaml`.
+  It reports `emailmonitor_build_info` (version), `emailmonitor_ready` (the same check as `/readyz`), `emailmonitor_uptime_seconds` and `emailmonitor_http_requests_total` by method and status class (`2xx`, `4xx`...). It records no paths, organizations, people or message content. Without the token the address answers 404 like any unknown path, and every answer is marked `no-store`. To rotate the token, delete the file, run step 1 again, restart the API and update the scraper. To switch metrics off, remove `metrics_token` from `api.json` and start without `compose.metrics.yaml`.
 
 ## Lifecycle dry run in CI
 

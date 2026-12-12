@@ -2,7 +2,7 @@
 
 - The API can now serve a small set of health numbers at `/metrics` for a monitoring tool such as Prometheus: the running version, whether the database is ready, uptime, and request counts by method and result class (for example "GET, 2xx").
 - It records no addresses, organizations, people or message content.
-- It is off by default. An operator turns it on by creating a token once (`provision metrics-token`), provisioning again and starting with `compose.metrics.yaml`. Only a request with that token gets an answer; anyone else gets "not found". The steps are in document 99.
+- It is off by default. An operator turns it on by creating a token once (`provision metrics-token`), naming it in `api.json` and starting with `compose.metrics.yaml`. Only a request with that token gets an answer; anyone else gets "not found". The steps are in document 99.
 
 ## A Manager role for approving campaigns (document 109)
 

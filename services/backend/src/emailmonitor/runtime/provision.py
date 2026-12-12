@@ -278,8 +278,8 @@ def provision_mail_key(out: Path) -> dict[str, object]:
 
 def provision_metrics_token(out: Path) -> dict[str, object]:
     """Create the bearer token for ``/metrics`` once (WP-7.1, document 99). Never
-    overwrites; to rotate it, delete the file, run this again, re-provision
-    ``api.json`` and update the scraper."""
+    overwrites; to rotate it, delete the file, run this again, restart the API and
+    update the scraper."""
     write_secret(out / "metrics_token", secrets.token_urlsafe(48) + "\n")
     return {"written": ["metrics_token"]}
 
