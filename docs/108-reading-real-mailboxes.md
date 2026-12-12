@@ -31,13 +31,13 @@ The owner approved M1 to M4 on 2026-12-11. These steps are built; the operator r
 
 1. **Mail host:** add the test mailbox's IMAP host name to `deploy/compose/egress-proxy/approved-mail-hosts.txt`, then run `scripts/deploy/generate_egress_allowlist.py`. This rewrites `mail-allowlist.txt`. In `squid.conf`, port 993 is open only to names on that list (`imaps_port` with `mail_hosts`), and web hosts stay on port 443 only.
 2. **Key:** run `python -m emailmonitor.runtime.provision mail-key --secrets <folder>` once. It writes 32 random bytes as hex to `mailbox_master_key` and never overwrites the file, because stored logins can only be opened with the key that sealed them.
-3. **Configuration:** provision `api.json` with `--mail-reading`. It records `mailbox_master_key` when the key file exists. With the key but without `--mail-reading`, owners can store mailbox logins, but nothing is checked or read.
+3. **Configuration:** run `provision api --mail-reading` (document 95, step 6) to write `api.json` again. It records `mailbox_master_key` when the key file exists. With the key but without `--mail-reading`, owners can store mailbox logins, but nothing is checked or read.
 4. **Compose:** add `-f compose.mail-reading.yaml`, which mounts the key into the API container. Without it, the API has no key.
 5. **First check:** set up the test mailbox. Its setup check logs in to IMAP only, through the proxy, and opens no SMTP connection (M3). Press "Check now" once and look at the Inbox screen. Only then enable its 10-minute schedule.
 
 ## Switching it off
 
-- Provision `api.json` without `--mail-reading`, or start without `compose.mail-reading.yaml`, and restart. "Check now" and the schedule then answer "Reading mail is not switched on".
+- Run `provision api` without `--mail-reading`, or start without `compose.mail-reading.yaml`, and restart. "Check now" and the schedule then answer "Reading mail is not switched on".
 - Or remove a host from `approved-mail-hosts.txt` and regenerate: that mailbox's checks fail with `egress_proxy_refused` and nothing else changes.
 - Turning off a mailbox's schedule stops its automatic checks only.
 

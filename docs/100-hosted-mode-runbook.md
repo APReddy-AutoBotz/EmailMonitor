@@ -10,7 +10,7 @@ Each customer is one organisation, or tenant. Every table carries `organization_
 
 1. **Agree terms.** Agree the plan, the included usage and the support terms in writing. Prices, invoices and payment are outside the product: `billing_implemented` stays false.
 2. **Create the organisation and its owner.** The customer's first owner signs in once. Then run `bootstrap` with their identity provider `subject` and the organisation name and region (document 95, step 4).
-3. **Create the tenant services.** Run `provision tenant --organization <id>` (document 95, step 5). Add the tenant to `api.json` `bindings` and restart `api`.
+3. **Create the tenant services.** Run `provision tenant --organization <id>` (document 95, step 5). Then run `provision api` (document 95, step 6) and restart `api`. It binds every active tenant, so nothing in `bindings` is edited by hand.
 4. **Set entitlements.** As owner, `PATCH /organizations/{id}/configuration` sets `entitlements` and `branding`. The entitlements are `monthly_resolution_units`, `max_running_jobs`, `max_articles_per_job`, `exports_enabled` and the parallel limits.
 5. **Hand over the customer's own approvals.** Live sources, publisher hosts, mailboxes, sending (go-live), the external decision provider and the digest are each switched on by the customer's owner or admin in their own organisation. The service operator never switches them on for a customer. Each needs the approvals in document 93.
 6. **Invite members.** The customer's owner adds members with the least role that fits: owner, admin, data steward, operator, reviewer or viewer.
@@ -42,13 +42,12 @@ The statement holds counts only: no addresses, no message text and no article da
 
 1. Give the customer their exports and the final usage statement.
 2. Their owner deletes content through the lifecycle routes (`/privacy/deletions`, then purge), or the organisation is closed under the existing lifecycle rules (document 43).
-3. Revoke the tenant's worker and publisher logins. Remove the tenant from `api.json` `bindings`.
+3. Revoke the tenant's worker and publisher logins and mark its service principals inactive (or close the organisation). Run `provision api` and restart `api`: a tenant without active principals is left out.
 4. Old backups keep the data until they expire. State the backup retention period in the contract.
 
 ## Not done (WP-7.2)
 
 * Invoices, prices, taxes and payment (out of scope, document 15).
 * Self-service sign-up. Onboarding is run by the owner.
-* One API serving many tenants without editing `bindings` by hand.
 * Alerts when a tenant nears its included usage.
 * A screen for the statement (the API and CSV are ready).
