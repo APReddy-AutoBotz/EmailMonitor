@@ -1,3 +1,8 @@
+## A warning before the monthly allowance runs out (WP-7.2)
+
+- The Dashboard and Usage screens now show a warning once 80% of the organisation's monthly article-resolution allowance is used, and an alert when it is used up. Both give the date it resets (the first day of the next month, UTC).
+- Every member sees it. The app already refused new articles at the limit; now people can see the limit coming. No limit has changed.
+
 ## One API serves every active customer without hand edits (WP-7.2)
 
 - A new `provision api` command writes the API configuration again for every active customer organisation, so adding or removing a customer no longer means editing the bindings by hand. It creates no logins, keeps the sign-in settings, and keeps the replaced file as `api.json.previous`.
