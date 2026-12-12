@@ -1,3 +1,8 @@
+## See the monthly usage statement on the Usage screen (WP-7.2)
+
+- Owners, admins and managers can now open the monthly usage statement on the Usage screen. Choose one of the last 12 months (UTC) to see the counts of jobs, emails, digests, inbound messages and decision-provider use, and download it as CSV.
+- It shows counts only, no message or contact content. Prices, invoices and payment are still not built.
+
 ## A Manager role for approving campaigns (document 109)
 
 - Owners and admins can now give a member the Manager role. A manager approves campaigns, sets up and sends the manager digest, and reads the monthly usage statement. Like every member, a manager also reads results, the dashboard and the inbox.
