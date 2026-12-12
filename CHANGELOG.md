@@ -1,3 +1,8 @@
+## A warning before the monthly allowance runs out (WP-7.2)
+
+- The Dashboard and Usage screens now show a warning once 80% of the organisation's monthly article-resolution allowance is used, and an alert when it is used up. Both give the date it resets (the first day of the next month, UTC).
+- Every member sees it. The app already refused new articles at the limit; now people can see the limit coming. No limit has changed.
+
 ## Reply decision settings on the Inbox screen (WP-5.2)
 
 - The Inbox screen now shows how replies are sorted: rules only, or the external provider (Jev). It also shows the data notice exactly as the server holds it, when the notice was acknowledged, and this month's external decisions, tokens and cost.

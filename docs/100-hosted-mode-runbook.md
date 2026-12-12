@@ -50,5 +50,5 @@ The statement holds counts only: no addresses, no message text and no article da
 * Invoices, prices, taxes and payment (out of scope, document 15).
 * Self-service sign-up. Onboarding is run by the owner.
 * One API serving many tenants without editing `bindings` by hand.
-* Alerts when a tenant nears its included usage.
+* Alerts outside the app (email or chat) when a tenant nears its included usage. The Dashboard and Usage screens show it in the app.
 * A screen for the statement (the API and CSV are ready).

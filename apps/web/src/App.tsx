@@ -11,6 +11,7 @@ import { Templates } from './templates'
 import { DigestPanel } from './digest'
 import { DecisionSettingsPanel } from './decisionSettings'
 import { UsageStatementPanel } from './usageStatement'
+import { UsageAlert } from './usageAlert'
 import { AttentionQueue, ReplyDashboard } from './replies'
 import { InboxScreen } from './inbox'
 import { Campaigns } from './campaigns'
@@ -105,6 +106,7 @@ function Workspace(props: WorkspaceProps) {
     } }
   return <div className="shell"><nav aria-label="Workspace">{screens.map(item => <button key={item} aria-current={item === props.screen ? 'page' : undefined} onClick={() => { setExportSelection(undefined); props.setScreen(item); props.setNotice('') }}>{item}</button>)}</nav><main id="main" className="workspace" aria-busy={!!props.busy}><div className="workspace-heading"><div><p className="eyebrow">{props.membership.role.replaceAll('_', ' ')} · {props.scope.organization}</p><Load resource={organization}>{org => <h2>{org.display_name}</h2>}</Load><h3>{props.screen}</h3>{brand.label && <p className="tenant-brand">{brand.label}</p>}</div><button onClick={props.refresh}>Refresh current view</button></div>
     {props.busy && <p role="status">{props.busy}…</p>}{props.notice && <p role="status" className="notice">{props.notice}</p>}
+    {(props.screen === 'Dashboard' || props.screen === 'Usage') && <UsageAlert context={context} />}
     {props.screen === 'Dashboard' && <Dashboard context={context} navigate={props.setScreen} />}
     {props.screen === 'Dashboard' && <ReplyDashboard context={context} />}
     {props.screen === 'Dashboard' && <AttentionQueue context={context} />}
