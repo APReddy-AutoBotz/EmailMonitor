@@ -12,6 +12,7 @@ import sys
 from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
@@ -223,6 +224,66 @@ PDF_MIGRATION_DIGESTS = {
     "scanned.pdf": "a1c762aad46bd8f0eda32a51dee4d8026ac7800c38b4e1f04578d5d9ee98d089",
     "wrapped.pdf": "ee5449815873cca0eca7e919b340d0598b1863f4bf439a9b4eef14fae6b893fb",
 }
+
+
+def without_monthly_limit_delta(
+    before: dict[str, list[tuple[object, ...]]],
+    after: dict[str, list[tuple[object, ...]]],
+) -> dict[str, list[tuple[object, ...]]]:
+    """Put back exactly what 0066 changed: the old 5,000 maximum became 50,000.
+
+    A row that differs in any other way stays different and fails the history check.
+    """
+    table = "tenant_configuration"
+    old = {json.loads(str(row[0]))["organization_id"]: row for row in before[table]}
+    rows: list[tuple[object, ...]] = []
+    for row in after[table]:
+        upgraded = json.loads(str(row[0]))
+        original = old.get(upgraded["organization_id"], row)
+        expected = json.loads(str(original[0]))
+        if expected["configuration"]["entitlements"]["monthly_resolution_units"] == 5000:
+            expected["configuration"]["entitlements"]["monthly_resolution_units"] = 50_000
+            expected["revision"] += 1
+            assert datetime.fromisoformat(upgraded["updated_at"]) > datetime.fromisoformat(
+                expected["updated_at"]
+            )
+            expected["updated_at"] = upgraded["updated_at"]
+        rows.append(original if upgraded == expected else row)
+    return {**after, table: rows}
+
+
+def configuration_row(units: int, revision: int, updated: str, jobs: int = 2) -> tuple[str]:
+    value = {
+        "organization_id": "org",
+        "revision": revision,
+        "configuration": {
+            "entitlements": {"max_running_jobs": jobs, "monthly_resolution_units": units}
+        },
+        "updated_at": updated,
+    }
+    return (json.dumps(value),)
+
+
+def test_monthly_limit_delta_hides_only_the_documented_change() -> None:
+    early, late = "2026-12-22T14:35:34.52+00:00", "2026-12-22T14:35:34.522122+00:00"
+    before: dict[str, list[tuple[object, ...]]] = {
+        "tenant_configuration": [configuration_row(5000, 1, early)]
+    }
+    moved: dict[str, list[tuple[object, ...]]] = {
+        "tenant_configuration": [configuration_row(50_000, 2, late)]
+    }
+    assert without_monthly_limit_delta(before, moved) == before
+    other: dict[str, list[tuple[object, ...]]] = {
+        "tenant_configuration": [configuration_row(50_000, 2, late, jobs=3)]
+    }
+    assert without_monthly_limit_delta(before, other) == other
+    lower: dict[str, list[tuple[object, ...]]] = {
+        "tenant_configuration": [configuration_row(100, 1, early)]
+    }
+    raised: dict[str, list[tuple[object, ...]]] = {
+        "tenant_configuration": [configuration_row(50_000, 2, late)]
+    }
+    assert without_monthly_limit_delta(lower, raised) == raised
 
 
 def assert_pdf_upgrade_history(
@@ -692,7 +753,10 @@ def test_actual_fresh_and_populated_upgrade_schema_acl_rls_equivalence(
                 ).scalar_one()
                 if target is migration_pair.upgraded:
                     assert_pdf_upgrade_history(
-                        migration_pair.before, without_open_access_delta(history(c))
+                        migration_pair.before,
+                        without_monthly_limit_delta(
+                            migration_pair.before, without_open_access_delta(history(c))
+                        ),
                     )
                     for table in ("admission_requests", "source_resource_requests"):
                         assert (
