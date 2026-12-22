@@ -58,4 +58,19 @@ The owner approved using the service for searches started in the app, and a mont
 * **People still decide.** Contacts stay "needs review" until a person accepts them.
 * **Monthly limit:** the highest value and the default are now 50,000. Organizations at exactly 5,000 move to 50,000 when the migration runs; a lower limit that someone chose stays. One search still reads at most 500 articles. At the trial's yield, 50,000 articles is about 66,000 contacts before accuracy is checked (calculated).
 
-**Known gaps:** the app has no screen for approving a live source policy; it is done through the API, or by the live acceptance command, whose policy lasts one day. The operator steps are in [document 95](95-compose-deployment-runbook.md).
+## Speed in the app, 2026-12-22
+
+One search on the owner's PC (myocardial infarction, 25 articles, approved by the owner): all 25 read, 40 contacts, all waiting for review, no back-off. It took 208 seconds, about 8.3 seconds per article against 1 second in the trial. Of the measured time, downloading was 13 % and saving the author and address matches was the largest single part, about 60 seconds.
+
+Two causes were found, and migration `0067_faster_article_saves` changes both:
+
+* **Every row repeated the same authority check.** An article with many authors gives a few hundred rows, and each one checked the session, job, policy and source again. Now `fill_association_batch` runs that check before the first row and again when the batch is sealed, in one transaction that locks the parent rows. Each row is still compared with the stored snapshot. The single check applies only to rows inserted by the database owner's own function; the app and the worker cannot act as that role, and rows they insert directly are still checked one by one. Reviews keep every check.
+* **Waiting articles were sent to the queue again every five seconds.** 26 articles were sent 158 times. An expired article is still sent again at once, and so is everything waiting when none of the company's articles is being worked on. While work goes on, a job repeats at most 20 messages in 30 seconds, whatever its size. If a message is lost while other articles are being read, it can now take longer than five seconds to come back.
+
+The check of a live search address also used a slow pattern, about 1.5 seconds for 301 addresses and now about 3 milliseconds. It accepts the same addresses.
+
+**Measured on a synthetic article with 14 authors, in the development database:** 1.4 seconds before, 0.6 seconds after. **Not measured yet:** a real search after this change, so the new time per article is not known.
+
+## Known gaps
+
+The app has no screen for approving a live source policy; it is done through the API, or by the live acceptance command, whose policy lasts one day. The operator steps are in [document 95](95-compose-deployment-runbook.md).
