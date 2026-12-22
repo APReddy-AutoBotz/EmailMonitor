@@ -1,3 +1,7 @@
+## The article reader starts again after an update
+
+- Since images carry a release version, the isolated part that reads live articles refused to start, so live searches could not work on an updated installation. It now accepts the version and still refuses every other application setting.
+
 ## App searches can read articles from the PubMed Central download service
 
 - Searches started in the app can now read articles from PubMed Central's free download service, which was much faster in our trial. It stays off for a company until the operator sets it up and an owner or admin approves a source policy that names it. Speed in the app has not been measured yet.

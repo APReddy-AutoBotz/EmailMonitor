@@ -32,7 +32,7 @@ import stat
 import sys
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -222,6 +222,21 @@ def serve_once(root: Path) -> int:
     return answered
 
 
+# The application image carries its release version (document 99). Nothing else that the
+# application configures may reach the parser, and the value must look like a version.
+IMAGE_VERSION = "EM_VERSION"
+_VERSION_VALUE = re.compile(r"[0-9A-Za-z][0-9A-Za-z.-]{0,63}")
+
+
+def environment_ready(environment: Mapping[str, str]) -> bool:
+    """No database, broker or worker configuration may reach the parser."""
+    return all(
+        name == IMAGE_VERSION and _VERSION_VALUE.fullmatch(value) is not None
+        for name, value in environment.items()
+        if name.startswith("EM_")
+    )
+
+
 def isolation_ready() -> bool:
     """Kernel-visible checks the parser container must pass before it reads any request."""
     try:
@@ -235,8 +250,7 @@ def isolation_ready() -> bool:
             and sorted(p.name for p in Path("/sys/class/net").iterdir()) == ["lo"]
             and int(fields["CapEff"].strip(), 16) == 0
             and fields["NoNewPrivs"].strip() == "1"
-            # No database, broker or worker configuration may reach the parser.
-            and not any(key.startswith("EM_") for key in os.environ)
+            and environment_ready(os.environ)
         )
     except Exception:
         return False
