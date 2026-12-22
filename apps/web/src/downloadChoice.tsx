@@ -46,7 +46,7 @@ export function DownloadChoiceField({ zone, change }: { zone: string; change: (p
     <option value="everything">Everything</option><option value="new">Only new contacts (not in an earlier file)</option><option value="today">Found today</option><option value="dates">Choose dates</option>
   </select></label>
     {choice === 'dates' && <><label>Found from<input type="date" required value={from} onChange={event => apply('dates', event.target.value, to)} /></label><label>Found up to and including<input type="date" required min={from} value={to} onChange={event => apply('dates', from, event.target.value)} /></label></>}
-    {choice === 'new' && <p>A contact counts as new until it is in a file, even if nobody downloaded that file. Files are kept for up to 24 hours, so save each one. To get contacts from a lost file again, choose dates.</p>}
+    {choice === 'new' && <p>A contact counts as new until it is in a file for any of your journals, even if nobody downloaded that file. Files are kept for up to 24 hours, so save each one. To get contacts from a lost file again, choose dates.</p>}
     {(choice === 'today' || choice === 'dates') && <p>Days follow your organization's time zone ({zone}).</p>}
   </div>
 }

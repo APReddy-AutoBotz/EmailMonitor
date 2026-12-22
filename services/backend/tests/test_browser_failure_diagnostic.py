@@ -142,6 +142,33 @@ def test_capture_precedes_cleanup_and_preserves_original_exception(cleanup_repla
     assert "private" not in snapshot.model_dump_json()
 
 
+def test_a_crashed_page_is_recorded_although_it_is_not_closed() -> None:
+    receiver = cast(asyncio.Task[Any], SimpleNamespace(done=lambda: False))
+    channel = cast(guest.Channel, SimpleNamespace(admitted=0, request_limit_refused=False))
+    for crashed in (False, True):
+        capture = guest.BrowserFailureCapture(receiver, channel)
+        capture.page = SimpleNamespace(is_closed=lambda: False)
+        if crashed:
+            capture.crashed(capture.page)
+        error = Error("private: Target crashed")
+        capture.record(error)
+        trace = capture.result(error)
+        assert trace is not None and trace.page_closed is False
+        assert trace.page_crashed is crashed
+        assert "private" not in trace.model_dump_json()
+
+
+def test_the_container_memory_counters_are_optional(tmp_path: Path) -> None:
+    from operator_ui_protocol import cgroup_memory
+
+    assert cgroup_memory(tmp_path) == {}
+    (tmp_path / "memory.peak").write_text("536870912\n", encoding="ascii")
+    (tmp_path / "memory.events").write_text("low 0\noom 2\noom_kill 1\n", encoding="ascii")
+    assert cgroup_memory(tmp_path) == {"memory_peak_mib": 512, "oom_kills": 1}
+    (tmp_path / "memory.peak").write_text("max\n", encoding="ascii")
+    assert cgroup_memory(tmp_path) == {"oom_kills": 1}
+
+
 def test_cause_is_classified_without_its_value() -> None:
     receiver = cast(asyncio.Task[Any], SimpleNamespace(done=lambda: True))
     channel = cast(guest.Channel, SimpleNamespace(admitted=0, request_limit_refused=False))

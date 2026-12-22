@@ -139,6 +139,20 @@
       "title": "Layout",
       "type": "string"
     },
+    "journal_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Only contacts and articles collected by searches for this journal of the company.",
+      "title": "Journal Id"
+    },
     "found_from": {
       "anyOf": [
         {

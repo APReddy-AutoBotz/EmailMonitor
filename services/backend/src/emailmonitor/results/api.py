@@ -58,6 +58,7 @@ def result_router(
         item_id: UUID | None = None,
         paper_doi: str | None = Query(default=None, max_length=256),
         source_id: ResultSource | None = None,
+        journal_id: UUID | None = None,
         state: Annotated[
             list[Literal["accepted", "needs_review", "unmatched", "rejected"]] | None, Query()
         ] = None,
@@ -72,6 +73,7 @@ def result_router(
                 item_id=item_id,
                 paper_doi=paper_doi,
                 source_id=source_id,
+                journal_id=journal_id,
                 states=tuple(state) if state is not None else ("accepted",),
                 author_target=author_target,
                 query=query,
@@ -94,6 +96,7 @@ def result_router(
         item_id: UUID | None = None,
         paper_doi: str | None = Query(default=None, max_length=256),
         source_id: ResultSource | None = None,
+        journal_id: UUID | None = None,
         article_outcome_presence: ArticleOutcomePresence = "all",
         cursor: str | None = Query(default=None, max_length=2048),
         limit: int = Query(default=50, ge=1, le=200),
@@ -107,6 +110,7 @@ def result_router(
                 item_id=item_id,
                 paper_doi=paper_doi,
                 source_id=source_id,
+                journal_id=journal_id,
                 article_outcome_presence=article_outcome_presence,
             )
         except ValueError as error:

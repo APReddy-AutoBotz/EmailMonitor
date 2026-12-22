@@ -48,6 +48,8 @@ class ArticleSelection(BaseModel):
     # Document 111: when the article was read, from (inclusive) and to (exclusive).
     found_from: datetime | None = None
     found_to: datetime | None = None
+    # Document 112: only what searches for this journal of the company collected.
+    journal_id: UUID | None = None
 
     @field_validator("found_from", "found_to", mode="before")
     @classmethod
@@ -99,7 +101,7 @@ class ArticleSelection(BaseModel):
             document.pop("item_id", None)
         if document.get("article_outcome_presence") == "all":
             document.pop("article_outcome_presence", None)
-        for key in ("found_from", "found_to"):
+        for key in ("found_from", "found_to", "journal_id"):
             if document.get(key) is None:
                 document.pop(key, None)
         return document
@@ -310,6 +312,7 @@ class ExportInput(ArticleSelection):
             query=self.query,
             found_from=self.found_from,
             found_to=self.found_to,
+            journal_id=self.journal_id,
         )
 
 
@@ -339,6 +342,7 @@ class ExportState(Record):
     # New contacts beyond a full file; they stay new for the next one.
     more_contacts: bool = False
     article_outcomes: int = Field(ge=0, le=2000)
+    journal_id: UUID | None = None
     created_at: datetime
     expires_at: datetime
     synthetic: Literal[True] = True

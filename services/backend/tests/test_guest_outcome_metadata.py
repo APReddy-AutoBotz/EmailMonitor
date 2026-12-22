@@ -109,6 +109,9 @@ def test_precleanup_browser_failure_is_bounded_and_preserves_primary(output: Pat
                     receiver_done=False,
                     admitted=1,
                     cleanup_replaced=False,
+                    page_crashed=True,
+                    oom_kills=1,
+                    memory_peak_mib=512,
                 ),
             )
         )
@@ -124,7 +127,10 @@ def test_precleanup_browser_failure_is_bounded_and_preserves_primary(output: Pat
     later_success()
     lines = output.read_text().splitlines()
     assert len(lines) == 2 and lines[0] == lines[1]
-    assert "-browser_playwright_timeout.none.main.1739.100.1.0" in lines[0]
+    assert (
+        "-browser_playwright_timeout.none.main.1739.100.1.0.0.crash_1.oom_1.peak_512.pidsmax_u"
+        in lines[0]
+    )
     assert "private" not in lines[0]
 
 

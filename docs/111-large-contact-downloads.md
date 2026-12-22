@@ -1,6 +1,6 @@
 # 111 — Large contact downloads
 
-**Status:** In review, 2026-12-22. Work package WP-3.2, part 5 (NR-F10, NR-F12).
+**Status:** Merged in #185, 2026-12-22. Work package WP-3.2, part 5 (NR-F10, NR-F12).
 
 Publishers collect hundreds of contacts per journal per day and work from an Excel or CSV file. This document records what stopped large files, what changed, and what is still limited.
 
@@ -30,4 +30,4 @@ Publishers collect hundreds of contacts per journal per day and work from an Exc
 - **Two people creating a "new only" file at the same moment can get the same contacts.**
 - **The export worker holds the shared admission lock while it checks a file**, about 5 seconds each for claim and finish at 2,000 contacts. Other background work may wait or retry in that time.
 - **The article list has its own limit of 2,000 articles** and ignores the contact choice. The screen leaves it out unless "Everything" is chosen or it is switched on.
-- Reading speed, the monthly article limit and a file per journal are separate work.
+- Reading speed and the monthly article limit are separate work. A file per journal: [document 112](112-searches-per-journal.md).

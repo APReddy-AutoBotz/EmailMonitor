@@ -188,6 +188,15 @@ class Trace:
                 f"-browser_{browser_value.exception}.{browser_value.cause}."
                 f"{browser_value.source_function}.{line}.{flags}.{browser_value.admitted}."
                 f"{int(browser_value.cleanup_replaced)}.{int(browser_value.request_limit_refused)}"
+                f".crash_{int(browser_value.page_crashed)}"
+                + "".join(
+                    f".{name}_{'u' if value is None else value}"
+                    for name, value in (
+                        ("oom", browser_value.oom_kills),
+                        ("peak", browser_value.memory_peak_mib),
+                        ("pidsmax", browser_value.pids_limit_hits),
+                    )
+                )
             )
         suppression = "-suppression_" + self.suppression if self.suppression is not None else ""
         return (

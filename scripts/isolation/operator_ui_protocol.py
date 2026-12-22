@@ -603,6 +603,12 @@ class BrowserFailureTrace(BaseModel):
     admitted: int = Field(ge=0, le=16)
     request_limit_refused: bool = False
     cleanup_replaced: bool
+    # A crashed page stays "open" in a connected browser, so it needs its own flag. The
+    # container's counters tell a memory or task limit apart from another crash.
+    page_crashed: bool = False
+    oom_kills: int | None = Field(default=None, ge=0, le=1000000)
+    memory_peak_mib: int | None = Field(default=None, ge=0, le=1000000)
+    pids_limit_hits: int | None = Field(default=None, ge=0, le=1000000)
 
 
 ContactSuppressionPhase = Literal[
@@ -815,6 +821,32 @@ def cgroup_pids(root: Path = PRESSURE_ROOT) -> dict[str, int]:
         if len(parts) == 2 and parts[0] == "max":
             try:
                 values["pids_limit_hits"] = min(1000000, max(0, int(parts[1])))
+            except ValueError:
+                pass
+            break
+    return values
+
+
+def cgroup_memory(root: Path = PRESSURE_ROOT) -> dict[str, int]:
+    """The container's out-of-memory kills and peak memory in MiB (cgroup v2).
+
+    Missing or unreadable files give no value: the values are diagnostics only.
+    """
+    values: dict[str, int] = {}
+    try:
+        peak = int((root / "memory.peak").read_text("ascii")[:32])
+        values["memory_peak_mib"] = min(1000000, max(0, peak // 1048576))
+    except (OSError, UnicodeDecodeError, ValueError):
+        pass
+    try:
+        text = (root / "memory.events").read_text(encoding="ascii")[:1024]
+    except (OSError, UnicodeDecodeError):
+        return values
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[0] == "oom_kill":
+            try:
+                values["oom_kills"] = min(1000000, max(0, int(parts[1])))
             except ValueError:
                 pass
             break

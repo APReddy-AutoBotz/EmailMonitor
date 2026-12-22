@@ -1,3 +1,10 @@
+## Contacts and files per journal (WP-3.2)
+
+- When you start a search you can choose which of your own journals it is for. Retries, saved searches and scheduled runs keep the journal.
+- Contacts can be limited to one journal, and a download can hold one journal's contacts only. The file name and the list of files show the journal.
+- "Only new contacts" and the do-not-email list still look at the whole company, not at one journal.
+- The choice appears once your organization has added a journal in Settings.
+
 ## Large contact downloads work, and new contacts are no longer missed (WP-3.2)
 
 - A download of several hundred contacts used to stop at the database's 5-second limit. One Excel or CSV file now holds up to 2,000 contacts.
