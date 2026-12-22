@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiScope } from './client'
-import { approveCampaign, campaignInput, Campaigns, changeCampaign, contactsPath, emptyCampaignForm, seedInput, sendNext, type Campaign } from './campaigns'
+import { approveCampaign, campaignInput, Campaigns, changeCampaign, contactsPath, emptyCampaignForm, recipientCounts, seedInput, sendNext, type Campaign } from './campaigns'
 import type { Contact } from './models'
 import type { Context } from './ui'
 const org = '00000000-0000-4000-8000-000000000001'
@@ -16,7 +16,7 @@ function setup(capabilities: string[] = ['campaign.run', 'campaign.approve'], re
 describe('campaigns screen', () => {
   it('approves only after confirmation that names the template version and contacts', async () => {
     const s = setup(); approveCampaign(s.context, row)
-    expect(s.write).not.toHaveBeenCalled(); expect(s.confirm.mock.calls[0][1]).toContain('template version 3 for 2 contacts')
+    expect(s.write).not.toHaveBeenCalled(); expect(s.confirm.mock.calls[0][1]).toContain('message version 3 for 2 contacts')
     await (s.confirm.mock.calls[0][2] as () => Promise<unknown>)()
     expect(s.write).toHaveBeenCalledExactlyOnceWith(`/campaigns/${row.id}/approve`, { expected_revision: 1 })
   })
@@ -24,7 +24,7 @@ describe('campaigns screen', () => {
     const s = setup(); await changeCampaign(s.context, { ...row, state: 'approved', row_version: 2 }, 'pause')
     expect(s.write).toHaveBeenCalledExactlyOnceWith(`/campaigns/${row.id}/pause`, { expected_revision: 2 })
     const t = setup(undefined, { outcome: 'skipped_not_seed' })
-    expect(await sendNext(t.context, row)).toContain('test-only'); expect(t.refresh).toHaveBeenCalled()
+    expect(await sendNext(t.context, row)).toContain('test addresses'); expect(t.refresh).toHaveBeenCalled()
   })
   it('accepts a seed address only as typed', () => {
     expect(seedInput(' Me@Example.org ')).toBe('me@example.org')
@@ -35,18 +35,23 @@ describe('campaigns screen', () => {
     const form = { ...emptyCampaignForm, name: ' First ', template_id: 't', mailbox_id: 'm', warm_up: true }
     expect(campaignInput(form, [contact])).toEqual({ name: 'First', template_id: 't', mailbox_id: 'm', recipients: [{ batch_id: 'b1', association_id: 'a1' }], daily_cap: 100, min_gap_seconds: 45, window_start: 9, window_end: 17, time_zone: 'UTC', warm_up: true })
     expect(() => campaignInput(form, [])).toThrow('at least one')
-    expect(() => campaignInput(form, [{ ...contact, state: 'needs_review' }])).toThrow('accepted')
-    expect(() => campaignInput({ ...form, template_id: '' }, [contact])).toThrow('template')
-    expect(() => campaignInput({ ...form, daily_cap: '0' }, [contact])).toThrow('Daily cap')
+    expect(() => campaignInput(form, [{ ...contact, state: 'needs_review' }])).toThrow('confirmed')
+    expect(() => campaignInput({ ...form, template_id: '' }, [contact])).toThrow('message')
+    expect(() => campaignInput({ ...form, daily_cap: '0' }, [contact])).toThrow('Most messages a day')
     expect(() => campaignInput({ ...form, window_start: '17', window_end: '9' }, [contact])).toThrow('end after')
     expect(contactsPath(' 00000000-0000-4000-8000-000000000009 ')).toContain('state=accepted')
     expect(contactsPath('00000000-0000-4000-8000-000000000009')).toContain('job_id=00000000-0000-4000-8000-000000000009')
   })
   it('explains the warm-up refusal', async () => {
     const t = setup(undefined, { outcome: 'warm_up_cap_reached' })
-    expect(await sendNext(t.context, row)).toContain('warming up')
+    expect(await sendNext(t.context, row)).toContain('new mailbox')
   })
-  it('loads nothing until asked', () => {
-    expect(renderToStaticMarkup(<Campaigns context={setup().context} />)).toContain('Show campaigns')
+  it('lists campaigns at once and keeps the form closed', () => {
+    const html = renderToStaticMarkup(<Campaigns context={setup().context} />)
+    expect(html).toContain('New campaign'); expect(html).not.toContain('Save campaign for approval'); expect(html).toContain('must approve it first')
+    expect(renderToStaticMarkup(<Campaigns context={setup([]).context} />)).not.toContain('New campaign')
+  })
+  it('says the counts in plain words', () => {
+    expect(recipientCounts({ pending: 2, skipped_suppressed: 1 })).toBe('2 waiting, 1 skipped (do not contact)')
   })
 })

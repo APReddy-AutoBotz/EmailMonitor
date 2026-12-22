@@ -1,6 +1,6 @@
 # 114 — Clearer app: menu, Home and wording
 
-**Status:** Part 1 merged in #188, part 2 in review, 2026-12-22. Work package WP-3.2, parts 7 and 8 (screens, and one field in the list of searches).
+**Status:** Part 1 merged in #188, part 2 merged in #190, part 3 in review, 2026-12-22. Work package WP-3.2, parts 7 to 9 (screens, and one field in the list of searches).
 
 The owner found the app confusing and asked what the flow is. A mockup was agreed first, with navy kept as the main colour and deep orange or amber as the second one.
 
@@ -18,6 +18,13 @@ The owner found the app confusing and asked what the flow is. A mockup was agree
 - **Contacts.** All contacts, To check, the proof dialog and Downloads are in plain words. Limits stay on the screen, for example that a mailbox was not tested and that finding an address does not mean you may email it.
 - **Loading.** The goal and time panels say that they are loading. Before, they said the data could not be read.
 
+## Part 3
+
+- **Email.** Two steps in order: write a message, then send it to contacts. Both lists load at once and the forms open from a button. A preview is made by choosing a confirmed contact instead of typing two IDs. A new campaign chooses a search by its topic instead of a typed job ID, and choices stay while you page through its contacts. No address can be typed for a campaign, as before.
+- **Replies.** Replies to answer come first and load at once, and each one can be read there. Then come all messages (the last 7 days at once), the numbers, the summary email for managers and how replies are sorted.
+- **Limits that stay on the screen.** An owner or admin approves a campaign before anything is sent; only your own test addresses get email until go-live; "Send one message" sends one message and the rest are not sent by themselves; the app never follows what a message says and does not answer anyone.
+- **Demo.** The demo server returns made-up messages, campaigns and replies, so these pages can be looked at. It cannot send or save.
+
 ## What people still see
 
 - The demo notice and the name of the active organization are on every screen.
@@ -33,7 +40,7 @@ The isolated browser tests open pages with `open_screen`, which uses the keyboar
 
 ## Not done yet
 
-- The inside of Email, Replies, Settings and Open access articles.
+- The inside of Settings and Open access articles.
 - Inside Find authors: the facts about a source, and the panel that deletes a search.
 - Inside the proof dialog: the do-not-contact panel and the other panels below the quoted text.
 - Status words that come from the server, such as "completed partial".

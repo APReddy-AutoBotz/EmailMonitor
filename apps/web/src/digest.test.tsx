@@ -22,11 +22,11 @@ describe('manager digest settings', () => {
     expect(() => digestChange({ ...form, recipients: Array.from({ length: 21 }, (_, i) => `a${i}@example.org`).join('\n') }, 0)).toThrow('20')
   })
   it('explains each send outcome', () => {
-    expect(sendSummary([{ recipient: 'a@example.org', outcome: 'skipped_not_seed' }])).toContain('test-only')
+    expect(sendSummary([{ recipient: 'a@example.org', outcome: 'skipped_not_seed' }])).toContain('test addresses')
     expect(sendSummary([])).toBe('No recipients.')
   })
   it('shows only to managers and loads nothing until asked', () => {
     expect(renderToStaticMarkup(<DigestPanel context={context([])} />)).toBe('')
-    expect(renderToStaticMarkup(<DigestPanel context={context(['digest.manage'])} />)).toContain('Show digest settings')
+    expect(renderToStaticMarkup(<DigestPanel context={context(['digest.manage'])} />)).toContain('Set up the summary email')
   })
 })

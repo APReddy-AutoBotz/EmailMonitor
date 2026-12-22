@@ -119,8 +119,8 @@ function Workspace(props: WorkspaceProps) {
     {props.screen === 'Inbox' && <DigestPanel context={context} />}
     {props.screen === 'Inbox' && <DecisionSettingsPanel context={context} />}
     {props.screen === 'Exports' && <Exports key={JSON.stringify(exportSelection)} context={context} selection={exportSelection} />}
-    {props.screen === 'Templates' && <Campaigns context={context} />}
     {props.screen === 'Templates' && <Templates context={context} />}
+    {props.screen === 'Templates' && <Campaigns context={context} />}
     {props.screen === 'Sources' && <Sources context={context} />}
     {props.screen === 'Usage' && <UsageView context={context} />}
     {props.screen === 'Usage' && <UsageStatementPanel context={context} />}

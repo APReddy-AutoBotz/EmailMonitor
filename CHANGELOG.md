@@ -7,6 +7,13 @@
 
 - Since images carry a release version, the isolated part that reads live articles refused to start, so live searches could not work on an updated installation. It now accepts the version and still refuses every other application setting.
 
+## Clearer Email and Replies pages (WP-3.2)
+
+- Email has two steps: write a message, then send it to contacts. Choose a search by its topic and tick the people; no more typing IDs.
+- See a message as a chosen contact would get it before you use it.
+- Replies opens with the ones that need an answer, and you can read each one there.
+- Who approves, who can get email and when it is sent did not change.
+
 ## Plain words in Find authors and Contacts (WP-3.2)
 
 - Searches are listed by their topic or link instead of a long ID.

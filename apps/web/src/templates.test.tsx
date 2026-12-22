@@ -16,7 +16,7 @@ function setup(capabilities: string[] = ['template.manage']) {
 describe('message templates screen', () => {
   it('accepts only allowlisted merge fields and a one-line subject', () => {
     expect(templateInput('Hi {{ first_name }}', '{{article_title}}')).toEqual({ subject: 'Hi {{ first_name }}', body: '{{article_title}}' })
-    expect(() => templateInput('Hi {{email}}', 'b')).toThrow('Unknown merge field {{email}}')
+    expect(() => templateInput('Hi {{email}}', 'b')).toThrow('cannot fill in {{email}}')
     expect(() => templateInput('Hi {{name', 'b')).toThrow('not closed')
     expect(() => templateInput('a\nb', 'b')).toThrow('one line')
     expect(() => templateInput('', 'b')).toThrow('subject')
@@ -24,7 +24,7 @@ describe('message templates screen', () => {
   it('saves a template for the active organization only', async () => {
     const s = setup(); await createTemplate(s.context, ' Invitation ', 'Hi {{name}}', 'Body')
     expect(s.write).toHaveBeenCalledExactlyOnceWith('/templates', { name: 'Invitation', subject: 'Hi {{name}}', body: 'Body' })
-    expect(() => createTemplate(s.context, 'x', 'Hi {{password}}', 'b')).toThrow('Unknown'); expect(s.write).toHaveBeenCalledOnce()
+    expect(() => createTemplate(s.context, 'x', 'Hi {{password}}', 'b')).toThrow('cannot fill in'); expect(s.write).toHaveBeenCalledOnce()
   })
   it('saves a new version against the row revision and archives only after confirmation', async () => {
     const s = setup(); await newVersion(s.context, row, 'New {{last_name}}', 'Text')
@@ -35,13 +35,13 @@ describe('message templates screen', () => {
   })
   it('previews only with exact contact identifiers', async () => {
     const s = setup(), batch = '00000000-0000-4000-8000-000000000003', association = '00000000-0000-4000-8000-000000000004'
-    expect(() => previewTemplate(s.context, row, 'x', association)).toThrow('accepted contact')
+    expect(() => previewTemplate(s.context, row, 'x', association)).toThrow('confirmed contact')
     await previewTemplate(s.context, row, ` ${batch} `, association)
     expect(s.write).toHaveBeenCalledExactlyOnceWith(`/templates/${id}/preview`, { batch_id: batch, association_id: association })
   })
-  it('loads nothing until asked and hides writing from readers', () => {
+  it('lists messages at once and hides writing from readers', () => {
     const reader = setup([]), html = renderToStaticMarkup(<Templates context={reader.context} />)
-    expect(html).toContain('Show templates'); expect(html).not.toContain('Save template'); expect(html).toContain('send nothing')
-    expect(renderToStaticMarkup(<Templates context={setup().context} />)).toContain('Save template')
+    expect(html).toContain('Write your message'); expect(html).not.toContain('New message'); expect(html).toContain('does not send anything')
+    expect(renderToStaticMarkup(<Templates context={setup().context} />)).toContain('New message')
   })
 })
