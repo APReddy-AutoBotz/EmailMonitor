@@ -1,3 +1,8 @@
+## Searches save articles faster
+
+- Saving the matches of an article with many authors takes less than half the time in our test. The checks on who may save and from which source stay; they now run once before and once after each article instead of for every row.
+- Articles waiting in a search are no longer put in the queue again every five seconds. A lost one is still picked up again.
+
 ## The article reader starts again after an update
 
 - Since images carry a release version, the isolated part that reads live articles refused to start, so live searches could not work on an updated installation. It now accepts the version and still refuses every other application setting.
