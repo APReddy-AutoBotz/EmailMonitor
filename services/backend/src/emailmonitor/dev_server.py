@@ -76,8 +76,8 @@ SAMPLE_CONTACTS = [
     {
         "organization_id": ORG_ID,
         "job_id": "job-oa-001",
-        "batch_id": "batch-oa-001",
-        "association_id": "assoc-oa-001",
+        "batch_id": "00000000-0000-4000-8000-000000003001",
+        "association_id": "00000000-0000-4000-8000-000000004001",
         "revision": 1,
         "author_id": "author-001",
         "author_name": "Dr. Sarah L. Chen",
@@ -102,8 +102,8 @@ SAMPLE_CONTACTS = [
     {
         "organization_id": ORG_ID,
         "job_id": "job-oa-001",
-        "batch_id": "batch-oa-002",
-        "association_id": "assoc-oa-002",
+        "batch_id": "00000000-0000-4000-8000-000000003002",
+        "association_id": "00000000-0000-4000-8000-000000004002",
         "revision": 1,
         "author_id": "author-002",
         "author_name": "Prof. Marcus Vance",
@@ -128,8 +128,8 @@ SAMPLE_CONTACTS = [
     {
         "organization_id": ORG_ID,
         "job_id": "job-oa-002",
-        "batch_id": "batch-oa-003",
-        "association_id": "assoc-oa-003",
+        "batch_id": "00000000-0000-4000-8000-000000003003",
+        "association_id": "00000000-0000-4000-8000-000000004003",
         "revision": 1,
         "author_id": "author-003",
         "author_name": "Elena Rostova",
@@ -238,6 +238,13 @@ def session(request: Request, response: Response) -> dict[str, Any]:
                     "source.acquire",
                     "source.policy.manage",
                     "organization.lifecycle",
+                    "template.manage",
+                    "campaign.run",
+                    "campaign.approve",
+                    "seed_address.manage",
+                    "inbox.check",
+                    "digest.manage",
+                    "decision.manage",
                 ],
             }
         ],
@@ -321,13 +328,275 @@ def list_journals(org_id: str) -> list[dict[str, Any]]:
     return []
 
 
+def _sample_id(number: int) -> str:
+    return f"00000000-0000-4000-8000-{number:012d}"
+
+
+# Made-up email data, so the Email and Replies pages can be looked at. The demo has no
+# mail connection: nothing here was sent or received, and nothing can be sent from it.
+SAMPLE_MAILBOX: dict[str, Any] = {
+    "id": _sample_id(5001),
+    "journal_id": _sample_id(5002),
+    "address": "editor@journal.example",
+    "display_name": "Sample Journal",
+    "connector": "imap_smtp",
+    "imap_host": "imap.journal.example",
+    "smtp_host": "smtp.journal.example",
+    "smtp_port": 587,
+    "username": "editor",
+    "state": "ready",
+    "last_check_at": "2026-11-12T08:00:00Z",
+    "last_check": {"login": "ok", "domain": "journal.example", "warnings": []},
+    "row_version": 1,
+    "secret_stored": True,
+}
+SAMPLE_TEMPLATE: dict[str, Any] = {
+    "id": _sample_id(5003),
+    "organization_id": ORG_ID,
+    "name": "Invitation to submit a paper",
+    "state": "active",
+    "current_version": 1,
+    "created_at": "2026-11-11T09:00:00Z",
+    "row_version": 1,
+    "current": {
+        "version": 1,
+        "subject": "An invitation for {{name}}",
+        "body": 'Dear {{name}},\n\nWe read your article "{{article_title}}" and would be glad '
+        "to receive your next paper.\n\nKind regards,\nSample Journal",
+        "merge_fields": ["article_title", "name"],
+        "created_at": "2026-11-11T09:00:00Z",
+    },
+}
+
+
+def _sample_campaign(number: int, name: str, state: str, counts: dict[str, int]) -> dict[str, Any]:
+    return {
+        "id": _sample_id(number),
+        "name": name,
+        "template_id": SAMPLE_TEMPLATE["id"],
+        "template_version": 1,
+        "mailbox_id": SAMPLE_MAILBOX["id"],
+        "state": state,
+        "daily_cap": 100,
+        "min_gap_seconds": 45,
+        "window_start": 9,
+        "window_end": 17,
+        "time_zone": "UTC",
+        "warm_up": False,
+        "created_at": "2026-11-12T09:00:00Z",
+        "approved_at": None if state == "draft" else "2026-11-12T10:00:00Z",
+        "row_version": 1,
+        "counts": counts,
+    }
+
+
+SAMPLE_CAMPAIGNS = [
+    _sample_campaign(5004, "Gene editing authors", "draft", {"pending": 2}),
+    _sample_campaign(
+        5005, "Vaccine authors", "approved", {"sent": 3, "pending": 1, "skipped_suppressed": 1}
+    ),
+]
+SAMPLE_MESSAGES = [
+    {
+        "id": _sample_id(number),
+        "mailbox_id": SAMPLE_MAILBOX["id"],
+        "message_id": f"<sample-{number}@journal.example>",
+        "received_at": received,
+        "from_address": sender,
+        "subject": subject,
+        "kind": kind,
+        "has_attachments": False,
+        "bounce_action": "failed" if kind == "bounce" else None,
+        "bounced_address": "old.address@university.example" if kind == "bounce" else None,
+        "campaign_id": SAMPLE_CAMPAIGNS[1]["id"],
+        "association_id": None,
+        "body_text": body,
+    }
+    for number, received, sender, subject, kind, body in (
+        (
+            5011,
+            "2026-11-13T09:20:00Z",
+            "m.vance@medsci.oxford.example",
+            "Re: An invitation",
+            "reply",
+            "Thank you. What are your publication fees, and how long does review take?",
+        ),
+        (
+            5012,
+            "2026-11-13T11:05:00Z",
+            "sarah.chen@bioeng.stanford.example",
+            "Re: An invitation",
+            "reply",
+            "I may have a paper for you in January. Please send the author guidelines.",
+        ),
+        (
+            5013,
+            "2026-11-13T11:30:00Z",
+            "mailer-daemon@university.example",
+            "Mail could not be delivered",
+            "bounce",
+            "The address does not exist.",
+        ),
+    )
+]
+SAMPLE_ATTENTION = [
+    {
+        "id": _sample_id(5020 + index),
+        "inbound_message_id": message["id"],
+        "mailbox_id": SAMPLE_MAILBOX["id"],
+        "journal_id": SAMPLE_MAILBOX["journal_id"],
+        "subject": message["subject"],
+        "from_address": message["from_address"],
+        "received_at": message["received_at"],
+        "bucket": bucket,
+        "suggested_bucket": suggested,
+        "status": "open",
+        "assignee_id": None,
+        "opened_at": message["received_at"],
+        "first_response_at": None,
+        "revision": 1,
+        "age_seconds": age,
+    }
+    for index, (message, bucket, suggested, age) in enumerate(
+        (
+            (SAMPLE_MESSAGES[0], "question", None, 93_600),
+            (SAMPLE_MESSAGES[1], "needs_person", "interested", 87_300),
+        )
+    )
+]
+
+
 @app.get("/api/v1/organizations/{org_id}/attention")
+def list_attention(org_id: str, status: str = "open") -> list[dict[str, Any]]:
+    return [item for item in SAMPLE_ATTENTION if item["status"] == status]
+
+
 @app.get("/api/v1/organizations/{org_id}/campaigns")
+def list_campaigns(org_id: str) -> list[dict[str, Any]]:
+    return SAMPLE_CAMPAIGNS
+
+
 @app.get("/api/v1/organizations/{org_id}/mailboxes")
+def list_mailboxes(org_id: str) -> list[dict[str, Any]]:
+    return [SAMPLE_MAILBOX]
+
+
 @app.get("/api/v1/organizations/{org_id}/templates")
-def nothing_yet(org_id: str) -> list[dict[str, Any]]:
-    # The demo has no email side: no mailbox, message, campaign or reply.
-    return []
+def list_templates(org_id: str) -> list[dict[str, Any]]:
+    return [SAMPLE_TEMPLATE]
+
+
+class TemplatePreviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    batch_id: str
+    association_id: str
+
+
+@app.post("/api/v1/organizations/{org_id}/templates/{template_id}/preview")
+def preview_template(org_id: str, template_id: str, body: TemplatePreviewRequest) -> dict[str, Any]:
+    for contact in SAMPLE_CONTACTS:
+        if contact["association_id"] == body.association_id:
+            text = {"subject": "", "body": ""}
+            for part in text:
+                text[part] = (
+                    SAMPLE_TEMPLATE["current"][part]
+                    .replace("{{name}}", contact["author_name"])
+                    .replace("{{article_title}}", contact["title"])
+                )
+            return {
+                "template_id": template_id,
+                "version": 1,
+                "recipient": contact["normalized_address"],
+                **text,
+                "missing_fields": [],
+            }
+    raise HTTPException(status_code=404)
+
+
+@app.get("/api/v1/organizations/{org_id}/seed-addresses")
+def list_seed_addresses(org_id: str) -> list[str]:
+    return ["test@journal.example"]
+
+
+@app.get("/api/v1/organizations/{org_id}/inbox")
+def list_inbox(org_id: str, kind: str | None = None) -> list[dict[str, Any]]:
+    # The sample dates are fixed, so the period filter is not applied.
+    return [
+        {key: value for key, value in message.items() if key != "body_text"}
+        for message in reversed(SAMPLE_MESSAGES)
+        if kind is None or message["kind"] == kind
+    ]
+
+
+@app.get("/api/v1/organizations/{org_id}/inbox/{message_id}")
+def get_inbox_message(org_id: str, message_id: str) -> dict[str, Any]:
+    for message in SAMPLE_MESSAGES:
+        if message["id"] == message_id:
+            return message
+    raise HTTPException(status_code=404)
+
+
+@app.get("/api/v1/organizations/{org_id}/reply-dashboard")
+def get_reply_dashboard(org_id: str, start: str, end: str) -> dict[str, Any]:
+    numbers = {
+        "journal_id": SAMPLE_MAILBOX["journal_id"],
+        "journal_name": "Sample Journal",
+        "mailbox_id": SAMPLE_MAILBOX["id"],
+        "address": SAMPLE_MAILBOX["address"],
+        "sent": 3,
+        "bounced": 1,
+        "replies": 2,
+        "matched_replies": 2,
+        "reply_rate": 2 / 3,
+        "buckets": {"question": 1, "needs_person": 1},
+        "auto_acknowledged": 0,
+        "answered_by_person": 0,
+        "waiting": 2,
+        "oldest_waiting_seconds": 93_600,
+        "median_first_response_seconds": None,
+    }
+    totals = {
+        **numbers,
+        "journal_id": None,
+        "journal_name": None,
+        "mailbox_id": None,
+        "address": None,
+    }
+    return {
+        "start": start,
+        "end": end,
+        "granularity": "day",
+        "time_zone": "UTC",
+        "mailboxes": [numbers],
+        "totals": totals,
+        "trend": [],
+    }
+
+
+@app.get("/api/v1/organizations/{org_id}/digest-settings")
+def get_digest_settings(org_id: str) -> dict[str, Any]:
+    return {
+        "enabled": False,
+        "frequency": "daily",
+        "hour_utc": 7,
+        "mailbox_id": None,
+        "recipients": [],
+        "revision": 0,
+    }
+
+
+@app.get("/api/v1/organizations/{org_id}/decision-settings")
+def get_decision_settings(org_id: str) -> dict[str, Any]:
+    return {
+        "provider": "rules",
+        "revision": 0,
+        "thresholds": {},
+        "notice": "Sample notice: with Jev, the text of each reply goes to an outside AI service.",
+        "notice_acknowledged_at": None,
+        "external_available": False,
+        "usage_this_month": {"decisions": 0, "input_tokens": 0, "cost": 0.0},
+    }
 
 
 @app.get("/api/v1/organizations/{org_id}/jobs/{job_id}")
@@ -377,7 +646,7 @@ def get_job_items(org_id: str, job_id: str) -> list[dict[str, Any]]:
             "reason": "jats_xml_extracted",
             "work_kind": "jats_xml",
             "attempts": 1,
-            "batch_id": "batch-oa-001",
+            "batch_id": "00000000-0000-4000-8000-000000003001",
         },
         {
             "id": "item-002",
@@ -385,7 +654,7 @@ def get_job_items(org_id: str, job_id: str) -> list[dict[str, Any]]:
             "reason": "jats_xml_extracted",
             "work_kind": "jats_xml",
             "attempts": 1,
-            "batch_id": "batch-oa-002",
+            "batch_id": "00000000-0000-4000-8000-000000003002",
         },
     ]
 
@@ -458,7 +727,7 @@ def get_batch(org_id: str, batch_id: str) -> dict[str, Any]:
         ],
         "associations": [
             {
-                "id": "assoc-oa-001",
+                "id": "00000000-0000-4000-8000-000000004001",
                 "revision": 1,
                 "author_id": "auth-001",
                 "evidence_ids": ["ev-oa-001"],
@@ -472,7 +741,7 @@ def get_batch(org_id: str, batch_id: str) -> dict[str, Any]:
 def get_evidence(org_id: str, ev_id: str, batch_id: str = "") -> dict[str, Any]:
     return {
         "organization_id": org_id,
-        "batch_id": batch_id or "batch-oa-001",
+        "batch_id": batch_id or "00000000-0000-4000-8000-000000003001",
         "source_url": "https://europepmc.org/article/PMC/PMC7144853",
         "content_digest": "sha256-e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
         "citation": {
@@ -502,7 +771,7 @@ def list_outcomes(org_id: str) -> dict[str, Any]:
                 "source_url": "https://europepmc.org/article/PMC/PMC7144853",
                 "state": "completed",
                 "reason": "jats_xml_extracted",
-                "batch_id": "batch-oa-001",
+                "batch_id": "00000000-0000-4000-8000-000000003001",
                 "observation_status": "observed",
                 "technical_status": "verified_mx",
                 "outreach_eligibility": "eligible",

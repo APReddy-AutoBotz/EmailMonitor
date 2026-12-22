@@ -1050,3 +1050,10 @@ footer {
 .formgrid > label.check > input { width: auto; height: auto; flex: none; }
 /* Read aloud, not shown: tells equal buttons in a list apart. */
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Email and Replies: message text reads like a letter, not like code. */
+pre.template-body, .message-text pre { margin: 0.75rem 0; padding: 1rem; background: var(--slate-50); color: var(--slate-800); border: 1px solid var(--slate-200); border-radius: 6px; font-family: var(--font-family); font-size: 0.95rem; line-height: 1.55; }
+.message-text { margin: 0; }
+input[type=radio] { width: 18px; height: 18px; min-height: 0; flex: none; accent-color: var(--navy-800); }
+.reply-dashboard td, .attention td { overflow-wrap: break-word; }
+.reply-dashboard ul.said { margin: 0; padding: 0; list-style: none; min-width: 9rem; }

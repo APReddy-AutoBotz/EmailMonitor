@@ -32,16 +32,16 @@ export function decisionForm(settings: DecisionSettings): DecisionForm {
 /** The change request. A blank threshold means the default; any other must be 0.5 to 1. */
 export function decisionChange(form: DecisionForm, settings: DecisionSettings) {
   const thresholds: Record<string, number> = {}
-  for (const [bucket] of buckets) {
+  for (const [bucket, label] of buckets) {
     const raw = (form.thresholds[bucket] ?? '').trim()
     if (!raw) continue
     const value = Number(raw)
-    if (!/^(0(\.\d{1,3})?|1(\.0{1,3})?)$/.test(raw) || value < 0.5 || value > 1) throw new Error(`The threshold for ${bucket.replaceAll('_', ' ')} must be between 0.5 and 1.`)
+    if (!/^(0(\.\d{1,3})?|1(\.0{1,3})?)$/.test(raw) || value < 0.5 || value > 1) throw new Error(`How sure we must be for “${label}” must be between 0.5 and 1.`)
     thresholds[bucket] = value
   }
   if (form.provider === 'jev') {
-    if (!settings.external_available) throw new Error('No external decision provider is switched on for this deployment.')
-    if (!settings.notice_acknowledged_at && !form.acknowledge) throw new Error('Acknowledge the data notice before choosing the external provider.')
+    if (!settings.external_available) throw new Error('Jev is not set up in this installation.')
+    if (!settings.notice_acknowledged_at && !form.acknowledge) throw new Error('Accept the data notice before choosing Jev.')
   }
   return { expected_revision: settings.revision, provider: form.provider, acknowledge_notice: form.acknowledge, thresholds }
 }
@@ -49,17 +49,17 @@ export function decisionChange(form: DecisionForm, settings: DecisionSettings) {
 function Editor({ c, settings }: { c: Context; settings: DecisionSettings }) {
   const [form, setForm] = useState<DecisionForm>(() => decisionForm(settings)), [problem, setProblem] = useState('')
   const set = (change: Partial<DecisionForm>) => setForm({ ...form, ...change })
-  return <form aria-label="Decision settings" onSubmit={event => { event.preventDefault(); setProblem(''); try { const body = decisionChange(form, settings); void c.act('Save decision settings', () => c.scope.write('/decision-settings', body), 'Decision settings saved.') } catch (error) { setProblem(error instanceof Error ? error.message : String(error)) } }}>
+  return <form aria-label="Reply sorting settings" onSubmit={event => { event.preventDefault(); setProblem(''); try { const body = decisionChange(form, settings); void c.act('Save sorting settings', () => c.scope.write('/decision-settings', body), 'Sorting settings saved.') } catch (error) { setProblem(error instanceof Error ? error.message : String(error)) } }}>
     {problem && <p role="alert" className="error">{problem}</p>}
     <fieldset><legend>Who sorts replies</legend>
-      <label className="check"><input type="radio" name="provider" checked={form.provider === 'rules'} onChange={() => set({ provider: 'rules' })} />Rules only: bounces and automatic replies are sorted; every other reply goes to a person</label>
-      <label className="check"><input type="radio" name="provider" disabled={!settings.external_available} checked={form.provider === 'jev'} onChange={() => set({ provider: 'jev' })} />External provider (Jev){settings.external_available ? '' : ': not available in this deployment'}</label>
+      <label className="check"><input type="radio" name="provider" checked={form.provider === 'rules'} onChange={() => set({ provider: 'rules' })} />Simple rules: we sort out undelivered mail and automatic replies. A person reads every other reply.</label>
+      <label className="check"><input type="radio" name="provider" disabled={!settings.external_available} checked={form.provider === 'jev'} onChange={() => set({ provider: 'jev' })} />Jev, an outside AI service: it reads each reply and says what it is about{settings.external_available ? '' : ' (not set up here)'}</label>
     </fieldset>
     {!settings.notice_acknowledged_at && settings.external_available && <label className="check"><input type="checkbox" checked={form.acknowledge} onChange={event => set({ acknowledge: event.target.checked })} />I have read the data notice above and accept it for this organization</label>}
-    <fieldset><legend>Confidence needed per bucket (blank: {DEFAULT_THRESHOLD})</legend><div className="formgrid">
+    <fieldset><legend>How sure Jev must be, from 0.5 to 1 (empty means {DEFAULT_THRESHOLD})</legend><div className="formgrid">
       {buckets.map(([bucket, label]) => <label key={bucket}>{label}<input inputMode="decimal" placeholder={String(DEFAULT_THRESHOLD)} value={form.thresholds[bucket] ?? ''} onChange={event => set({ thresholds: { ...form.thresholds, [bucket]: event.target.value } })} /></label>)}
-    </div><p>Below its bucket's threshold a reply goes to a person. Automatic acknowledgements stay off for any bucket whose measured precision is under 0.97 (document 104).</p></fieldset>
-    <button type="submit">Save decision settings</button>
+    </div><p>When Jev is less sure than this, a person reads the reply. The app does not answer anyone by itself.</p></fieldset>
+    <button type="submit">Save</button>
   </form>
 }
 
@@ -67,16 +67,17 @@ export function DecisionSettingsPanel({ context: c }: { context: Context }) {
   const [open, setOpen] = useState(false)
   const settings = useResource<DecisionSettings>(c.scope, open ? '/decision-settings' : null, c.revision)
   const manager = c.can('decision.manage')
-  return <section className="decision-settings" aria-labelledby="decision-settings-title"><h4 id="decision-settings-title">Reply decisions</h4>
-    <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide decision settings' : 'Show decision settings'}</button>
+  return <section className="decision-settings" aria-labelledby="decision-settings-title"><h4 id="decision-settings-title">How replies are sorted</h4>
+    <p>Choose who decides what each reply is about.</p>
+    <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Close sorting settings' : 'Show sorting settings'}</button>
     {open && <Load resource={settings}>{data => <>
       <dl>
-        <div><dt>Sorted by</dt><dd>{data.provider === 'jev' ? 'External provider (Jev)' : 'Rules only'}</dd></div>
-        <div><dt>Data notice</dt><dd>{data.notice_acknowledged_at ? <>Acknowledged <Time value={data.notice_acknowledged_at} zone={c.zone} /></> : 'Not acknowledged'}</dd></div>
-        <div><dt>External decisions this month</dt><dd>{data.usage_this_month.decisions} ({data.usage_this_month.input_tokens} input tokens, cost {data.usage_this_month.cost.toFixed(4)})</dd></div>
+        <div><dt>Sorted by</dt><dd>{data.provider === 'jev' ? 'Jev (outside AI service)' : 'Simple rules'}</dd></div>
+        <div><dt>Data notice</dt><dd>{data.notice_acknowledged_at ? <>Accepted <Time value={data.notice_acknowledged_at} zone={c.zone} /></> : 'Not accepted yet'}</dd></div>
+        <div><dt>Replies Jev sorted this month</dt><dd>{data.usage_this_month.decisions} ({data.usage_this_month.input_tokens} words or word parts read, cost {data.usage_this_month.cost.toFixed(4)})</dd></div>
       </dl>
       <blockquote className="notice" aria-label="Data notice">{data.notice}</blockquote>
-      {manager ? <Editor key={data.revision} c={c} settings={data} /> : <p>Owners and admins change these settings.</p>}
+      {manager ? <Editor key={data.revision} c={c} settings={data} /> : <p>Only owners and admins can change this.</p>}
     </>}</Load>}
   </section>
 }

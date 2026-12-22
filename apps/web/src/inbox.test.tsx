@@ -47,9 +47,9 @@ describe('inbox list', () => {
     const now = new Date('2026-12-10T12:30:00Z')
     expect(screenFilter('', '', 7, now)).toEqual({ mailbox_id: null, kinds: [], start: '2026-12-03T13:00:00.000Z', end: '2026-12-10T13:00:00.000Z', label: 'all messages' })
     const bounces = screenFilter(box, 'bounce', 1, now)
-    expect([bounces.mailbox_id, bounces.kinds, bounces.start, bounces.label]).toEqual([box, ['bounce'], '2026-12-09T13:00:00.000Z', 'bounce messages'])
+    expect([bounces.mailbox_id, bounces.kinds, bounces.start, bounces.label]).toEqual([box, ['bounce'], '2026-12-09T13:00:00.000Z', 'not delivered'])
   })
-  it('loads no messages until asked', () => {
+  it('starts with the messages of the last 7 days', () => {
     const html = renderToStaticMarkup(<InboxScreen context={context()} />)
     expect(html).toContain('Show messages')
     expect(html).toContain('All mailboxes')

@@ -27,11 +27,11 @@ describe('replies screen', () => {
     await changeItem(s.context, item, 'open', me)
     expect(s.write).toHaveBeenLastCalledWith(`/attention/${item.id}`, { expected_revision: 3, status: 'open', assignee_id: me })
     await changeItem(s.context, item, 'replied', null)
-    expect(s.act.mock.calls[1][0]).toBe('Mark replied')
+    expect(s.act.mock.calls[1][0]).toBe('Mark as answered')
   })
-  it('loads nothing until asked', () => {
+  it('opens with the replies to answer and keeps the numbers closed', () => {
     const s = setup()
-    expect(renderToStaticMarkup(<ReplyDashboard context={s.context} />)).toContain('Show reply numbers')
-    expect(renderToStaticMarkup(<AttentionQueue context={s.context} />)).toContain('Show the queue')
+    expect(renderToStaticMarkup(<ReplyDashboard context={s.context} />)).toContain('Show the numbers')
+    expect(renderToStaticMarkup(<AttentionQueue context={s.context} />)).toContain('Waiting for an answer')
   })
 })

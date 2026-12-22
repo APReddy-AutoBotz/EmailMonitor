@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import type { Mailbox } from './mailboxes'
-import type { Contact, Page } from './models'
+import type { Contact, Job, Page } from './models'
 import type { MessageTemplate } from './templates'
 import { Empty, Load, Time, uid, useResource, type Context } from './ui'
+import { searchTopic } from './views'
 
 // WP-4.3: campaigns. Until go-live, messages go only to the owner's seed addresses.
 export type Campaign = {
@@ -13,15 +14,15 @@ export type Campaign = {
 }
 export type SendResult = { outcome: string; message_id?: string | null }
 const outcomes: Record<string, string> = {
-  sent: 'Sent.', nothing_pending: 'Nothing left to send.', skipped_suppressed: 'Skipped: the address is suppressed.',
-  skipped_not_seed: 'Skipped: not a seed address (sending is test-only until go-live).', failed: 'The provider refused the message.',
-  outside_sending_window: 'Outside the sending window.', daily_cap_reached: "The mailbox reached today's cap.", minimum_gap: 'Too soon after the last message.',
-  mailbox_not_ready: 'The mailbox has not passed its check.', sending_profile_missing: 'Enter the sender details (Settings) before sending.', warm_up_cap_reached: "The mailbox is warming up and reached today's smaller allowance.", recipient_taken: 'Another send took that recipient; try again.',
+  sent: 'Sent.', nothing_pending: 'Nothing left to send.', skipped_suppressed: 'Skipped: this person asked not to be contacted, or the address is blocked.',
+  skipped_not_seed: 'Skipped: not one of your test addresses. Until you go live, only those get email.', failed: 'The mail provider refused the message.',
+  outside_sending_window: 'Not sent: it is outside the sending hours.', daily_cap_reached: "Not sent: the mailbox reached its most for today.", minimum_gap: 'Not sent yet: it is too soon after the last message.',
+  mailbox_not_ready: 'Not sent: the mailbox has not passed its check. See Settings.', sending_profile_missing: 'Not sent: enter the sender details in Settings first.', warm_up_cap_reached: "Not sent: the new mailbox reached its smaller number for today.", recipient_taken: 'Someone else just sent that one. Try again.', skipped_unavailable: 'Skipped: this contact is no longer available.',
 }
 const address = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 
 export function approveCampaign(c: Context, row: Campaign) {
-  c.confirm('Approve campaign', `Approve "${row.name}" with template version ${row.template_version} for ${Object.values(row.counts).reduce((a, b) => a + b, 0)} contacts. The template, mailbox and contacts can no longer change.`, () => c.scope.write(`/campaigns/${uid(row.id)}/approve`, { expected_revision: row.row_version }))
+  c.confirm('Approve campaign', `Approve "${row.name}" with message version ${row.template_version} for ${Object.values(row.counts).reduce((a, b) => a + b, 0)} contacts. After this, the message, mailbox and contacts cannot change.`, () => c.scope.write(`/campaigns/${uid(row.id)}/approve`, { expected_revision: row.row_version }))
 }
 export function changeCampaign(c: Context, row: Campaign, action: 'pause' | 'resume' | 'cancel') {
   return c.act(`${action[0].toUpperCase()}${action.slice(1)} campaign`, () => c.scope.write(`/campaigns/${uid(row.id)}/${action}`, { expected_revision: row.row_version }))
@@ -44,55 +45,78 @@ function whole(value: string, low: number, high: number, label: string) {
   if (!/^\d+$/.test(value.trim()) || n < low || n > high) throw new Error(`${label} must be a whole number from ${low} to ${high}.`)
   return n
 }
-/** The request body for a new campaign. Contacts are chosen from accepted results only, by id; no address is typed. */
+/** The request body for a new campaign. Contacts are chosen from confirmed results only, by id; no address is typed. */
 export function campaignInput(form: CampaignForm, chosen: Contact[]) {
   const name = form.name.trim()
   if (!name || name.length > 100) throw new Error('Give the campaign a name of up to 100 characters.')
-  if (!form.template_id || !form.mailbox_id) throw new Error('Choose a template and a mailbox.')
-  if (!chosen.length) throw new Error('Choose at least one accepted contact.')
+  if (!form.template_id || !form.mailbox_id) throw new Error('Choose a message and a mailbox.')
+  if (!chosen.length) throw new Error('Choose at least one contact.')
   if (chosen.length > 500) throw new Error('Choose at most 500 contacts.')
-  if (chosen.some(contact => contact.state !== 'accepted')) throw new Error('Only accepted contacts can be chosen.')
-  const start = whole(form.window_start, 0, 23, 'Window start'), end = whole(form.window_end, 1, 24, 'Window end')
-  if (end <= start) throw new Error('The sending window must end after it starts.')
+  if (chosen.some(contact => contact.state !== 'accepted')) throw new Error('Only confirmed contacts can be chosen.')
+  const start = whole(form.window_start, 0, 23, 'Send from hour'), end = whole(form.window_end, 1, 24, 'Send until hour')
+  if (end <= start) throw new Error('The sending hours must end after they start.')
   return {
     name, template_id: form.template_id, mailbox_id: form.mailbox_id,
     recipients: chosen.map(contact => ({ batch_id: contact.batch_id, association_id: contact.association_id })),
-    daily_cap: whole(form.daily_cap, 1, 1000, 'Daily cap'), min_gap_seconds: whole(form.min_gap_seconds, 10, 86400, 'Minimum gap'),
+    daily_cap: whole(form.daily_cap, 1, 1000, 'Most messages a day'), min_gap_seconds: whole(form.min_gap_seconds, 10, 86400, 'Seconds between messages'),
     window_start: start, window_end: end, time_zone: form.time_zone.trim() || 'UTC', warm_up: form.warm_up,
   }
 }
 export function contactsPath(job: string) {
   return '/contacts?' + new URLSearchParams({ state: 'accepted', author_target: 'all', query: '', limit: '100', job_id: job.trim() }).toString()
 }
-const jobId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const contactKey = (contact: Contact) => contact.batch_id + ':' + contact.association_id
+
+
+const states: Record<Campaign['state'], string> = { draft: 'Waiting for approval', approved: 'Approved', paused: 'Paused', completed: 'Finished', cancelled: 'Stopped' }
+const recipientStates: Record<string, string> = { pending: 'waiting', sent: 'sent', skipped_suppressed: 'skipped (do not contact)', skipped_not_seed: 'skipped (not a test address)', failed: 'failed' }
+export function recipientCounts(counts: Record<string, number>) {
+  return Object.entries(counts).map(([state, n]) => `${n} ${recipientStates[state] ?? state.replaceAll('_', ' ')}`).join(', ')
+}
+const clock = (hour: number) => `${String(hour).padStart(2, '0')}:00`
+
+/** Confirmed contacts of one search, a page at a time. Choices stay when the page changes. */
+function ContactChoice({ c, picked, choose }: { c: Context; picked: Record<string, Contact>; choose: (contacts: Contact[], on: boolean) => void }) {
+  const [job, setJob] = useState(''), [cursors, setCursors] = useState<string[]>([])
+  const jobs = useResource<Job[]>(c.scope, '/jobs', c.revision)
+  const cursor = cursors[cursors.length - 1]
+  const contacts = useResource<Page<Contact>>(c.scope, job ? contactsPath(job) + (cursor ? '&' + new URLSearchParams({ cursor }) : '') : null, c.revision)
+  const total = Object.keys(picked).length
+  return <fieldset><legend>Who gets it</legend><p>Choose a search, then its confirmed contacts. You cannot type an address here.</p>
+    <Load resource={jobs}>{list => { const searches = list.filter(row => row.kind === 'extraction' && row.state !== 'draft'); return searches.length ? <label>Search<select value={job} onChange={event => { setJob(event.target.value); setCursors([]) }}><option value="">Choose a search</option>{searches.map(row => <option key={row.id} value={row.id}>{searchTopic(row)} ({new Date(row.created_at).toLocaleDateString(undefined, { timeZone: 'UTC' })})</option>)}</select></label> : <Empty>No searches yet. Find authors first.</Empty> }}</Load>
+    <p role="status">{total} of at most 500 contacts chosen.</p>
+    {job && <Load resource={contacts}>{page => page.items.length ? <>
+      <div className="actions"><button type="button" onClick={() => choose(page.items, true)}>Choose all {page.items.length} below</button><button type="button" onClick={() => choose(page.items, false)}>Clear these</button></div>
+      <div className="tablewrap" tabIndex={0}><table><caption>Confirmed contacts of this search</caption><thead><tr><th>Choose</th><th>Name</th><th>Email address</th></tr></thead><tbody>{page.items.map(contact => <tr key={contactKey(contact)}><td><input type="checkbox" aria-label={`Choose ${contact.normalized_address ?? contact.raw_address}`} checked={contactKey(contact) in picked} onChange={event => choose([contact], event.target.checked)} /></td><td>{contact.author_name ?? 'No name'}</td><td>{contact.normalized_address ?? contact.raw_address}</td></tr>)}</tbody></table></div>
+      {(cursors.length > 0 || page.next_cursor) && <div className="actions"><button type="button" disabled={!cursors.length} onClick={() => setCursors(cursors.slice(0, -1))}>Previous contacts</button><button type="button" disabled={!page.next_cursor} onClick={() => { if (page.next_cursor) setCursors([...cursors, page.next_cursor]) }}>Next contacts</button></div>}
+    </> : <Empty>This search has no confirmed contacts. Check its contacts first.</Empty>}</Load>}
+  </fieldset>
+}
 
 function NewCampaign({ c, done }: { c: Context; done: (message: string) => void }) {
-  const [form, setForm] = useState<CampaignForm>(emptyCampaignForm), [job, setJob] = useState(''), [picked, setPicked] = useState<Record<string, Contact>>({}), [problem, setProblem] = useState('')
+  const [form, setForm] = useState<CampaignForm>(emptyCampaignForm), [picked, setPicked] = useState<Record<string, Contact>>({}), [problem, setProblem] = useState('')
   const templates = useResource<MessageTemplate[]>(c.scope, '/templates', c.revision)
   const mailboxes = useResource<Mailbox[]>(c.scope, '/mailboxes', c.revision)
-  const contacts = useResource<Page<Contact>>(c.scope, jobId.test(job.trim()) ? contactsPath(job) : null, c.revision)
   const set = (change: Partial<CampaignForm>) => setForm({ ...form, ...change })
-  const key = (contact: Contact) => contact.batch_id + ':' + contact.association_id
-  const toggle = (contact: Contact, on: boolean) => { const next = { ...picked }; if (on) next[key(contact)] = contact; else delete next[key(contact)]; setPicked(next) }
-  return <form aria-label="New campaign" onSubmit={event => { event.preventDefault(); setProblem(''); try { const body = campaignInput(form, Object.values(picked)); void c.act('Create campaign', () => c.scope.write('/campaigns', body), 'Campaign created as a draft. An owner or admin approves it before anything is sent.').then(() => { setForm(emptyCampaignForm); setPicked({}); done('Campaign created as a draft.') }) } catch (error) { setProblem(error instanceof Error ? error.message : String(error)) } }}>
+  const choose = (contacts: Contact[], on: boolean) => { const next = { ...picked }; for (const contact of contacts) if (on) next[contactKey(contact)] = contact; else delete next[contactKey(contact)]; setPicked(next) }
+  return <form aria-label="New campaign" onSubmit={event => { event.preventDefault(); setProblem(''); try { const body = campaignInput(form, Object.values(picked)); void c.act('Create campaign', async () => { await c.scope.write('/campaigns', body); setForm(emptyCampaignForm); setPicked({}); done('Campaign saved. An owner or admin must approve it before anything is sent.') }, 'Campaign saved. An owner or admin must approve it before anything is sent.') } catch (error) { setProblem(error instanceof Error ? error.message : String(error)) } }}>
     <h5>New campaign</h5>
-    {problem && <p role="alert" className="error">{problem}</p>}
     <div className="formgrid">
-      <label>Name<input value={form.name} maxLength={100} onChange={event => set({ name: event.target.value })} /></label>
-      <Load resource={templates}>{list => <label>Template<select value={form.template_id} onChange={event => set({ template_id: event.target.value })}><option value="">Choose a template</option>{list.filter(t => t.state === 'active').map(t => <option key={t.id} value={t.id}>{t.name} (version {t.current_version})</option>)}</select></label>}</Load>
-      <Load resource={mailboxes}>{list => <label>Mailbox<select value={form.mailbox_id} onChange={event => set({ mailbox_id: event.target.value })}><option value="">Choose a checked mailbox</option>{list.filter(m => m.state === 'ready').map(m => <option key={m.id} value={m.id}>{m.address}</option>)}</select></label>}</Load>
-      <label>Daily cap<input type="number" min={1} max={1000} value={form.daily_cap} onChange={event => set({ daily_cap: event.target.value })} /></label>
-      <label>Minimum gap in seconds<input type="number" min={10} max={86400} value={form.min_gap_seconds} onChange={event => set({ min_gap_seconds: event.target.value })} /></label>
-      <label>Window starts at hour<input type="number" min={0} max={23} value={form.window_start} onChange={event => set({ window_start: event.target.value })} /></label>
-      <label>Window ends at hour<input type="number" min={1} max={24} value={form.window_end} onChange={event => set({ window_end: event.target.value })} /></label>
+      <label>Name (only your team sees it)<input value={form.name} maxLength={100} onChange={event => set({ name: event.target.value })} /></label>
+      <Load resource={templates}>{list => <label>Message<select value={form.template_id} onChange={event => set({ template_id: event.target.value })}><option value="">Choose a message</option>{list.filter(t => t.state === 'active').map(t => <option key={t.id} value={t.id}>{t.name} (version {t.current_version})</option>)}</select></label>}</Load>
+      <Load resource={mailboxes}>{list => <label>Send from<select value={form.mailbox_id} onChange={event => set({ mailbox_id: event.target.value })}><option value="">Choose a mailbox that passed its check</option>{list.filter(m => m.state === 'ready').map(m => <option key={m.id} value={m.id}>{m.address}</option>)}</select></label>}</Load>
+    </div>
+    <ContactChoice c={c} picked={picked} choose={choose} />
+    <details><summary>Sending speed and hours (optional)</summary><p>Slow, steady sending keeps your mailbox from being treated as spam.</p><div className="formgrid">
+      <label>Most messages a day<input type="number" min={1} max={1000} value={form.daily_cap} onChange={event => set({ daily_cap: event.target.value })} /></label>
+      <label>Seconds between messages<input type="number" min={10} max={86400} value={form.min_gap_seconds} onChange={event => set({ min_gap_seconds: event.target.value })} /></label>
+      <label>Send from hour (0 to 23)<input type="number" min={0} max={23} value={form.window_start} onChange={event => set({ window_start: event.target.value })} /></label>
+      <label>Send until hour (1 to 24)<input type="number" min={1} max={24} value={form.window_end} onChange={event => set({ window_end: event.target.value })} /></label>
       <label>Time zone<input value={form.time_zone} maxLength={64} onChange={event => set({ time_zone: event.target.value })} /></label>
     </div>
-    <label className="check"><input type="checkbox" checked={form.warm_up} onChange={event => set({ warm_up: event.target.checked })} />Warm up a new mailbox (20 messages on its first sending day, doubling each day up to the cap)</label>
-    <fieldset><legend>Contacts</legend><p>Choose accepted contacts from one extraction job. Addresses come only from results; none can be typed here.</p>
-      <label>Job ID<input value={job} placeholder="e.g. 00000000-..." onChange={event => setJob(event.target.value)} /></label>
-      {jobId.test(job.trim()) && <Load resource={contacts}>{page => page.items.length ? <table><caption>Accepted contacts of this job ({Object.keys(picked).length} chosen)</caption><thead><tr><th>Choose</th><th>Name</th><th>Email</th></tr></thead><tbody>{page.items.map(contact => <tr key={key(contact)}><td><input type="checkbox" aria-label={`Choose ${contact.normalized_address ?? contact.raw_address}`} checked={key(contact) in picked} onChange={event => toggle(contact, event.target.checked)} /></td><td>{contact.author_name ?? ''}</td><td>{contact.normalized_address ?? contact.raw_address}</td></tr>)}</tbody></table> : <Empty>No accepted contacts in this job.</Empty>}</Load>}
-    </fieldset>
-    <button type="submit">Create draft campaign</button>
+    <label className="check"><input type="checkbox" checked={form.warm_up} onChange={event => set({ warm_up: event.target.checked })} />This is a new mailbox: start with 20 messages on the first day and double each day, up to the most a day</label></details>
+    {problem && <p role="alert" className="error">{problem}</p>}
+    <button type="submit">Save campaign for approval</button>
   </form>
 }
 
@@ -100,32 +124,34 @@ function Seeds({ c }: { c: Context }) {
   const seeds = useResource<string[]>(c.scope, '/seed-addresses', c.revision)
   const [value, setValue] = useState(''), [problem, setProblem] = useState('')
   const owner = c.can('seed_address.manage')
-  return <section aria-label="Seed addresses"><h5>Seed addresses</h5><p>Until you switch on go-live, campaigns send only to these addresses of your own.</p>
+  return <details><summary>Your test addresses</summary><p>Until your organization goes live, campaigns send only to these addresses of your own. Every other contact is skipped.</p>
     {problem && <p role="alert" className="error">{problem}</p>}
-    <Load resource={seeds}>{list => list.length ? <ul>{list.map(item => <li key={item}>{item}{owner && <button type="button" onClick={() => void c.act('Remove seed address', () => c.scope.write('/seed-addresses/remove', { address: item }))}>Remove</button>}</li>)}</ul> : <Empty>No seed addresses yet.</Empty>}</Load>
-    {owner && <label>Add a seed address<input value={value} maxLength={320} onChange={event => setValue(event.target.value)} /><button type="button" onClick={() => { setProblem(''); try { const typed = seedInput(value); void c.act('Add seed address', () => c.scope.write('/seed-addresses', { address: typed })) } catch (error) { setProblem(error instanceof Error ? error.message : String(error)) } }}>Add</button></label>}
-  </section>
+    <Load resource={seeds}>{list => list.length ? <ul>{list.map(item => <li key={item}>{item} {owner && <button type="button" onClick={() => void c.act('Remove test address', () => c.scope.write('/seed-addresses/remove', { address: item }))}>Remove<span className="visually-hidden"> {item}</span></button>}</li>)}</ul> : <Empty>No test addresses yet.</Empty>}</Load>
+    {owner ? <div className="actions"><label>Add a test address<input value={value} maxLength={320} onChange={event => setValue(event.target.value)} /></label><button type="button" onClick={() => { setProblem(''); try { const typed = seedInput(value); void c.act('Add test address', () => c.scope.write('/seed-addresses', { address: typed })) } catch (error) { setProblem(error instanceof Error ? error.message : String(error)) } }}>Add</button></div> : <p>Only an owner can change this list.</p>}
+  </details>
 }
 
 export function Campaigns({ context: c }: { context: Context }) {
-  const [open, setOpen] = useState(false), [notice, setNotice] = useState('')
-  const rows = useResource<Campaign[]>(c.scope, open ? '/campaigns' : null, c.revision)
+  const [writing, setWriting] = useState(false), [notice, setNotice] = useState('')
+  const rows = useResource<Campaign[]>(c.scope, '/campaigns', c.revision)
   const runner = c.can('campaign.run'), approver = c.can('campaign.approve')
-  return <section className="campaigns" aria-labelledby="campaigns-title"><h4 id="campaigns-title">Campaigns</h4>
-    <p>A campaign sends one template version from one mailbox to chosen accepted contacts, only after an owner or admin approves it. Each message is paced by the mailbox's daily cap, the minimum gap and the sending window, and suppression is checked again just before it goes.</p>
-    {notice && <p role="status">{notice}</p>}
-    <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide campaigns' : 'Show campaigns'}</button>
-    {open && <>{runner && <Seeds c={c} />}{runner && <NewCampaign c={c} done={setNotice} />}<Load resource={rows}>{data => data.length ? <table><caption>Campaigns for this organization</caption><thead><tr><th>Name</th><th>State</th><th>Contacts</th><th>Pacing</th><th>Action</th></tr></thead><tbody>{data.map(row => <tr key={row.id + row.row_version}>
-      <td>{row.name} <small>template version {row.template_version}</small></td>
-      <td>{row.state}{row.approved_at && <> since <Time value={row.approved_at} zone={c.zone} /></>}</td>
-      <td>{Object.entries(row.counts).map(([state, n]) => `${n} ${state.replaceAll('_', ' ')}`).join(', ')}</td>
-      <td>{row.daily_cap} a day{row.warm_up ? ' (warming up)' : ''}, {row.min_gap_seconds} s apart, {row.window_start}:00 to {row.window_end}:00 {row.time_zone}</td>
-      <td>
-        {approver && row.state === 'draft' && <button type="button" onClick={() => approveCampaign(c, row)}>Approve</button>}
-        {runner && row.state === 'approved' && <><button type="button" onClick={() => void sendNext(c, row).then(setNotice, (error: unknown) => setNotice(error instanceof Error ? error.message : String(error)))}>Send next</button><button type="button" onClick={() => void changeCampaign(c, row, 'pause')}>Pause</button></>}
+  return <section className="campaigns" aria-labelledby="campaigns-title"><h4 id="campaigns-title">2. Send it to contacts</h4>
+    <p>A campaign sends one message to the contacts you choose. An owner or admin must approve it first. Just before each message goes, we check again that the person did not ask to be left alone.</p>
+    {notice && <p role="status" className="notice">{notice}</p>}
+    {runner && <button type="button" className={writing ? undefined : 'primary'} aria-expanded={writing} onClick={() => setWriting(!writing)}>{writing ? 'Close new campaign' : 'New campaign'}</button>}
+    {runner && writing && <NewCampaign c={c} done={message => { setNotice(message); setWriting(false) }} />}
+    <Load resource={rows}>{data => data.length ? <><div className="tablewrap" tabIndex={0}><table><caption>Your campaigns</caption><thead><tr><th>Name</th><th>Status</th><th>Messages</th><th>Speed</th><th>Action</th></tr></thead><tbody>{data.map(row => <tr key={row.id + row.row_version}>
+      <td>{row.name}<br /><small>Message version {row.template_version}</small></td>
+      <td>{states[row.state] ?? row.state}{row.approved_at && <><br /><small>Approved <Time value={row.approved_at} zone={c.zone} /></small></>}</td>
+      <td>{recipientCounts(row.counts)}</td>
+      <td>At most {row.daily_cap} a day{row.warm_up ? ' (starting slowly)' : ''}, {row.min_gap_seconds} seconds apart, from {clock(row.window_start)} to {clock(row.window_end)} ({row.time_zone})</td>
+      <td><div className="actions">
+        {approver && row.state === 'draft' && <button type="button" className="primary" onClick={() => approveCampaign(c, row)}>Approve</button>}
+        {runner && row.state === 'approved' && <><button type="button" onClick={() => void sendNext(c, row).then(setNotice, (error: unknown) => setNotice(error instanceof Error ? error.message : String(error)))}>Send one message</button><button type="button" onClick={() => void changeCampaign(c, row, 'pause')}>Pause</button></>}
         {runner && row.state === 'paused' && <button type="button" onClick={() => void changeCampaign(c, row, 'resume')}>Resume</button>}
-        {runner && ['draft', 'approved', 'paused'].includes(row.state) && <button type="button" className="danger" onClick={() => c.confirm('Cancel campaign', `Cancel "${row.name}". Nothing more will be sent from it.`, () => c.scope.write(`/campaigns/${uid(row.id)}/cancel`, { expected_revision: row.row_version }))}>Cancel</button>}
-      </td>
-    </tr>)}</tbody></table> : <Empty>No campaigns yet.</Empty>}</Load></>}
+        {runner && ['draft', 'approved', 'paused'].includes(row.state) && <button type="button" className="danger" onClick={() => c.confirm('Stop campaign', `Stop "${row.name}" for good. Nothing more will be sent from it.`, () => c.scope.write(`/campaigns/${uid(row.id)}/cancel`, { expected_revision: row.row_version }))}>Stop</button>}
+      </div></td>
+    </tr>)}</tbody></table></div><p>“Send one message” sends the next message only. This version does not send the rest by itself.</p></> : <Empty>No campaigns yet.</Empty>}</Load>
+    {runner && <Seeds c={c} />}
   </section>
 }

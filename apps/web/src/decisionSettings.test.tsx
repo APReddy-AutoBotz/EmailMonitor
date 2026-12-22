@@ -23,9 +23,9 @@ describe('decision settings', () => {
   })
   it('chooses the external provider only when available and with the notice acknowledged', () => {
     const jev = { ...decisionForm(settings), provider: 'jev' as const }
-    expect(() => decisionChange(jev, settings)).toThrow(/Acknowledge the data notice/)
+    expect(() => decisionChange(jev, settings)).toThrow(/Accept the data notice/)
     expect(decisionChange({ ...jev, acknowledge: true }, settings).acknowledge_notice).toBe(true)
-    expect(() => decisionChange({ ...jev, acknowledge: true }, { ...settings, external_available: false })).toThrow(/not switched on|No external/)
+    expect(() => decisionChange({ ...jev, acknowledge: true }, { ...settings, external_available: false })).toThrow(/not set up/)
     expect(decisionChange(jev, { ...settings, notice_acknowledged_at: '2026-12-01T00:00:00Z' }).provider).toBe('jev')
   })
   it('lists every bucket a provider can decide, never needs_person', () => {
@@ -34,7 +34,7 @@ describe('decision settings', () => {
   it('starts closed and loads nothing until opened', () => {
     const c = { scope: new ApiScope('00000000-0000-4000-8000-000000000001', 'synthetic-only'), can: () => true, revision: 0, zone: 'UTC' } as unknown as Context
     const html = renderToStaticMarkup(<DecisionSettingsPanel context={c} />)
-    expect(html).toContain('Show decision settings')
+    expect(html).toContain('Show sorting settings')
     expect(html).not.toContain('Data notice')
   })
 })
