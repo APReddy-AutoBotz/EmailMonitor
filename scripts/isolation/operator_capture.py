@@ -47,7 +47,7 @@ TARGETS = {
         'section[aria-label="Article observation quality"]',
         "p:nth-of-type(1)",
     ),
-    "export": ('section[aria-label="Current export preview"]', "p, ul"),
+    "export": ('section[aria-label="What the file will hold"]', "p, ul"),
     "suppression": ('dialog[open][aria-labelledby="confirm-title"]', "p"),
     "deletion": ('dialog[open][aria-labelledby="confirm-title"]', "p"),
 }
@@ -65,7 +65,7 @@ SHAPE = r"""(root, config) => {
   const selectors = {
     plan: 'dl[aria-label="Plan summary"]',
     'evidence-quality': 'section[aria-label="Article observation quality"]',
-    export: 'section[aria-label="Current export preview"]',
+    export: 'section[aria-label="What the file will hold"]',
     suppression: 'dialog[open][aria-labelledby="confirm-title"]',
     deletion: 'dialog[open][aria-labelledby="confirm-title"]'
   };
@@ -140,8 +140,8 @@ SHAPE = r"""(root, config) => {
     if (!cleanText(root) || !same(child(root), ['H4','P','P','UL','P','BUTTON']) ||
         !leaf(root.children[0]) || !leaf(root.children[1]) || !leaf(root.children[2]) ||
         !leaf(root.children[4]) || !leaf(root.children[5]) ||
-        root.children[0].textContent !== 'Current eligible preview' ||
-        root.children[5].textContent !== 'Create asynchronous export' ||
+        root.children[0].textContent !== 'What the file will hold' ||
+        root.children[5].textContent !== 'Create file' ||
         !cleanText(root.children[3]) || Array.from(root.children[3].children).some(
           e => e.tagName !== 'LI' || !leaf(e)
         )) return false;
@@ -165,11 +165,11 @@ SHAPE = r"""(root, config) => {
   const form = name === 'export' ? root.previousElementSibling : null;
   const preview = form && form.tagName === 'FORM' ? form.lastElementChild : null;
   const safeClose = close && close === active &&
-    close.matches('button.close:first-child') && close.textContent === 'Close evidence' &&
+    close.matches('button.close:first-child') && close.textContent === 'Close proof' &&
     close.children.length === 0 ? close : null;
   const safePreview = preview && preview === active && preview.tagName === 'BUTTON' &&
     preview.isConnected && preview.getAttribute('type') === 'submit' && !preview.disabled &&
-    !preview.hasAttribute('style') && preview.textContent === 'Preview eligible export counts' &&
+    !preview.hasAttribute('style') && preview.textContent === 'Count contacts for this file' &&
     preview.children.length === 0 ? preview : null;
   if (name === 'export' && active && active !== document.body &&
       active !== document.documentElement && !root.contains(active) && !safePreview) return false;
@@ -414,7 +414,7 @@ def style_for(name: str) -> str:
             "{visibility:visible!important;opacity:0!important;"
             "transition:none!important;animation:none!important;}"
             if name == "evidence-quality"
-            else 'form:has(+ section[aria-label="Current export preview"]) '
+            else 'form:has(+ section[aria-label="What the file will hold"]) '
             '> button[type="submit"]:last-child:focus'
             "{visibility:visible!important;opacity:0!important;"
             "transition:none!important;animation:none!important;}"

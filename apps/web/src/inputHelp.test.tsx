@@ -16,9 +16,9 @@ function context(): Context {
 describe('bounded synthetic input help', () => {
   it('distinguishes exact static and controlled keywords without promising arbitrary search', () => {
     const markup = renderToStaticMarkup(<ResearchInputHelp mode="keyword" />)
-    expect(markup).toContain('Myocardial Infarction for static HTML fixtures')
-    expect(markup).toContain('Controlled provider journey for controlled synthetic XML')
-    expect(markup).toContain('Arbitrary queries do not reuse these results')
+    expect(markup).toContain('Myocardial Infarction (sample pages)')
+    expect(markup).toContain('Controlled provider journey (sample XML articles)')
+    expect(markup).toContain('Other topics find nothing there')
     expect(markup).not.toContain('supports exactly Myocardial Infarction')
   })
 
@@ -27,9 +27,9 @@ describe('bounded synthetic input help', () => {
     for (const route of ['provider-doi.xml', 'provider-pii.xml']) {
       expect(markup).toContain('https://synthetic.publisher.example/' + route)
     }
-    expect(markup).toContain('Raw DOI links and provider API URLs are not supported inputs')
-    expect(markup).toContain('A homepage requires refinement')
-    expect(markup).toContain('an unknown domain is not an unrestricted crawl')
+    expect(markup).toContain('Bare DOI links and provider API links do not work')
+    expect(markup).toContain('A homepage is too wide')
+    expect(markup).toContain('websites we do not know are not searched')
     expect(markup).not.toContain('six authored publisher routes')
     expect(markup).not.toContain('href=')
   })
@@ -37,16 +37,16 @@ describe('bounded synthetic input help', () => {
   it('renders policy and worker prerequisites without enabling acquisition for denied roles', () => {
     const c = context()
     const markup = renderToStaticMarkup(<Wizard context={c} />)
-    expect(markup).toContain('Controlled provider journey for controlled synthetic XML')
-    expect(markup).toContain('All inputs require server planning and current source approval')
-    expect(markup).toContain('explicit review and separate approval in Sources')
-    expect(markup).toContain('a separately composed trusted worker; the default worker refuses it')
-    expect(markup).toContain('First authors never inherit a correspondent’s address')
-    expect(markup).toContain('<button type="submit" disabled="">Create and validate plan</button>')
-    for (const limit of ['PDF acquisition unavailable', 'OCR unavailable', 'Wider web unavailable']) expect(markup).toContain(limit)
-    expect(markup).toContain('Allow synthetic tooltip-only browser work')
-    expect(markup).toContain('The default worker does not execute browser work')
-    expect(markup).toContain('This opt-in grants no live source access')
+    expect(markup).toContain('Controlled provider journey (sample XML articles)')
+    expect(markup).toContain('Every search is checked first, and the source must be approved')
+    expect(markup).toContain('Sample XML articles need their own approval under “Where we can search”')
+    expect(markup).toContain('a separate reader; the standard one refuses them')
+    expect(markup).toContain('A first author is never given the corresponding author’s address')
+    expect(markup).toContain('<button type="submit" disabled="">Check this search</button>')
+    for (const limit of ['Read PDFs from websites (not available)', 'Read scanned pages (not available)', 'Search the wider web (not available)']) expect(markup).toContain(limit)
+    expect(markup).toContain('Open sample pages that need a browser')
+    expect(markup).toContain('the standard one does not open them')
+    expect(markup).toContain('Choosing this does not turn on live websites')
     expect(c.act).not.toHaveBeenCalled()
   })
 

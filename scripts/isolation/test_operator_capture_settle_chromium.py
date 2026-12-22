@@ -49,7 +49,7 @@ PAGE = (
     "<!doctype html><html><head></head><body>"
     "<main id='main' class='workspace' aria-busy='false'>"
     "<div class='workspace-heading'><div><h2>Synthetic tenant 0</h2><h3>New extraction</h3></div>"
-    "</div><section aria-label='Server source plan'>"
+    "</div><section aria-label='Search check'>"
     f"<dl aria-label='Plan summary'>{ROWS}</dl></section></main></body></html>"
 )
 # The same transition the web app performs after `act`: busy, heading replaced by the

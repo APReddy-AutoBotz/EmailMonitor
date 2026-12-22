@@ -110,6 +110,15 @@ class OutcomeReplayReadiness:
             else:
                 self.failed = True
 
+    def abandon(self, token: ReplayRequest | None) -> None:
+        """The page cancelled this request itself: it belongs to no current view."""
+        if token is None:
+            return
+        if token is self.progress:
+            self.progress = None
+        elif token is self.outcomes:
+            self.outcomes = None
+
     def current(self, token: ReplayRequest) -> bool:
         if token.kind in {"create", "job"}:
             return token.kind == "create" or token is self.job_request

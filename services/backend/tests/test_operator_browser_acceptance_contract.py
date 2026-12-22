@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from menu_steps import direct_buttons
+from menu_steps import before_redesign
 from operator_ui_protocol import validate_journey
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -164,7 +164,7 @@ def test_tooltip_review_navigation_matches_observed_association_and_ui_filter() 
     assert association.reason == "explicit_observed_correspondence"
 
     source = (ROOT / "scripts/isolation/operator_ui_acceptance.py").read_text()
-    module = direct_buttons(ast.parse(source))
+    module = before_redesign(ast.parse(source))
     branch = next(
         node
         for node in ast.walk(module)
@@ -300,7 +300,7 @@ def test_combined_journey_keeps_separate_guest_and_four_pass_gate() -> None:
     assert "NORMAL_OPERATOR_KEYWORD_BROWSER_ISOLATED_REVIEW_EXPORT" in gate
     assert "4 passed" in gate and "41 passed" in gate
     guest = (ROOT / "scripts/isolation/operator_ui_acceptance.py").read_text()
-    assert 'page.get_by_label("Keyword", exact=True), "Myocardial Infarction"' in guest
+    assert 'page.get_by_label("Topic", exact=True), "Myocardial Infarction"' in guest
     assert '"Inspected combined keyword citation for " + address' in guest
 
 

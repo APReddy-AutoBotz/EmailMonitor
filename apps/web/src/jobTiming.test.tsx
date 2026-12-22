@@ -10,8 +10,8 @@ describe('recorded queue-to-terminal interval', () => {
   it('labels elapsed time and its limits with explicit-zone timestamps', () => {
     const html = render({ loading: false, data })
     expect(html).toContain('12.500')
-    expect(html).toContain('includes waiting and pauses')
-    expect(html).toContain('not worker CPU time')
+    expect(html).toContain('Waiting and pauses are included')
+    expect(html).toContain('not what you are billed for')
     expect(html).toContain('UTC')
   })
   it.each([{ loading: true, data }, { loading: false, data, stale: true }, { loading: false, data, error: 'refused' }, { loading: false }])('hides stale unavailable timing', resource => {

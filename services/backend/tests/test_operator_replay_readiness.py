@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from typing import cast
 from unittest.mock import AsyncMock
 
+import operator_ui_acceptance
 import pytest
 from operator_ui_acceptance import require_outcome_render, wait_outcome_replay
 from operator_ui_protocol import ORIGIN, OutcomeReplayReadiness, ReplayRequest
@@ -318,3 +319,52 @@ def test_initial_loading_and_matching_response_do_not_prove_replay_remount() -> 
     with pytest.raises(RuntimeError, match="has not replaced"):
         asyncio.run(require_outcome_render(cast(Page, None), state, proof, cast(JSHandle, current)))
     current.evaluate.assert_not_awaited()
+
+
+@pytest.mark.parametrize("kind", ["progress", "outcomes"])
+def test_a_reply_the_page_gave_up_on_neither_passes_nor_fails(kind: str) -> None:
+    state = armed()
+    state.finish(terminal(state), True)
+    path = f"/jobs/{JOB}/progress" if kind == "progress" else f"/article-outcomes?job_id={JOB}"
+    dropped = request(state, path + ("" if kind == "progress" else "&limit=25"))
+    # The view is gone, so its loading text was not there when the reply arrived.
+    state.abandon(dropped)
+    offer(state, dropped, {"unexpected": True})
+    state.finish(dropped, False)
+    assert not state.failed and state.ready() is None
+    _, outcomes, _ = replies(state)
+    assert state.ready() is outcomes
+
+
+def test_a_current_reply_without_its_loading_view_is_still_refused() -> None:
+    state = armed()
+    state.finish(terminal(state), True)
+    outcomes = request(state, f"/article-outcomes?job_id={JOB}&limit=25")
+    state.abandon(None)
+    offer(state, outcomes, outcomes_payload())
+    assert state.failed
+
+
+def test_open_screen_presses_a_first_page_once_and_other_pages_twice() -> None:
+    def presses(screen: str, tabs_shown: int = 0) -> list[str]:
+        pressed: list[str] = []
+
+        async def activate(_page: object, target: str) -> None:
+            pressed.append(target)
+
+        def navigation(_role: str, *, name: str, exact: bool) -> SimpleNamespace:
+            assert exact and (name == "Workspace" or name.endswith(" pages"))
+            return SimpleNamespace(
+                count=AsyncMock(return_value=tabs_shown),
+                get_by_role=lambda _role, *, name, exact: name,
+            )
+
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(operator_ui_acceptance, "activate", activate)
+            page = cast(Page, SimpleNamespace(get_by_role=navigation))
+            asyncio.run(operator_ui_acceptance.open_screen(page, screen))
+        return pressed
+
+    assert presses("Contacts") == ["Contacts"]
+    assert presses("Contacts", tabs_shown=1) == ["All contacts"]
+    assert presses("Exports") == ["Contacts", "Downloads"]

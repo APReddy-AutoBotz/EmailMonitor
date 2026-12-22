@@ -19,7 +19,7 @@ export function runSearch(c: Context, row: SavedSearch) {
   return c.act('Run saved search', async () => {
     const result = await c.scope.write<{ job_id: string; since: string | null }>(`/saved-searches/${uid(row.id)}/run`, undefined)
     if (!c.scope.closed) c.openJob(result.job_id)
-  }, 'Draft job created from the saved search. Plan and launch it as usual.')
+  }, 'A new search was made from the saved one. Check it, then start it.')
 }
 
 export function SavedSearches({ context: c, current }: { context: Context; current?: () => Record<string, unknown> }) {
@@ -30,7 +30,7 @@ export function SavedSearches({ context: c, current }: { context: Context; curre
   const writer = c.can('source.acquire')
   const guarded = (work: () => unknown) => { setProblem(''); try { void work() } catch (error) { setProblem(error instanceof Error ? error.message : String(error)) } }
   return <section className="saved-searches" aria-labelledby="saved-searches-title"><h4 id="saved-searches-title">Saved searches</h4>
-    <p>Save the keyword search above to run it again later. After the first run, a repeat asks only for articles published since the previous run. A schedule records when the next run is due; runs are started here, and each still needs its plan and launch.</p>
+    <p>Save the topic search above to run it again later. From the second run on, it asks only for articles published since the last run. A schedule shows when the next run is due. You start each run here, then check and start the search as usual.</p>
     {problem && <p role="alert" className="error">{problem}</p>}
     {writer && <div role="group" aria-label="Save this search"><label>Name<input value={name} maxLength={100} onChange={event => setName(event.target.value)} /></label><label>Schedule<select value={schedule} onChange={event => setSchedule(event.target.value as SavedSearch['schedule'])}>{Object.entries(schedules).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><button type="button" disabled={!current} onClick={() => guarded(() => saveSearch(c, name, schedule, current))}>Save this search</button></div>}
     <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide saved searches' : 'Show saved searches'}</button>
@@ -39,7 +39,7 @@ export function SavedSearches({ context: c, current }: { context: Context; curre
       <td>{writer ? <select aria-label={`Schedule for ${row.name}`} value={row.schedule} onChange={event => void c.act('Change schedule', () => c.scope.write(`/saved-searches/${uid(row.id)}/schedule`, { schedule: event.target.value, expected_revision: row.row_version }))}>{Object.entries(schedules).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select> : schedules[row.schedule]}</td>
       <td>{row.last_run_at ? <Time value={row.last_run_at} zone={c.zone} /> : 'Never'}</td>
       <td>{row.next_run_at ? <Time value={row.next_run_at} zone={c.zone} /> : '—'}</td>
-      <td>{writer && <><button type="button" onClick={() => void runSearch(c, row)}>Run now</button><button type="button" className="danger" onClick={() => c.confirm('Archive saved search', `Archive "${row.name}". It will no longer be listed or run; jobs it created stay.`, () => c.scope.write(`/saved-searches/${uid(row.id)}/archive`, { expected_revision: row.row_version }))}>Archive</button></>}</td>
+      <td>{writer && <><button type="button" onClick={() => void runSearch(c, row)}>Run now</button><button type="button" className="danger" onClick={() => c.confirm('Archive saved search', `Archive "${row.name}". It will no longer be listed or run; the searches it made stay.`, () => c.scope.write(`/saved-searches/${uid(row.id)}/archive`, { expected_revision: row.row_version }))}>Archive</button></>}</td>
     </tr>)}</tbody></table> : <Empty>No saved searches yet.</Empty>}</Load>}
   </section>
 }

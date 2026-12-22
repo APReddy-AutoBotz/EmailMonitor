@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 import test_installed_xml_acceptance as harness
-from menu_steps import direct_buttons
+from menu_steps import before_redesign
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -117,7 +117,7 @@ def test_installed_xml_browser_refuses_ambiguous_input_before_ui(
 
 def test_installed_html_steps_remain_identical_under_separate_branch() -> None:
     source = (ROOT / "scripts/isolation/installed_operator_browser.py").read_text()
-    tree = direct_buttons(ast.parse(source))
+    tree = before_redesign(ast.parse(source))
     branch = next(
         node
         for node in ast.walk(tree)
@@ -256,7 +256,7 @@ def test_new_installed_context_checks_are_explicit_and_preserve_refusal() -> Non
     ):
         assert text in context
     assert "not_to_contain_text('Source digest:')" in context
-    assert context.count("name='Close evidence'") == 3
+    assert context.count("name='Close proof'") == 3
 
 
 def test_installed_reuse_checkpoints_are_fixed_and_scoped_to_opt_in() -> None:
@@ -312,7 +312,7 @@ def test_installed_reuse_checkbox_is_toggled_and_verified_before_cutoff() -> Non
     focused = body.index("await focus(page, reuse_checkbox)")
     toggled = body.index("await page.keyboard.press('Space')", focused)
     verified = body.index("await expect(reuse_checkbox).to_be_checked()", toggled)
-    cutoff = body.index("Reuse freshness cutoff UTC", verified)
+    cutoff = body.index("Only results read after (UTC)", verified)
     assert focused < toggled < verified < cutoff
 
 
@@ -335,7 +335,7 @@ def test_installed_reuse_result_uses_the_observation_table() -> None:
     ]
     assert len(assignments) == 1
     assert ast.unparse(assignments[0].value) == (
-        "page.get_by_role('table', name='Current-authorized article outcomes')"
+        "page.get_by_role('table', name='Articles in this search')"
     )
     body = ast.unparse(ast.Module(body=branch.body, type_ignores=[]))
     assert "target_outcomes.get_by_text('Reused observation', exact=False)" in body

@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 from fastapi import FastAPI
-from menu_steps import direct_buttons
+from menu_steps import before_redesign
 from operator_ui_asgi import collect_replay, relay
 from operator_ui_protocol import ORIGIN, UI_REQUEST_CAP, RequestFrame, encoded_reply
 from pydantic import ValidationError
@@ -912,7 +912,7 @@ def test_native_outcome_modal_checks_controls_without_forcing_dom_focus_wrap() -
     assert "range(6)" not in segment and "document.activeElement" not in segment
     assert segment.count("node.matches(':modal')") == 2
     assert segment.count("await expect(close).to_be_focused()") == 2
-    assert 'name="Refresh article observation"' in segment
+    assert 'name="Reload reading details"' in segment
     keys = [
         call.args[0].value
         for call in ast.walk(ast.parse("async def check():\n        " + segment))
@@ -941,7 +941,7 @@ def test_scoped_association_select_uses_unique_label_prefix_and_exact_values() -
         if isinstance(node, ast.Call)
         and isinstance(node.func, ast.Attribute)
         and node.func.attr == "to_have_value"
-        and "Association state" in ast.unparse(node.func.value)
+        and "Contact status" in ast.unparse(node.func.value)
     ]
     assert len(checks) == 4
     assert [ast.literal_eval(check.args[0]) for check in checks] == [
@@ -954,7 +954,7 @@ def test_scoped_association_select_uses_unique_label_prefix_and_exact_values() -
         assert isinstance(check.func, ast.Attribute)
         # No .first/.nth shortcut: Playwright's assertion still requires one match.
         assert ast.unparse(check.func.value) == (
-            "expect(page.get_by_label(re.compile('^Association state')))"
+            "expect(page.get_by_label(re.compile('^Contact status')))"
         )
 
 
@@ -965,7 +965,7 @@ def test_late_organization_hold_follows_ready_first_page_and_targets_next_page()
     source = (root / "scripts/isolation/operator_ui_acceptance.py").read_text()
     helper = next(
         node
-        for node in direct_buttons(ast.parse(source)).body
+        for node in before_redesign(ast.parse(source)).body
         if isinstance(node, ast.AsyncFunctionDef) and node.name == "authored_outcome_paging"
     )
     body = next(node for node in helper.body if isinstance(node, ast.Try)).body

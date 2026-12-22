@@ -33,7 +33,7 @@ describe('existing registered source selection', () => {
   })
   it('offers all authorized sources and only the existing exact source', () => {
     const html = renderToStaticMarkup(<SourceFilter value={syntheticSource} change={() => {}} />)
-    expect(html).toContain('All currently authorized sources')
+    expect(html).toContain('All sources')
     expect(html).toContain('value="synthetic-publisher" selected=""')
     expect(html).toContain('value="europe-pmc"')
     expect(html).not.toContain('elsevier')

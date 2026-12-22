@@ -26,7 +26,7 @@ function renderItems(items: Item[]) {
   return html
 }
 function outcomeCells(html: string): string[][] {
-  const table = html.match(/<table><caption>Actual article outcomes and failures<\/caption>(.*?)<\/table>/s)?.[1]
+  const table = html.match(/<table><caption>Work steps<\/caption>(.*?)<\/table>/s)?.[1]
   expect(table).toBeDefined()
   const headers = [...table!.matchAll(/<th>(.*?)<\/th>/gs)].map(match => match[1])
   expect(headers).toEqual(['Article', 'Outcome', 'Reason', 'Attempts'])
@@ -39,7 +39,7 @@ beforeEach(() => { resources.values = {}; vi.restoreAllMocks() })
 describe('actual no-contact job outcome markup', () => {
   it('renders one article with separate no-contact Outcome and Reason cells', () => {
     const html = renderItems([item])
-    expect(html).toContain('1 of 1 discovered article units terminal')
+    expect(html).toContain('1 of 1 found articles are done')
     const rows = outcomeCells(html)
     expect(rows).toEqual([[item.id + ' · article', 'no contact', 'no contact', '1']])
     // The old table-wide exact cell-name count of one rejected this correct row.

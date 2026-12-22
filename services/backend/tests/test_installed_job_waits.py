@@ -166,9 +166,9 @@ def test_job_wait_source_retains_initial_fetch_real_replay_and_terminal_assertio
     guest = (root / "scripts/isolation/installed_operator_browser.py").read_text()
     assert guest.count('name="Refresh current view", exact=True') == 1  # Existing export loop only.
     assert '"action": "wait_jobs"' in guest
-    assert '"1 of 1 discovered article units terminal"' in guest
+    assert '"1 of 1 found articles are done"' in guest
     assert '.to_have_text(["no contact", "no contact"])' in guest
-    assert 'name="Actual article outcomes and failures"' in guest
+    assert 'name="Work steps"' in guest
 
 
 @pytest.mark.parametrize("seconds,text", [(55, "completed partial"), (30, "completed")])
@@ -290,7 +290,7 @@ def test_url_assertions_require_one_row_and_both_exact_outcome_columns(
 
         class Page:
             def get_by_role(self, role: str, *, name: str) -> Outcomes:
-                assert role == "table" and name == "Actual article outcomes and failures"
+                assert role == "table" and name == "Work steps"
                 return Outcomes()
 
         class Expected:

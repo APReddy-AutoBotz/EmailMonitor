@@ -10,8 +10,8 @@ export type RetainedSource = ResultSource
 const retainedSources: readonly string[] = [syntheticSource, europePmcSource, europePmcLiveSource]
 export const validSourceSelection = (value?: string) => value === undefined || value === '' || retainedSources.includes(value)
 export function SourceFilter({ value, change }: { value?: string; change: (value: RetainedSource | undefined) => void }) {
-  return <label>Retained source<select value={value ?? ''} onChange={event => { if (validSourceSelection(event.target.value)) change((event.target.value || undefined) as RetainedSource | undefined) }}>
-    <option value="">All currently authorized sources</option><option value={syntheticSource}>Synthetic Publisher · registered provenance</option><option value={europePmcSource}>Europe PMC · fixture Open Access</option><option value={europePmcLiveSource}>Europe PMC · live Open Access</option>
+  return <label>Found in<select value={value ?? ''} onChange={event => { if (validSourceSelection(event.target.value)) change((event.target.value || undefined) as RetainedSource | undefined) }}>
+    <option value="">All sources</option><option value={syntheticSource}>Synthetic Publisher · registered provenance</option><option value={europePmcSource}>Europe PMC · fixture Open Access</option><option value={europePmcLiveSource}>Europe PMC · live Open Access</option>
   </select></label>
 }
 const liveSource = (source: Source | undefined) =>

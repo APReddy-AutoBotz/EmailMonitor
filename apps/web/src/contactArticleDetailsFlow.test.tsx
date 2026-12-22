@@ -120,7 +120,7 @@ describe('on-demand article details from current contact results', () => {
     const view = setup()
     view.button('View article details').props.onClick!()
     expect(view.panel()).toBeDefined()
-    view.button('Evidence and review').props.onClick!()
+    view.button('Check the proof').props.onClick!()
     expect(view.panel()).toBeUndefined()
   })
 })

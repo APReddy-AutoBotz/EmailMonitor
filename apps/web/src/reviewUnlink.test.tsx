@@ -39,15 +39,15 @@ function setup(review = true) {
 beforeEach(() => { hooks.values = []; hooks.index = 0; vi.restoreAllMocks() })
 describe('unlink selected association', () => {
   it('uses the current revision and unchanged evidence with no author in the review request', async () => {
-    const s = setup(); s.change('Review action', 'unlink'); s.reason('Synthetic review')
+    const s = setup(); s.change('Your decision', 'unlink'); s.reason('Synthetic review')
     const nodes = elements(s.render())
-    expect(nodes.some(e => e.type === 'button' && e.props.children === 'Save review' && e.props.disabled)).toBe(false)
+    expect(nodes.some(e => e.type === 'button' && e.props.children === 'Save decision' && e.props.disabled)).toBe(false)
     await s.submit()
     expect(s.write).toHaveBeenCalledWith('/reviews', expect.objectContaining({ action: 'unlink', author_id: null, evidence_ids: ['evidence'], expected_revision: 3, reason: 'Synthetic review' }))
   })
   it('does not offer the action to read-only roles', () => {
     const s = setup(false)
-    expect(elements(s.render()).some(e => e.props['aria-label'] === 'Review action')).toBe(false)
+    expect(elements(s.render()).some(e => e.props['aria-label'] === 'Your decision')).toBe(false)
     expect(s.write).not.toHaveBeenCalled()
   })
 })

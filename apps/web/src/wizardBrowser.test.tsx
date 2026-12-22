@@ -43,9 +43,9 @@ function setup(canAcquire = true, option = 'allow_browser') {
   const checkbox = () => elements(render()).filter(element => element.type === 'input' && element.props.type === 'checkbox' && element.props['aria-label'] !== 'Count only new contacts' && element.props.onChange && element.props.checked !== undefined)[option === 'allow_browser' ? 0 : 1]!
   const toggle = (checked: boolean) => { checkbox().props.onChange!({ target: { checked } }); render() }
   const submit = () => { render().props.onSubmit({ preventDefault: vi.fn() }); return pending }
-  const hasPlan = () => elements(render()).some(element => element.props['aria-label'] === 'Server source plan')
-  const launchDisabled = () => elements(render()).find(element => element.type === 'button' && element.props.children === 'Launch extraction')!.props.disabled
-  const launch = () => { elements(render()).find(element => element.type === 'button' && element.props.children === 'Launch extraction')!.props.onClick!(); return pending }
+  const hasPlan = () => elements(render()).some(element => element.props['aria-label'] === 'Search check')
+  const launchDisabled = () => elements(render()).find(element => element.type === 'button' && element.props.children === 'Start search')!.props.disabled
+  const launch = () => { elements(render()).find(element => element.type === 'button' && element.props.children === 'Start search')!.props.onClick!(); return pending }
   const chooseSource = (value: string) => {
     elements(render()).find(element => element.type === 'select')!.props.onChange!({ target: { checked: false, value } }); render()
   }
@@ -53,7 +53,7 @@ function setup(canAcquire = true, option = 'allow_browser') {
     elements(render()).find(element => element.props['aria-label'] === label && element.props.onChange)!.props.onChange!({ target: { checked: false, value } }); render()
   }
   const requestReuse = (checked: boolean) => {
-    elements(render()).find(element => element.props['aria-label'] === 'Request retained observation reuse')!.props.onChange!({ target: { checked } }); render()
+    elements(render()).find(element => element.props['aria-label'] === 'Use results we already have')!.props.onChange!({ target: { checked } }); render()
   }
   return { checkbox, toggle, submit, hasPlan, launch, launchDisabled, write, context, chooseSource, changeDate, requestReuse, render }
 }
@@ -72,7 +72,7 @@ describe('repeated plan requests', () => {
   it('opens the returned draft without starting extraction', async () => {
     const form = setup()
     await form.submit()
-    elements(form.render()).find(element => element.type === 'button' && element.props.children === 'Open draft job')!.props.onClick!()
+    elements(form.render()).find(element => element.type === 'button' && element.props.children === 'Open this draft')!.props.onClick!()
     expect(form.context.openJob).toHaveBeenCalledWith('00000000-0000-0000-0000-000000000002')
     expect(form.write.mock.calls.some(([path]) => path.endsWith('/start'))).toBe(false)
   })
@@ -119,7 +119,7 @@ describe('retained reuse request is explicit and fail-closed', () => {
     expect(first).not.toHaveProperty('reuse')
     form.requestReuse(true)
     expect(form.hasPlan()).toBe(false)
-    form.changeDate('Reuse freshness cutoff UTC', '2026-10-01T13:00')
+    form.changeDate('Only results read after (UTC)', '2026-10-01T13:00')
     form.write.mockImplementation(async path => { if (path === '/jobs') throw new Error('Retained observation reuse is not yet available'); return {} })
     await expect(form.submit()).rejects.toThrow('Retained observation reuse is not yet available')
     const creates = form.write.mock.calls.filter(([path]) => path === '/jobs')

@@ -4,7 +4,7 @@ import json
 from unittest.mock import Mock
 
 import pytest
-from menu_steps import direct_buttons
+from menu_steps import before_redesign
 from operator_ui_protocol import validate_journey
 from run_operator_ui_acceptance import request_reply
 
@@ -153,7 +153,7 @@ def test_cancel_waits_for_resume_render_before_capturing_revision(mode: str) -> 
         if ast.unparse(node)
         == (
             "await activate(page, dialog.get_by_role('button', "
-            "name='Confirm cancel job', exact=True))"
+            "name='Confirm stop search', exact=True))"
         )
     )
     sequence = journey.body[start : end + 1]
@@ -186,18 +186,18 @@ def test_cancel_waits_for_resume_render_before_capturing_revision(mode: str) -> 
 
         async def to_contain_text(self, value: str) -> None:
             assert (
-                self.target.name == "Cancel job"
-                and value == "Retained partial results stay available"
+                self.target.name == "Stop search"
+                and value == "The contacts found so far stay available"
             )
 
     async def activate(page: Locator, target: Locator) -> None:
         calls.append(target.name)
         if target.name == "Resume":
             state["pending"] = True
-        elif target.name == "Cancel job":
+        elif target.name == "Stop search":
             state["captured"] = state["revision"]
         else:
-            assert target.name == "Confirm cancel job"
+            assert target.name == "Confirm stop search"
             # Resume can finish after the dialog opens but before confirmation.
             state["revision"] = 2
             if state["captured"] != state["revision"]:
@@ -218,14 +218,14 @@ def test_cancel_waits_for_resume_render_before_capturing_revision(mode: str) -> 
     if mode == "incomplete":
         with pytest.raises(TimeoutError, match="Resume never rendered"):
             asyncio.run(namespace["exercise"]())
-        assert "Cancel job" not in calls and not state["cancelled"]
+        assert "Stop search" not in calls and not state["cancelled"]
     elif mode == "unsequenced":
         with pytest.raises(RuntimeError, match="EXECUTION_REVISION"):
             asyncio.run(namespace["exercise"]())
         assert not state["cancelled"]
     else:
         asyncio.run(namespace["exercise"]())
-        assert calls == ["Resume", "await resumed render", "Cancel job", "Confirm cancel job"]
+        assert calls == ["Resume", "await resumed render", "Stop search", "Confirm stop search"]
         assert state["cancelled"]
 
 
@@ -291,8 +291,8 @@ def test_lifecycle_result_requires_bounded_request_drain(mode: str) -> None:
         and ast.unparse(node.test) == "setup.get('journey') == 'controlled_lifecycle'"
     )
     code = ast.unparse(branch)
-    assert code.index("await lifecycle_journey") < code.index("Back to recent jobs")
-    assert code.index("Recent authorized jobs") < code.index("await settle_lifecycle_requests")
+    assert code.index("await lifecycle_journey") < code.index("Back to all searches")
+    assert code.index("Latest searches") < code.index("await settle_lifecycle_requests")
     assert code.index("await settle_lifecycle_requests") < code.index("'kind': 'result'")
 
 
@@ -362,7 +362,7 @@ def test_lifecycle_returns_to_jobs_before_leaving_selected_job() -> None:
         for i, node in enumerate(branch.body)
         if "await settle_lifecycle_requests" in ast.unparse(node)
     )
-    statements = [direct_buttons(node) for node in branch.body[start + 1 : end]]
+    statements = [before_redesign(node) for node in branch.body[start + 1 : end]]
     function = ast.AsyncFunctionDef(
         name="cleanup",
         args=ast.arguments(posonlyargs=[], args=[], kwonlyargs=[], kw_defaults=[], defaults=[]),
@@ -577,7 +577,7 @@ def test_authored_lifecycle_schedules_retained_export_proof_before_unlink() -> N
     proof = next(
         i for i, statement in enumerate(statements) if "'action': 'verify_retained'" in statement
     )
-    unlink = next(i for i, statement in enumerate(statements) if "'Review action'" in statement)
+    unlink = next(i for i, statement in enumerate(statements) if "'Your decision'" in statement)
     assert proof < unlink
 
 
@@ -599,7 +599,7 @@ def test_authored_outcome_next_uses_existing_single_keyboard_trace() -> None:
         and isinstance(node.value, ast.Call)
         and isinstance(node.value.func, ast.Name)
         and node.value.func.id == "traced_activate"
-        and "Next article outcome page" in ast.unparse(node)
+        and "Next page of articles" in ast.unparse(node)
     ]
     # The loop, first presence activation, and late-organization probe each
     # retain their own passive trace of the same single keyboard activation.
@@ -620,7 +620,7 @@ def test_authored_outcome_next_uses_existing_single_keyboard_trace() -> None:
         node.lineno
         for node in ast.walk(journey)
         if isinstance(node, ast.Call)
-        and "Page 2: 25 article outcomes" in ast.unparse(node)
+        and "Page 2: 25 articles read" in ast.unparse(node)
         and node.lineno > presence
     )
     assert sum(presence < node.lineno < presence_end for node in calls) == 1

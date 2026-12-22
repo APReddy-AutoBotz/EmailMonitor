@@ -190,7 +190,7 @@ async def capture_browser_failure(capture: BrowserFailureCapture) -> AsyncIterat
 # event cancellation, DOM writes, retries, timer changes or payload collection.
 KEYBOARD_ATTEMPT_OBSERVER = """node => {
     let target = node;
-    const region = node.closest('section[aria-label="Article outcomes"]');
+    const region = node.closest('section[aria-label="Articles read"]');
     const heading = region?.querySelector('h4');
     const trace = {tabs: 0, truncated: false, events: []};
     const record = kind => {
@@ -230,7 +230,7 @@ HANDOFF_OBSERVER = """(() => {
         error_count: 0, error_kind: 'none'};
     window.__emHandoffTrace = trace;
     const target = node => node?.tagName === 'BUTTON'
-        && node.textContent === 'View accepted results for this selection';
+        && node.textContent === 'See confirmed contacts for these choices';
     document.addEventListener('keydown', event => {
         if (event.key !== 'Enter') return;
         trace.last_enter_target = target(event.target) ? 'handoff' : 'other';
@@ -263,7 +263,7 @@ async def handoff_snapshot(page: Page) -> HandoffTrace | Literal["unavailable"]:
             const trace = window.__emHandoffTrace;
             const screen = document.querySelector('h3')?.textContent;
             const label = Array.from(document.querySelectorAll('label')).find(
-                node => node.firstChild?.textContent === 'Association state');
+                node => node.firstChild?.textContent === 'Contact status');
             const value = label?.querySelector('select')?.value;
             return {...trace, screen: screen === 'Contacts' ? 'contacts'
                 : screen === 'Review queue' ? 'review' : 'other',
@@ -286,7 +286,7 @@ async def assert_accepted_handoff(page: Page) -> None:
     handoff_trace = None
     try:
         # The wrapping label also contains the select's option text.
-        await expect(page.get_by_label(re.compile(r"^Association state"))).to_have_value("accepted")
+        await expect(page.get_by_label(re.compile(r"^Contact status"))).to_have_value("accepted")
     except AssertionError:
         # Capture while Playwright is still live; never replace the original failure.
         handoff_trace = await handoff_snapshot(page)
@@ -488,7 +488,7 @@ async def focus(page: Page, target: Locator) -> None:
             await asyncio.wait_for(
                 target.evaluate("""node => {
                 const active = document.activeElement;
-                const heading = document.querySelector('section[aria-label="Article outcomes"] h4');
+                const heading = document.querySelector('section[aria-label="Articles read"] h4');
                 const controls = ['BUTTON', 'TEXTAREA', 'SELECT', 'INPUT'];
                 const kind = element => controls.includes(element?.tagName)
                     ? element.tagName.toLowerCase() : 'other';
@@ -533,6 +533,8 @@ SCREENS: dict[str, tuple[str, str]] = {
     "Audit": ("Settings", "Activity log"),
 }
 
+FIRST_SCREENS = frozenset({"New extraction", "Contacts", "Settings"})
+
 
 async def open_screen(page: Page, screen: str) -> None:
     """Open a screen with the keyboard, the way a person does: menu entry, then tab."""
@@ -541,6 +543,8 @@ async def open_screen(page: Page, screen: str) -> None:
     if not await tabs.count():
         menu = page.get_by_role("navigation", name="Workspace", exact=True)
         await activate(page, menu.get_by_role("button", name=entry, exact=True))
+        if screen in FIRST_SCREENS:  # The menu entry already opened this page.
+            return
     await activate(page, tabs.get_by_role("button", name=title, exact=True))
 
 
@@ -711,14 +715,14 @@ async def outcome_loading(page: Page, state: OutcomeReplayReadiness) -> bool:
     return bool(
         await page.evaluate(
             """scope => {
-        const region = document.querySelector('section[aria-label="Article outcomes"]');
+        const region = document.querySelector('section[aria-label="Articles read"]');
         const organization = document.querySelector('select[aria-label="Active organization"]');
-        const job = [...document.querySelectorAll('h4')].some(
-            node => node.textContent === 'Job ' + scope.job);
+        const job = [...document.querySelectorAll('h5')].some(
+            node => node.textContent === 'Search ' + scope.job);
         return organization?.value === scope.organization && job && !!region &&
             !region.querySelector('table') &&
             [...region.querySelectorAll('[role="status"]')].some(node =>
-                node.textContent === 'Loading current article outcomes…');
+                node.textContent === 'Loading the articles…');
     }""",
             {"organization": state.organization, "job": state.job},
         )
@@ -735,14 +739,14 @@ async def require_outcome_render(
         raise RuntimeError("Terminal replay has not replaced its preceding outcome render")
     valid = await opener.evaluate(
         """(node, scope) => {
-        const region = node.closest('section[aria-label="Article outcomes"]');
+        const region = node.closest('section[aria-label="Articles read"]');
         const row = node.closest('tr');
         const organization = document.querySelector('select[aria-label="Active organization"]');
-        const job = [...document.querySelectorAll('h4')].some(
-            value => value.textContent === 'Job ' + scope.job);
+        const job = [...document.querySelectorAll('h5')].some(
+            value => value.textContent === 'Search ' + scope.job);
         return node.isConnected && !!region && organization?.value === scope.organization && job &&
-            row?.querySelector('td')?.textContent.includes('Item: ' + scope.item) &&
-            node.textContent === 'Inspect article observation';
+            row?.querySelector('td')?.textContent.includes('Article ID: ' + scope.item) &&
+            node.textContent === 'See reading details';
     }""",
         {"organization": state.organization, "job": state.job, "item": proof.item},
     )
@@ -764,11 +768,11 @@ async def wait_outcome_replay(
             await changed.wait()
         # These remain actual DOM checks; a cursor or HTTP reply alone cannot pass.
         await page.get_by_text("no contact", exact=True).first.wait_for()
-        region = page.get_by_role("region", name="Article outcomes", exact=True)
+        region = page.get_by_role("region", name="Articles read", exact=True)
         opener = (
             region.get_by_role("row")
-            .filter(has_text="Item: " + str(proof.item))
-            .get_by_role("button", name="Inspect article observation", exact=True)
+            .filter(has_text="Article ID: " + str(proof.item))
+            .get_by_role("button", name="See reading details", exact=True)
         )
         handle = await opener.element_handle()
         if handle is None:
@@ -792,7 +796,7 @@ async def prove_delayed_outcome_replay(
     checkpoint: Callable[[str], None],
 ) -> None:
     """Separate deterministic proof; forward the exact held terminal replay unchanged."""
-    await activate(page, page.get_by_role("button", name="Back to recent jobs", exact=True))
+    await activate(page, page.get_by_role("button", name="Back to all searches", exact=True))
     state = OutcomeReplayReadiness(organization, job)
     release, offered = asyncio.Event(), asyncio.Event()
     observe(state, release, offered)
@@ -800,14 +804,14 @@ async def prove_delayed_outcome_replay(
     current: JSHandle | None = None
     try:
         checkpoint("outcomes_replay_delayed")
-        await activate(page, page.get_by_role("button", name="Open job " + job, exact=True))
+        await activate(page, page.get_by_role("button", name="Open search " + job, exact=True))
         await asyncio.wait_for(offered.wait(), timeout=5)
-        region = page.get_by_role("region", name="Article outcomes", exact=True)
-        opener = region.get_by_role("button", name="Inspect article observation", exact=True)
+        region = page.get_by_role("region", name="Articles read", exact=True)
+        opener = region.get_by_role("button", name="See reading details", exact=True)
         await opener.wait_for()
         old = await opener.element_handle()
         assert old is not None and state.ready() is None
-        dialog = page.get_by_role("dialog", name="Article observation details", exact=True)
+        dialog = page.get_by_role("dialog", name="Reading details", exact=True)
         await activate(page, opener)
         await expect(dialog).to_be_visible()
         assert state.ready() is None
@@ -823,7 +827,7 @@ async def prove_delayed_outcome_replay(
         await expect(dialog).to_contain_text("Retained parser outcome: no contact")
         await require_outcome_render(page, state, proof, current)
         await expect(
-            dialog.get_by_role("button", name="Close article observation", exact=True)
+            dialog.get_by_role("button", name="Close reading details", exact=True)
         ).to_be_focused()
         await page.keyboard.press("Escape")
         await expect(dialog).not_to_be_visible()
@@ -894,9 +898,7 @@ async def check_evidence_focus(
 ) -> tuple[bool, EvidenceFocusTrace | Literal["unavailable"]]:
     """Preserve the original immediate current-opener assertion, with passive evidence."""
     try:
-        value = await page.get_by_role(
-            "button", name="Evidence and review", exact=True
-        ).first.evaluate(
+        value = await page.get_by_role("button", name="Check the proof", exact=True).first.evaluate(
             """(node, trace) => ({
             restored: node === document.activeElement,
             trace: trace ? trace.finish() : null
@@ -1026,8 +1028,8 @@ async def authored_outcome_paging(
     changed: asyncio.Event,
 ) -> None:
     """Separate authored browser contract; these 127 rows are not SQL/worker evidence."""
-    job_heading = page.get_by_role("heading", name=re.compile(r"^Job [0-9a-f-]{36}$"))
-    job = (await job_heading.inner_text()).removeprefix("Job ")
+    job_heading = page.get_by_role("heading", name=re.compile(r"^Search [0-9a-f-]{36}$"))
+    job = (await job_heading.inner_text()).removeprefix("Search ")
     batch = "00000000-0000-4000-8000-000000000127"
     pattern = "**/article-outcomes?*"
     quality_pattern = f"**/association-batches/{batch}/observation-quality"
@@ -1190,8 +1192,8 @@ async def authored_outcome_paging(
         readiness = AuthoredOutcomeReplayReadiness(organization, job)
         observe(readiness, None, None)
         await activate(page, page.get_by_role("button", name="Refresh current view", exact=True))
-        region = page.get_by_role("region", name="Article outcomes", exact=True)
-        table = region.get_by_role("table", name="Current-authorized article outcomes", exact=True)
+        region = page.get_by_role("region", name="Articles read", exact=True)
+        table = region.get_by_role("table", name="Articles in this search", exact=True)
         # Refresh remounts the job and restarts its event stream. The first
         # visible page may still be replaced by the terminal replay.
         async with asyncio.timeout(5):
@@ -1201,11 +1203,11 @@ async def authored_outcome_paging(
         observe(None, None, None)
         readiness = None
         seen = []
-        heading = region.get_by_role("heading", name="Article outcomes", exact=True)
+        heading = region.get_by_role("heading", name="Articles read", exact=True)
         for number in range(6):
             checkpoint("outcomes_next_rows")
             count = 25 if number < 5 else 2
-            await expect(region).to_contain_text(f"Page {number + 1}: {count} article outcomes")
+            await expect(region).to_contain_text(f"Page {number + 1}: {count} articles read")
             rows = table.locator("tbody tr")
             await expect(rows).to_have_count(count)
             seen.extend(
@@ -1216,7 +1218,7 @@ async def authored_outcome_paging(
             if number < 5:
                 await traced_activate(
                     page,
-                    region.get_by_role("button", name="Next article outcome page", exact=True),
+                    region.get_by_role("button", name="Next page of articles", exact=True),
                 )
                 checkpoint("outcomes_next_focus")
                 await expect(heading).to_be_focused()
@@ -1231,15 +1233,15 @@ async def authored_outcome_paging(
             for index in range(127)
         ]
         await expect(
-            region.get_by_role("button", name="Next article outcome page", exact=True)
+            region.get_by_role("button", name="Next page of articles", exact=True)
         ).to_be_disabled()
         for number in range(5, 0, -1):
             checkpoint("outcomes_previous_rows")
             await activate(
                 page,
-                region.get_by_role("button", name="Previous article outcome page", exact=True),
+                region.get_by_role("button", name="Previous page of articles", exact=True),
             )
-            await expect(region).to_contain_text(f"Page {number}: 25 article outcomes")
+            await expect(region).to_contain_text(f"Page {number}: 25 articles read")
             checkpoint("outcomes_previous_focus")
             await expect(heading).to_be_focused()
             checkpoint("outcomes_previous_tab")
@@ -1247,21 +1249,19 @@ async def authored_outcome_paging(
             assert await region.evaluate("node => node.contains(document.activeElement)")
         checkpoint("outcomes_counts_and_states")
         await page.request_gc()
-        await expect(
-            page.get_by_text("1 of 1 discovered article units terminal", exact=True)
-        ).to_be_visible()
+        await expect(page.get_by_text("1 of 1 found articles are done", exact=True)).to_be_visible()
         for state in states:
             await expect(table).to_contain_text(state.replace("_", " "))
-        await expect(region).to_contain_text("Inherited from job")
-        await expect(region).to_contain_text("No retained observation batch")
+        await expect(region).to_contain_text("Yes, from search")
+        await expect(region).to_contain_text("Nothing kept")
         await expect(
-            region.get_by_role("button", name="Previous article outcome page", exact=True)
+            region.get_by_role("button", name="Previous page of articles", exact=True)
         ).to_be_disabled()
         checkpoint("outcomes_authored_modal")
-        opener = region.get_by_role("button", name="Inspect article observation", exact=True)
+        opener = region.get_by_role("button", name="See reading details", exact=True)
         await activate(page, opener)
-        dialog = page.get_by_role("dialog", name="Article observation details", exact=True)
-        close = dialog.get_by_role("button", name="Close article observation", exact=True)
+        dialog = page.get_by_role("dialog", name="Reading details", exact=True)
+        close = dialog.get_by_role("button", name="Close reading details", exact=True)
         await expect(close).to_be_focused()
         await expect(dialog).to_contain_text("Retained parser outcome: no contact")
         checkpoint("outcomes_modal_tab")
@@ -1271,7 +1271,7 @@ async def authored_outcome_paging(
         await expect(close).to_be_focused()
         await page.keyboard.press("Tab")
         await expect(
-            dialog.get_by_role("button", name="Refresh article observation", exact=True)
+            dialog.get_by_role("button", name="Reload reading details", exact=True)
         ).to_be_focused()
         await page.keyboard.press("Shift+Tab")
         await expect(close).to_be_focused()
@@ -1280,7 +1280,7 @@ async def authored_outcome_paging(
         quality_hold = True
         await activate(
             page,
-            dialog.get_by_role("button", name="Refresh article observation", exact=True),
+            dialog.get_by_role("button", name="Reload reading details", exact=True),
         )
         await asyncio.wait_for(quality_requested.wait(), timeout=5)
         await expect(dialog).to_contain_text("Loading current article quality")
@@ -1299,7 +1299,7 @@ async def authored_outcome_paging(
         quality_denied = True
         await activate(
             page,
-            dialog.get_by_role("button", name="Refresh article observation", exact=True),
+            dialog.get_by_role("button", name="Reload reading details", exact=True),
         )
         await expect(dialog).to_contain_text("Current article quality is unavailable")
         await expect(dialog).not_to_contain_text("Retained parser outcome:")
@@ -1331,7 +1331,7 @@ async def authored_outcome_paging(
         await page.request_gc()
         denied = True
         await activate(page, page.get_by_role("button", name="Refresh current view", exact=True))
-        await expect(region).to_contain_text("Current article outcomes are unavailable")
+        await expect(region).to_contain_text("We could not load the articles")
         await expect(table).not_to_be_visible()
         denied = False
         readiness = AuthoredOutcomeReplayReadiness(organization, job)
@@ -1346,31 +1346,29 @@ async def authored_outcome_paging(
         observe(None, None, None)
         readiness = None
         checkpoint("outcomes_presence_keyboard")
-        presence_select = region.get_by_role(
-            "combobox", name="Article-outcome candidate presence", exact=True
-        )
+        presence_select = region.get_by_role("combobox", name="Articles to show", exact=True)
         await traced_activate(
             page,
-            region.get_by_role("button", name="Next article outcome page", exact=True),
+            region.get_by_role("button", name="Next page of articles", exact=True),
         )
-        await expect(region).to_contain_text("Page 2: 25 article outcomes")
+        await expect(region).to_contain_text("Page 2: 25 articles read")
         await select_index(page, presence_select, 2)
-        await expect(region).to_contain_text("Page 1: 1 article outcomes")
+        await expect(region).to_contain_text("Page 1: 1 articles read")
         await expect(region).to_contain_text("authored-outcome-000.html")
         await expect(
-            region.get_by_role("button", name="Previous article outcome page", exact=True)
+            region.get_by_role("button", name="Previous page of articles", exact=True)
         ).to_be_disabled()
         await expect(
-            region.get_by_role("button", name="Next article outcome page", exact=True)
+            region.get_by_role("button", name="Next page of articles", exact=True)
         ).to_be_disabled()
         await select_index(page, presence_select, 1)
-        await expect(region).to_contain_text("Page 1: 21 article outcomes")
+        await expect(region).to_contain_text("Page 1: 21 articles read")
         await expect(region).not_to_contain_text("authored-outcome-000.html")
         await select_index(page, presence_select, 3)
-        await expect(region).to_contain_text("Page 1: 25 article outcomes")
+        await expect(region).to_contain_text("Page 1: 25 articles read")
         await expect(region).not_to_contain_text("authored-outcome-005.html")
         await select_index(page, presence_select, 0)
-        await expect(region).to_contain_text("Page 1: 25 article outcomes")
+        await expect(region).to_contain_text("Page 1: 25 articles read")
         checkpoint("outcomes_late_filter")
         await page.request_gc()
         hold = True
@@ -1379,18 +1377,18 @@ async def authored_outcome_paging(
         finished.clear()
         await activate(
             page,
-            region.get_by_role("button", name="Next article outcome page", exact=True),
+            region.get_by_role("button", name="Next page of articles", exact=True),
         )
         await asyncio.wait_for(requested.wait(), timeout=5)
         await select_index(page, presence_select, 2)
-        await expect(region).to_contain_text("Page 1: 1 article outcomes")
+        await expect(region).to_contain_text("Page 1: 1 articles read")
         hold = False
         release.set()
         await asyncio.wait_for(finished.wait(), timeout=5)
         await expect(region).not_to_contain_text("authored-outcome-025.html")
         await expect(page.locator("dialog[open]")).to_have_count(0)
         await select_index(page, presence_select, 0)
-        await expect(region).to_contain_text("Page 1: 25 article outcomes")
+        await expect(region).to_contain_text("Page 1: 25 articles read")
         requested.clear()
         release.clear()
         finished.clear()
@@ -1401,13 +1399,13 @@ async def authored_outcome_paging(
         hold = True
         await activate(
             page,
-            region.get_by_role("button", name="Next article outcome page", exact=True),
+            region.get_by_role("button", name="Next page of articles", exact=True),
         )
         await asyncio.wait_for(requested.wait(), timeout=5)
         assert held_offset == 25
-        await activate(page, page.get_by_role("button", name="Back to recent jobs", exact=True))
+        await activate(page, page.get_by_role("button", name="Back to all searches", exact=True))
         other_job = (
-            page.get_by_role("button", name=re.compile(r"^Open job "))
+            page.get_by_role("button", name=re.compile(r"^Open search "))
             .filter(has_not_text=job[:8])
             .first
         )
@@ -1416,56 +1414,60 @@ async def authored_outcome_paging(
         release.set()
         await asyncio.wait_for(finished.wait(), timeout=5)
         await expect(region).not_to_contain_text("authored-outcome-")
-        await activate(page, page.get_by_role("button", name="Back to recent jobs", exact=True))
-        await activate(page, page.get_by_role("button", name="Open job " + job, exact=True))
-        await expect(region).to_contain_text("Page 1: 25 article outcomes")
+        await activate(page, page.get_by_role("button", name="Back to all searches", exact=True))
+        await activate(page, page.get_by_role("button", name="Open search " + job, exact=True))
+        await expect(region).to_contain_text("Page 1: 25 articles read")
         checkpoint("outcomes_exact_article_navigation")
         await page.request_gc()
         await activate(
             page,
             region.get_by_role("button", name="Contacts for this article", exact=True).first,
         )
-        await expect(page.get_by_label("Job UUID (optional)", exact=True)).to_have_value(job)
+        await expect(page.get_by_label("Search ID (optional)", exact=True)).to_have_value(job)
         await expect(
-            page.get_by_label("Article item UUID (optional; requires job)", exact=True)
+            page.get_by_label("Article ID (optional, needs a search ID)", exact=True)
         ).to_have_value("00000000-0000-4000-8000-000000000001")
-        await expect(page.get_by_label(re.compile(r"^Association state"))).to_have_value("accepted")
+        await expect(page.get_by_label(re.compile(r"^Contact status"))).to_have_value("accepted")
         await open_screen(page, "Jobs")
         await activate(
             page,
-            region.get_by_role("button", name="Review queue for this article", exact=True).first,
+            region.get_by_role(
+                "button", name="Contacts to check for this article", exact=True
+            ).first,
         )
         await expect(
-            page.get_by_label("Article item UUID (optional; requires job)", exact=True)
+            page.get_by_label("Article ID (optional, needs a search ID)", exact=True)
         ).to_have_value("00000000-0000-4000-8000-000000000001")
-        await expect(page.get_by_label(re.compile(r"^Association state"))).to_have_value(
+        await expect(page.get_by_label(re.compile(r"^Contact status"))).to_have_value(
             "needs_review"
         )
-        await type_text(page, page.get_by_label("Job UUID (optional)", exact=True), "")
+        await type_text(page, page.get_by_label("Search ID (optional)", exact=True), "")
         await expect(
-            page.get_by_label("Article item UUID (optional; requires job)", exact=True)
+            page.get_by_label("Article ID (optional, needs a search ID)", exact=True)
         ).to_have_value("")
         await expect(
-            page.get_by_label("Article item UUID (optional; requires job)", exact=True)
+            page.get_by_label("Article ID (optional, needs a search ID)", exact=True)
         ).to_be_disabled()
         await open_screen(page, "Jobs")
         checkpoint("outcomes_scoped_contacts")
         await page.request_gc()
-        await activate(page, page.get_by_role("button", name="Contacts for this job", exact=True))
-        await expect(page.get_by_label("Job UUID (optional)", exact=True)).to_have_value(job)
-        await expect(page.get_by_label(re.compile(r"^Association state"))).to_have_value("accepted")
-        await expect(page.get_by_label("Search loaded scope", exact=True)).to_have_value("")
+        await activate(
+            page, page.get_by_role("button", name="Contacts from this search", exact=True)
+        )
+        await expect(page.get_by_label("Search ID (optional)", exact=True)).to_have_value(job)
+        await expect(page.get_by_label(re.compile(r"^Contact status"))).to_have_value("accepted")
+        await expect(page.get_by_label("Search contacts", exact=True)).to_have_value("")
         # Return filters to the existing actual contact journey's all-job scope.
-        await type_text(page, page.get_by_label("Job UUID (optional)", exact=True), "")
+        await type_text(page, page.get_by_label("Search ID (optional)", exact=True), "")
         await open_screen(page, "Jobs")
         checkpoint("outcomes_scoped_review")
         await page.request_gc()
         await activate(
             page,
-            page.get_by_role("button", name="Review queue for this job", exact=True),
+            page.get_by_role("button", name="Contacts to check from this search", exact=True),
         )
-        await expect(page.get_by_label("Job UUID (optional)", exact=True)).to_have_value(job)
-        await expect(page.get_by_label(re.compile(r"^Association state"))).to_have_value(
+        await expect(page.get_by_label("Search ID (optional)", exact=True)).to_have_value(job)
+        await expect(page.get_by_label(re.compile(r"^Contact status"))).to_have_value(
             "needs_review"
         )
         readiness = AuthoredOutcomeReplayReadiness(organization, job)
@@ -1475,9 +1477,9 @@ async def authored_outcome_paging(
         # presence-phase proof cannot authorize this mount's keyboard traversal.
         async with asyncio.timeout(5):
             _, rendered = await wait_outcome_replay(page, readiness, changed, timeout=5)
-            await expect(region).to_contain_text("Page 1: 25 article outcomes")
+            await expect(region).to_contain_text("Page 1: 25 articles read")
             await expect(
-                region.get_by_role("button", name="Next article outcome page", exact=True)
+                region.get_by_role("button", name="Next page of articles", exact=True)
             ).to_be_enabled()
         await rendered.dispose()
         observe(None, None, None)
@@ -1491,7 +1493,7 @@ async def authored_outcome_paging(
         hold = True
         await traced_activate(
             page,
-            region.get_by_role("button", name="Next article outcome page", exact=True),
+            region.get_by_role("button", name="Next page of articles", exact=True),
         )
         await asyncio.wait_for(requested.wait(), timeout=5)
         assert held_offset == 25
@@ -1510,8 +1512,8 @@ async def authored_outcome_paging(
         await page.request_gc()
         await select_index(page, organization_select, values.index(organization))
         checkpoint("outcomes_organization_reopen_job")
-        await activate(page, page.get_by_role("button", name="Open job " + job, exact=True))
-        await expect(region).to_contain_text("Page 1: 25 article outcomes")
+        await activate(page, page.get_by_role("button", name="Open search " + job, exact=True))
+        await expect(region).to_contain_text("Page 1: 25 articles read")
         checkpoint("outcomes_read_only")
         assert api_methods and set(api_methods) == {"GET"}
         assert methods and set(methods) == {"GET"}
@@ -1530,14 +1532,14 @@ async def authored_contact_request_ownership(page: Page, checkpoint: Callable[[s
     """Actual Contacts hook with authored replies; hosted execution remains required."""
     checkpoint("outcomes_request_generation")
     pattern = "**/contacts?*"
-    empty = page.get_by_text("No contacts match these server filters.", exact=True)
+    empty = page.get_by_text("No contacts match these choices.", exact=True)
     error = page.get_by_text(
         "Resource unavailable. Permissions or retention may have changed.", exact=False
     )
     loading = page.locator("#main > p").filter(
         has_text=re.compile("^Loading current organization data…$")
     )
-    search = page.get_by_label("Search loaded scope", exact=True)
+    search = page.get_by_label("Search contacts", exact=True)
     target = page.get_by_role("combobox", name="Author role", exact=True)
     await expect(search).to_have_value("")
     await expect(target).to_have_value("all")
@@ -1600,9 +1602,7 @@ async def authored_contact_request_ownership(page: Page, checkpoint: Callable[[s
                 # Return before debounce settles B, so reopening is null -> A.
                 await focus(page, search)
                 await page.keyboard.type("x")
-                await expect(
-                    page.get_by_text("Applying server search…", exact=True)
-                ).to_be_visible()
+                await expect(page.get_by_text("Searching…", exact=True)).to_be_visible()
                 await page.keyboard.press("Backspace")
             else:
                 await select_index(page, target, 1)
@@ -1705,12 +1705,14 @@ async def lifecycle_journey(
 
     async def open_job(identifier: str) -> None:
         await open_screen(page, "Jobs")
-        back = page.get_by_role("button", name="Back to recent jobs", exact=True)
+        back = page.get_by_role("button", name="Back to all searches", exact=True)
         if await back.count():
             await activate(page, back)
-        await activate(page, page.get_by_role("button", name="Open job " + identifier, exact=True))
+        await activate(
+            page, page.get_by_role("button", name="Open search " + identifier, exact=True)
+        )
         await expect(
-            page.get_by_role("heading", name="Job " + identifier, exact=True)
+            page.get_by_role("heading", name="Search " + identifier, exact=True)
         ).to_be_visible()
 
     cancel_job, retry_job = str(setup["cancel_job"]), str(setup["retry_job"])
@@ -1724,55 +1726,60 @@ async def lifecycle_journey(
     # otherwise the dialog can retain the revision from before Resume commits.
     await expect(page.get_by_role("button", name="Pause", exact=True)).to_be_visible()
     checkpoint("lifecycle_confirm_cancel")
-    await activate(page, page.get_by_role("button", name="Cancel job", exact=True))
-    dialog = page.get_by_role("dialog", name="Cancel job", exact=True)
-    await expect(dialog).to_contain_text("Retained partial results stay available")
-    await activate(page, dialog.get_by_role("button", name="Confirm cancel job", exact=True))
+    await activate(page, page.get_by_role("button", name="Stop search", exact=True))
+    dialog = page.get_by_role("dialog", name="Stop search", exact=True)
+    await expect(dialog).to_contain_text("The contacts found so far stay available")
+    await activate(page, dialog.get_by_role("button", name="Confirm stop search", exact=True))
     await expect(dialog).not_to_be_visible()
     await expect(page.get_by_text("cancelled", exact=True).first).to_be_visible()
-    timing = page.get_by_role("region", name="Recorded job elapsed time", exact=True)
-    await expect(timing).to_contain_text("Queue-to-terminal elapsed seconds")
-    await expect(timing).to_contain_text("includes waiting and pauses")
-    await expect(timing).to_contain_text("not worker CPU time")
+    timing = page.get_by_role("region", name="How long it took", exact=True)
+    await expect(timing).to_contain_text("Seconds from start to end")
+    await expect(timing).to_contain_text("Waiting and pauses are included")
+    await expect(timing).to_contain_text("not what you are billed for")
     checkpoint("lifecycle_cancel_retry")
     await activate(
-        page, page.get_by_role("button", name="Retry failed work as continuation", exact=True)
+        page, page.get_by_role("button", name="Try the failed articles again", exact=True)
     )
     await expect(
         page.get_by_text(
             "Resource unavailable. Permissions or retention may have changed.", exact=True
         )
     ).to_be_visible()
-    await expect(page.get_by_role("heading", name="Job " + cancel_job, exact=True)).to_be_visible()
-    checkpoint("lifecycle_retained_review")
-    await activate(page, page.get_by_role("button", name="Contacts for this job", exact=True))
-    table = page.get_by_role("table", name="Current-authorized observed contacts", exact=True)
-    await expect(table.locator("tbody tr")).to_have_count(1)
-    await activate(page, page.get_by_role("button", name="Evidence and review", exact=True).first)
     await expect(
-        page.get_by_role("heading", name="Actual retained citation", exact=True)
+        page.get_by_role("heading", name="Search " + cancel_job, exact=True)
+    ).to_be_visible()
+    checkpoint("lifecycle_retained_review")
+    await activate(page, page.get_by_role("button", name="Contacts from this search", exact=True))
+    table = page.get_by_role("table", name="Authors and addresses", exact=True)
+    await expect(table.locator("tbody tr")).to_have_count(1)
+    await activate(page, page.get_by_role("button", name="Check the proof", exact=True).first)
+    await expect(
+        page.get_by_role("heading", name="What the article says", exact=True)
     ).to_be_visible()
     await type_text(
         page, page.get_by_label("Reason", exact=True), "Synthetic cancelled-job retained evidence"
     )
-    await activate(page, page.get_by_role("button", name="Save review", exact=True))
+    await activate(page, page.get_by_role("button", name="Save decision", exact=True))
     await expect(page.get_by_role("dialog")).not_to_be_visible()
     checkpoint("lifecycle_export")
-    await activate(page, page.get_by_role("button", name="Export this selection", exact=True))
+    await activate(page, page.get_by_role("button", name="Download these contacts", exact=True))
     checkpoint("lifecycle_export_preview")
     await expect(
-        page.get_by_label("Job UUID (blank selects authorized matching jobs)", exact=True)
+        page.get_by_label("Search ID (leave empty for all searches)", exact=True)
     ).to_have_value(cancel_job)
     await activate(
-        page, page.get_by_role("button", name="Preview eligible export counts", exact=True)
+        page, page.get_by_role("button", name="Count contacts for this file", exact=True)
     )
-    await expect(page.get_by_role("region", name="Current export preview")).to_contain_text(
+    await expect(page.get_by_role("region", name="What the file will hold")).to_contain_text(
         "1 contacts;"
     )
     checkpoint("lifecycle_export_create")
-    await activate(page, page.get_by_role("button", name="Create asynchronous export", exact=True))
+    await activate(page, page.get_by_role("button", name="Create file", exact=True))
     await expect(
-        page.get_by_text("Private export queued. Wait for actual worker completion.", exact=True)
+        page.get_by_text(
+            "We are making your file. It appears below; press Refresh if it is not ready yet.",
+            exact=True,
+        )
     ).to_be_visible()
     checkpoint("lifecycle_export_wait")
     await channel.request({"kind": "control", "action": "wait_exports"})
@@ -1785,7 +1792,7 @@ async def lifecycle_journey(
     await open_job(retry_job)
     await channel.request({"kind": "control", "action": "hold_lifecycle_reply"})
     await activate(
-        page, page.get_by_role("button", name="Retry failed work as continuation", exact=True)
+        page, page.get_by_role("button", name="Try the failed articles again", exact=True)
     )
     await channel.request({"kind": "control", "action": "wait_held"})
     checkpoint("lifecycle_switch")
@@ -1798,14 +1805,16 @@ async def lifecycle_journey(
     await expect(page.get_by_role("heading", name="Synthetic tenant 1", exact=True)).to_be_visible()
     await expect(page.get_by_role("button", name="Pause", exact=True)).to_have_count(0)
     await expect(
-        page.get_by_role("heading", name=re.compile(r"^Job [0-9a-f-]{36}$"))
+        page.get_by_role("heading", name=re.compile(r"^Search [0-9a-f-]{36}$"))
     ).to_have_count(0)
     await select_index(page, organization, values.index(setup["initial_organization"]))
     await open_job(retry_job)
     await activate(
-        page, page.get_by_role("button", name="Retry failed work as continuation", exact=True)
+        page, page.get_by_role("button", name="Try the failed articles again", exact=True)
     )
-    await expect(page.get_by_role("heading", name="Job " + retry_job, exact=True)).to_have_count(0)
+    await expect(page.get_by_role("heading", name="Search " + retry_job, exact=True)).to_have_count(
+        0
+    )
     await expect(page.get_by_role("button", name="Pause", exact=True)).to_be_visible()
     await channel.request({"kind": "control", "action": "publish"})
     await channel.request({"kind": "control", "action": "wait_jobs"})
@@ -1818,32 +1827,30 @@ async def lifecycle_journey(
     # deliberately used here to verify unlink without removing source evidence.
     checkpoint("lifecycle_retained_review")
     await open_job(cancel_job)
-    await activate(page, page.get_by_role("button", name="Contacts for this job", exact=True))
-    await activate(page, page.get_by_role("button", name="Evidence and review", exact=True).first)
+    await activate(page, page.get_by_role("button", name="Contacts from this search", exact=True))
+    await activate(page, page.get_by_role("button", name="Check the proof", exact=True).first)
     await expect(
-        page.get_by_role("heading", name="Actual retained citation", exact=True)
+        page.get_by_role("heading", name="What the article says", exact=True)
     ).to_be_visible()
-    await select_index(page, page.get_by_label("Review action", exact=True), 3)
-    await expect(page.get_by_text("Existing source evidence remains", exact=False)).to_be_visible()
+    await select_index(page, page.get_by_label("Your decision", exact=True), 3)
+    await expect(page.get_by_text("The text from the article is kept", exact=False)).to_be_visible()
     await type_text(page, page.get_by_label("Reason", exact=True), "Synthetic unlink review")
-    await activate(page, page.get_by_role("button", name="Save review", exact=True))
+    await activate(page, page.get_by_role("button", name="Save decision", exact=True))
     await expect(page.get_by_role("dialog")).not_to_be_visible()
-    await expect(
-        page.get_by_text("No contacts match these server filters.", exact=True)
-    ).to_be_visible()
+    await expect(page.get_by_text("No contacts match these choices.", exact=True)).to_be_visible()
     await open_job(cancel_job)
-    await activate(page, page.get_by_role("button", name="Review queue for this job", exact=True))
+    await activate(
+        page, page.get_by_role("button", name="Contacts to check from this search", exact=True)
+    )
     await expect(
-        page.get_by_role("table", name="Current-authorized observed contacts", exact=True).locator(
-            "tbody tr"
-        )
+        page.get_by_role("table", name="Authors and addresses", exact=True).locator("tbody tr")
     ).to_have_count(1)
     await expect(page.get_by_text("needs review", exact=True).first).to_be_visible()
-    await activate(page, page.get_by_role("button", name="Evidence and review", exact=True).first)
+    await activate(page, page.get_by_role("button", name="Check the proof", exact=True).first)
     await expect(
-        page.get_by_role("heading", name="Actual retained citation", exact=True)
+        page.get_by_role("heading", name="What the article says", exact=True)
     ).to_be_visible()
-    await activate(page, page.get_by_role("button", name="Close evidence", exact=True))
+    await activate(page, page.get_by_role("button", name="Close proof", exact=True))
     checkpoint("lifecycle_unlink_export_navigation")
     await open_screen(page, "Exports")
     await check_lifecycle_unlink_export(page, checkpoint)
@@ -2067,6 +2074,11 @@ async def main() -> None:
                         raise RuntimeError("Bounded actual API reply required")
                     api_statuses.append(reply["status"])
                     if observed is not None:
+                        if incoming.failure == "net::ERR_ABORTED":
+                            # The page already dropped the view that asked, for example
+                            # on "Refresh current view". Its reply proves nothing about
+                            # the view that replaced it, so it can neither pass nor fail.
+                            observed.abandon(ticket)
                         observed.offer(ticket, reply["status"], body)
                         if ticket is not None and ticket is observed.replay:
                             # Capture the request-owned page generation BEFORE this exact
@@ -2075,11 +2087,11 @@ async def main() -> None:
                             ticket.render_before = await page.evaluate_handle(
                                 """scope => {
                                 const region = document.querySelector(
-                                    'section[aria-label="Article outcomes"]');
+                                    'section[aria-label="Articles read"]');
                                 const selected = document.querySelector(
                                     'select[aria-label="Active organization"]');
-                                const job = [...document.querySelectorAll('h4')].some(
-                                    node => node.textContent === 'Job ' + scope.job);
+                                const job = [...document.querySelectorAll('h5')].some(
+                                    node => node.textContent === 'Search ' + scope.job);
                                 return selected?.value === scope.organization && job && region
                                     ? region.querySelector(':scope > div:last-child') : null;
                             }""",
@@ -2178,7 +2190,7 @@ async def main() -> None:
                 await select_index(page, organization, values.index(setup["initial_organization"]))
                 suppression_phase = "open_contacts"
                 await open_screen(page, "Contacts")
-                table = page.get_by_role("table", name="Current-authorized observed contacts")
+                table = page.get_by_role("table", name="Authors and addresses")
                 await expect(table).to_be_visible()
                 suppression_phase = "read_contact"
                 selected_address = (
@@ -2190,7 +2202,7 @@ async def main() -> None:
                     )
                     await activate(
                         page,
-                        page.get_by_role("button", name="Evidence and review", exact=True).first,
+                        page.get_by_role("button", name="Check the proof", exact=True).first,
                     )
                     action = page.get_by_role(
                         "button", name="Review contact suppression", exact=True
@@ -2233,9 +2245,7 @@ async def main() -> None:
                     )
                 ).to_be_visible()
                 await expect(
-                    table.or_(
-                        page.get_by_text("No contacts match these server filters.", exact=True)
-                    )
+                    table.or_(page.get_by_text("No contacts match these choices.", exact=True))
                 ).to_be_visible()
                 await expect(suppression_address_cells(table, selected_address)).to_have_count(0)
                 checkpoint("job_deletion")
@@ -2244,7 +2254,7 @@ async def main() -> None:
                 deletion_phase = "open_job"
                 await deletion_open_job(
                     page,
-                    page.get_by_role("button", name="Open job " + actual_job, exact=True),
+                    page.get_by_role("button", name="Open search " + actual_job, exact=True),
                     mark_deletion,
                 )
                 deletion = page.get_by_role("region", name="Job deletion", exact=True)
@@ -2274,7 +2284,7 @@ async def main() -> None:
                     await expect(confirmation).not_to_be_visible()
                     if not commit:
                         await expect(
-                            page.get_by_role("heading", name="Job " + actual_job, exact=True)
+                            page.get_by_role("heading", name="Search " + actual_job, exact=True)
                         ).to_be_visible()
                 deletion_phase = "receipt"
                 await deletion_receipt_checks(
@@ -2322,10 +2332,10 @@ async def main() -> None:
                 checkpoint("lifecycle_cleanup")
                 await open_screen(page, "Jobs")
                 await activate(
-                    page, page.get_by_role("button", name="Back to recent jobs", exact=True)
+                    page, page.get_by_role("button", name="Back to all searches", exact=True)
                 )
                 await expect(
-                    page.get_by_role("table", name="Recent authorized jobs", exact=True)
+                    page.get_by_role("table", name="Latest searches", exact=True)
                 ).to_be_visible()
                 await settle_lifecycle_requests(channel)
                 checkpoint("final_cleanup")
@@ -2395,18 +2405,20 @@ async def main() -> None:
                 await open_screen(page, "New extraction")
                 if keyword_browser:
                     await type_text(
-                        page, page.get_by_label("Keyword", exact=True), "Myocardial Infarction"
+                        page, page.get_by_label("Topic", exact=True), "Myocardial Infarction"
                     )
                 else:
-                    await activate(page, page.get_by_role("button", name="URL", exact=True))
+                    await activate(
+                        page, page.get_by_role("button", name="Article link", exact=True)
+                    )
                     await type_text(
                         page,
-                        page.get_by_label("Search-results or article URL", exact=True),
+                        page.get_by_label("Link to an article or a results page", exact=True),
                         "https://synthetic.publisher.example/tooltip.html",
                     )
                 browser_opt_in = page.get_by_role(
                     "checkbox",
-                    name="Allow synthetic tooltip-only browser work",
+                    name="Open sample pages that need a browser",
                     exact=True,
                 )
                 await expect(browser_opt_in).not_to_be_checked()
@@ -2416,15 +2428,15 @@ async def main() -> None:
                 await expect(browser_opt_in).to_be_checked()
                 await activate(
                     page,
-                    page.get_by_role("button", name="Create and validate plan", exact=True),
+                    page.get_by_role("button", name="Check this search", exact=True),
                 )
-                await page.get_by_role("region", name="Server source plan").wait_for()
+                await page.get_by_role("region", name="Search check").wait_for()
                 await activate(
                     page,
-                    page.get_by_role("button", name="Launch extraction", exact=True),
+                    page.get_by_role("button", name="Start search", exact=True),
                 )
                 await page.get_by_role(
-                    "heading", name=re.compile(r"^Job [0-9a-f-]{36}$")
+                    "heading", name=re.compile(r"^Search [0-9a-f-]{36}$")
                 ).wait_for()
                 checkpoint("url_worker")
                 await channel.request({"kind": "control", "action": "publish"})
@@ -2441,11 +2453,11 @@ async def main() -> None:
                     evidence_checkpoint("open")
                     await activate(
                         page,
-                        row.get_by_role("button", name="Evidence and review", exact=True),
+                        row.get_by_role("button", name="Check the proof", exact=True),
                     )
                     evidence_checkpoint("citation")
                     await page.get_by_role(
-                        "heading", name="Actual retained citation", exact=True
+                        "heading", name="What the article says", exact=True
                     ).wait_for()
                     evidence_checkpoint("reason")
                     await type_text(
@@ -2458,7 +2470,9 @@ async def main() -> None:
                         ),
                     )
                     evidence_checkpoint("save")
-                    await activate(page, page.get_by_role("button", name="Save review", exact=True))
+                    await activate(
+                        page, page.get_by_role("button", name="Save decision", exact=True)
+                    )
                     evidence_checkpoint("closed")
                     await page.get_by_role("dialog").wait_for(state="hidden")
                 evidence_checkpoint("returned")
@@ -2471,14 +2485,12 @@ async def main() -> None:
                     await select_index(page, page.get_by_label(re.compile(r"^Format")), index)
                     await activate(
                         page,
-                        page.get_by_role(
-                            "button", name="Preview eligible export counts", exact=True
-                        ),
+                        page.get_by_role("button", name="Count contacts for this file", exact=True),
                     )
-                    await page.get_by_role("region", name="Current export preview").wait_for()
+                    await page.get_by_role("region", name="What the file will hold").wait_for()
                     await activate(
                         page,
-                        page.get_by_role("button", name="Create asynchronous export", exact=True),
+                        page.get_by_role("button", name="Create file", exact=True),
                     )
                     await (
                         page.get_by_role("row")
@@ -2615,27 +2627,27 @@ async def main() -> None:
                 checkpoint("url_plan" if direct_url else "keyword_plan")
                 await open_screen(page, "New extraction")
                 if direct_url:
-                    await activate(page, page.get_by_role("button", name="URL", exact=True))
+                    await activate(
+                        page, page.get_by_role("button", name="Article link", exact=True)
+                    )
                     await type_text(
                         page,
-                        page.get_by_label("Search-results or article URL", exact=True),
+                        page.get_by_label("Link to an article or a results page", exact=True),
                         "https://synthetic.publisher.example/provider-doi.xml",
                     )
                 else:
                     await type_text(
                         page,
-                        page.get_by_label("Keyword", exact=True),
+                        page.get_by_label("Topic", exact=True),
                         "Controlled provider journey",
                     )
                 await activate(
-                    page, page.get_by_role("button", name="Create and validate plan", exact=True)
+                    page, page.get_by_role("button", name="Check this search", exact=True)
                 )
-                await page.get_by_role("region", name="Server source plan").wait_for()
-                await activate(
-                    page, page.get_by_role("button", name="Launch extraction", exact=True)
-                )
+                await page.get_by_role("region", name="Search check").wait_for()
+                await activate(page, page.get_by_role("button", name="Start search", exact=True))
                 await page.get_by_role(
-                    "heading", name=re.compile(r"^Job [0-9a-f-]{36}$")
+                    "heading", name=re.compile(r"^Search [0-9a-f-]{36}$")
                 ).wait_for()
                 checkpoint("url_worker" if direct_url else "keyword_worker")
                 await channel.request({"kind": "control", "action": "publish"})
@@ -2648,10 +2660,10 @@ async def main() -> None:
                     row = page.get_by_role("row").filter(has_text=address)
                     await expect(row).to_have_count(1)
                     await activate(
-                        page, row.get_by_role("button", name="Evidence and review", exact=True)
+                        page, row.get_by_role("button", name="Check the proof", exact=True)
                     )
                     await page.get_by_role(
-                        "heading", name="Actual retained citation", exact=True
+                        "heading", name="What the article says", exact=True
                     ).wait_for()
                     quality = page.get_by_role(
                         "region", name="Article observation quality", exact=True
@@ -2668,7 +2680,9 @@ async def main() -> None:
                         page.get_by_label("Reason", exact=True),
                         "Inspected controlled XML citation through keyboard UI",
                     )
-                    await activate(page, page.get_by_role("button", name="Save review", exact=True))
+                    await activate(
+                        page, page.get_by_role("button", name="Save decision", exact=True)
+                    )
                     await page.get_by_role("dialog").wait_for(state="hidden")
                 await open_screen(page, "Contacts")
                 for address in expected_addresses:
@@ -2683,14 +2697,12 @@ async def main() -> None:
                     await select_index(page, page.get_by_label(re.compile(r"^Format")), index)
                     await activate(
                         page,
-                        page.get_by_role(
-                            "button", name="Preview eligible export counts", exact=True
-                        ),
+                        page.get_by_role("button", name="Count contacts for this file", exact=True),
                     )
-                    await page.get_by_role("region", name="Current export preview").wait_for()
+                    await page.get_by_role("region", name="What the file will hold").wait_for()
                     await activate(
                         page,
-                        page.get_by_role("button", name="Create asynchronous export", exact=True),
+                        page.get_by_role("button", name="Create file", exact=True),
                     )
                     await (
                         page.get_by_role("row")
@@ -2802,50 +2814,50 @@ async def main() -> None:
             await page.get_by_text("Current synthetic policy", exact=True).wait_for()
             checkpoint("keyword_plan")
             await open_screen(page, "New extraction")
-            source_select = page.get_by_label(re.compile(r"^SourceSelect an existing source"))
+            source_select = page.get_by_label(re.compile(r"^SourceChoose a source"))
             await select_index(page, source_select, 0)
             await expect(
-                page.get_by_role("button", name="Create and validate plan", exact=True)
+                page.get_by_role("button", name="Check this search", exact=True)
             ).to_be_disabled()
             await select_index(page, source_select, 1)
             await expect(source_select).to_have_value("synthetic-publisher")
-            await type_text(page, page.get_by_label("Keyword", exact=True), "Myocardial Infarction")
-            await activate(
-                page, page.get_by_role("button", name="Create and validate plan", exact=True)
-            )
-            await page.get_by_role("region", name="Server source plan").wait_for()
+            await type_text(page, page.get_by_label("Topic", exact=True), "Myocardial Infarction")
+            await activate(page, page.get_by_role("button", name="Check this search", exact=True))
+            await page.get_by_role("region", name="Search check").wait_for()
             if capture_enabled:
                 await capture_business(page, "plan")
-            await activate(page, page.get_by_role("button", name="Open draft job", exact=True))
+            await activate(page, page.get_by_role("button", name="Open this draft", exact=True))
             saved_draft = (
                 await page.get_by_role(
-                    "heading", name=re.compile(r"^Job [0-9a-f-]{36}$")
+                    "heading", name=re.compile(r"^Search [0-9a-f-]{36}$")
                 ).inner_text()
-            ).removeprefix("Job ")
-            await activate(page, page.get_by_role("button", name="Back to recent jobs", exact=True))
+            ).removeprefix("Search ")
             await activate(
-                page, page.get_by_role("button", name="Open job " + saved_draft, exact=True)
+                page, page.get_by_role("button", name="Back to all searches", exact=True)
             )
             await activate(
-                page, page.get_by_role("button", name="Validate saved draft plan", exact=True)
+                page, page.get_by_role("button", name="Open search " + saved_draft, exact=True)
+            )
+            await activate(
+                page, page.get_by_role("button", name="Check this saved search", exact=True)
             )
             await page.get_by_role("region", name="Validated saved draft", exact=True).wait_for()
             await activate(
-                page, page.get_by_role("button", name="Launch this saved draft", exact=True)
+                page, page.get_by_role("button", name="Start this saved search", exact=True)
             )
-            await page.get_by_text("Enumeration unknown", exact=False).wait_for()
+            await page.get_by_text("We do not know yet how many there are", exact=False).wait_for()
             keyword_job = (
                 await page.get_by_role(
-                    "heading", name=re.compile(r"^Job [0-9a-f-]{36}$")
+                    "heading", name=re.compile(r"^Search [0-9a-f-]{36}$")
                 ).inner_text()
-            ).removeprefix("Job ")
+            ).removeprefix("Search ")
             assert keyword_job == saved_draft
             checkpoint("pause_resume")
             await activate(page, page.get_by_role("button", name="Pause", exact=True))
             await page.get_by_role("button", name="Resume", exact=True).wait_for()
             await activate(page, page.get_by_role("button", name="Resume", exact=True))
             await page.get_by_role("button", name="Pause", exact=True).wait_for()
-            await activate(page, page.get_by_role("button", name="Cancel job", exact=True))
+            await activate(page, page.get_by_role("button", name="Stop search", exact=True))
             await page.get_by_role("dialog").wait_for()
             await page.keyboard.press("Escape")
             await page.get_by_role("dialog").wait_for(state="hidden")
@@ -2878,7 +2890,7 @@ async def main() -> None:
             await page.get_by_role("heading", name="Synthetic tenant 0", exact=True).wait_for()
             await open_screen(page, "Jobs")
             await activate(
-                page, page.get_by_role("button", name="Open job " + keyword_job, exact=True)
+                page, page.get_by_role("button", name="Open search " + keyword_job, exact=True)
             )
             checkpoint("keyword_worker")
             await channel.request({"kind": "control", "action": "publish"})
@@ -2888,7 +2900,7 @@ async def main() -> None:
             )
             await page.get_by_text("completed partial", exact=True).first.wait_for()
             await open_screen(page, "Contacts")
-            await page.get_by_role("table", name="Current-authorized observed contacts").wait_for()
+            await page.get_by_role("table", name="Authors and addresses").wait_for()
             checkpoint("contacts_retry")
             await page.request_gc()
             await channel.request({"kind": "control", "action": "fault_contacts"})
@@ -2902,11 +2914,9 @@ async def main() -> None:
             await page.get_by_text("Stale view.", exact=False).wait_for(state="hidden")
             checkpoint("evidence_review")
             await activate(
-                page, page.get_by_role("button", name="Evidence and review", exact=True).first
+                page, page.get_by_role("button", name="Check the proof", exact=True).first
             )
-            await page.get_by_role(
-                "heading", name="Actual retained citation", exact=True
-            ).wait_for()
+            await page.get_by_role("heading", name="What the article says", exact=True).wait_for()
             quality = page.get_by_role("region", name="Article observation quality", exact=True)
             await quality.get_by_text(
                 "Parser-specific reasons are not recorded for this route.", exact=True
@@ -2931,7 +2941,7 @@ async def main() -> None:
             await channel.request({"kind": "control", "action": "hold_quality"})
             await activate(
                 page,
-                page.get_by_role("button", name="Refresh association and evidence", exact=True),
+                page.get_by_role("button", name="Reload this contact", exact=True),
             )
             await channel.request({"kind": "control", "action": "wait_held"})
             await expect(quality).to_contain_text("Loading current article quality")
@@ -2941,13 +2951,13 @@ async def main() -> None:
             await channel.request({"kind": "control", "action": "fault_quality"})
             await activate(
                 page,
-                page.get_by_role("button", name="Refresh association and evidence", exact=True),
+                page.get_by_role("button", name="Reload this contact", exact=True),
             )
             await expect(quality).to_contain_text("Current article quality is unavailable")
             await expect(quality).not_to_contain_text("Retained parser outcome:")
             await activate(
                 page,
-                page.get_by_role("button", name="Refresh association and evidence", exact=True),
+                page.get_by_role("button", name="Reload this contact", exact=True),
             )
             await expect(quality).to_contain_text("Retained parser outcome:")
             evidence_checkpoint("escape_close")
@@ -2963,16 +2973,16 @@ async def main() -> None:
                 else "unavailable"
             )
             await activate(
-                page, page.get_by_role("button", name="Evidence and review", exact=True).first
+                page, page.get_by_role("button", name="Check the proof", exact=True).first
             )
             await activate(
                 page,
-                page.get_by_role("button", name="Refresh association and evidence", exact=True),
+                page.get_by_role("button", name="Reload this contact", exact=True),
             )
             await expect(quality).to_contain_text("Retained parser outcome:")
             evidence_checkpoint("button_close")
             focus_trace = await start_evidence_focus_trace(page)
-            await activate(page, page.get_by_role("button", name="Close evidence", exact=True))
+            await activate(page, page.get_by_role("button", name="Close proof", exact=True))
             await wait_evidence_closed(page)
             restored, evidence_focus_trace = await check_evidence_focus(page, focus_trace)
             if not restored:
@@ -2984,18 +2994,16 @@ async def main() -> None:
             )
             evidence_focus_trace = None
             await activate(
-                page, page.get_by_role("button", name="Evidence and review", exact=True).first
+                page, page.get_by_role("button", name="Check the proof", exact=True).first
             )
-            await page.get_by_role(
-                "heading", name="Actual retained citation", exact=True
-            ).wait_for()
+            await page.get_by_role("heading", name="What the article says", exact=True).wait_for()
             await type_text(
                 page, page.get_by_label("Reason", exact=True), "Synthetic keyboard evidence review"
             )
-            await activate(page, page.get_by_role("button", name="Save review", exact=True))
+            await activate(page, page.get_by_role("button", name="Save decision", exact=True))
             await page.get_by_role("dialog").wait_for(state="hidden")
             await activate(
-                page, page.get_by_role("button", name="Evidence and review", exact=True).first
+                page, page.get_by_role("button", name="Check the proof", exact=True).first
             )
             history = page.get_by_role("region", name="Recorded review history", exact=True)
             await expect(history).to_contain_text("Synthetic keyboard evidence review")
@@ -3004,19 +3012,17 @@ async def main() -> None:
             await expect(history).to_contain_text("Recorded action: accept")
             await expect(history).to_contain_text("Expected association revision:")
             await expect(history.locator("time").first).to_be_visible()
-            await activate(page, page.get_by_role("button", name="Close evidence", exact=True))
+            await activate(page, page.get_by_role("button", name="Close proof", exact=True))
             await wait_evidence_closed(page)
             # Real retained DOI filtering, using only the authored article-a metadata.
-            paper_input = page.get_by_label(
-                "Paper DOI (optional; across authorized jobs)", exact=True
-            )
+            paper_input = page.get_by_label("Article DOI (optional)", exact=True)
             await type_text(page, paper_input, "10.9999/synthetic.article-a")
-            paper_table = page.get_by_role("table", name="Current-authorized observed contacts")
+            paper_table = page.get_by_role("table", name="Authors and addresses")
             await expect(paper_table.locator("tbody tr")).to_have_count(1)
             await expect(paper_table).to_contain_text("alex.chen@example.org")
             await type_text(page, paper_input, "10.9999/absent-paper")
             await expect(
-                page.get_by_text("No contacts match these server filters.", exact=True)
+                page.get_by_text("No contacts match these choices.", exact=True)
             ).to_be_visible()
             await type_text(page, paper_input, "")
             await expect(paper_table.locator("tbody tr")).to_have_count(3)
@@ -3025,20 +3031,20 @@ async def main() -> None:
             # Explicit Review → accepted Contacts → Export; no cursor or preview travels.
             await open_screen(page, "Review queue")
             await type_text(page, paper_input, "10.9999/synthetic.article-a")
-            retained_source = page.get_by_label(re.compile(r"^Retained source"))
+            retained_source = page.get_by_label(re.compile(r"^Found in"))
             await select_index(page, retained_source, 1)
             await expect(retained_source).to_have_value("synthetic-publisher")
             await activate(
                 page,
                 page.get_by_role(
-                    "button", name="View accepted results for this selection", exact=True
+                    "button", name="See confirmed contacts for these choices", exact=True
                 ),
             )
             await assert_accepted_handoff(page)
             await expect(retained_source).to_have_value("synthetic-publisher")
             await expect(paper_table.locator("tbody tr")).to_have_count(1)
             await activate(
-                page, page.get_by_role("button", name="Export this selection", exact=True)
+                page, page.get_by_role("button", name="Download these contacts", exact=True)
             )
             await expect(paper_input).to_have_value("10.9999/synthetic.article-a")
             await expect(retained_source).to_have_value("synthetic-publisher")
@@ -3048,41 +3054,43 @@ async def main() -> None:
             await expect(page.get_by_role("region", name="Selection handoff")).to_contain_text(
                 "Accepted contacts"
             )
-            await expect(
-                page.get_by_role("button", name="Create asynchronous export", exact=True)
-            ).to_have_count(0)
+            await expect(page.get_by_role("button", name="Create file", exact=True)).to_have_count(
+                0
+            )
             await expect(
                 page.get_by_role(
                     "checkbox",
-                    name="Explicitly include unresolved observations, labeled as unaccepted",
+                    name="Also include unconfirmed addresses, marked as not confirmed",
                     exact=True,
                 )
             ).not_to_be_checked()
             await activate(
                 page,
-                page.get_by_role("button", name="Preview eligible export counts", exact=True),
+                page.get_by_role("button", name="Count contacts for this file", exact=True),
             )
-            paper_preview = page.get_by_role("region", name="Current export preview")
-            await expect(paper_preview).to_contain_text("1 contacts; 1 separate article outcomes")
-            await expect(paper_preview).to_contain_text("Paper DOI: 10.9999/synthetic.article-a")
+            paper_preview = page.get_by_role("region", name="What the file will hold")
+            await expect(paper_preview).to_contain_text(
+                "1 contacts; 1 articles in the separate list"
+            )
+            await expect(paper_preview).to_contain_text("Article DOI: 10.9999/synthetic.article-a")
             if capture_enabled:
                 await capture_business(page, "export")
             await type_text(page, paper_input, "")
             await expect(paper_preview).not_to_be_visible()
             await activate(
-                page, page.get_by_role("button", name="Preview eligible export counts", exact=True)
+                page, page.get_by_role("button", name="Count contacts for this file", exact=True)
             )
-            await page.get_by_role("region", name="Current export preview").wait_for()
+            await page.get_by_role("region", name="What the file will hold").wait_for()
             await focus(page, page.get_by_role("checkbox", name="affiliations", exact=True))
             await page.keyboard.press("Space")
-            await page.get_by_role("region", name="Current export preview").wait_for(state="hidden")
-            await activate(
-                page, page.get_by_role("button", name="Preview eligible export counts", exact=True)
+            await page.get_by_role("region", name="What the file will hold").wait_for(
+                state="hidden"
             )
-            await page.get_by_role("region", name="Current export preview").wait_for()
             await activate(
-                page, page.get_by_role("button", name="Create asynchronous export", exact=True)
+                page, page.get_by_role("button", name="Count contacts for this file", exact=True)
             )
+            await page.get_by_role("region", name="What the file will hold").wait_for()
+            await activate(page, page.get_by_role("button", name="Create file", exact=True))
             checkpoint("export_worker")
             await channel.request({"kind": "control", "action": "wait_exports"})
             await activate(
@@ -3125,19 +3133,23 @@ async def main() -> None:
             observe_replay(replay_readiness)
             # A separate article URL takes the same real create/plan/worker path.
             await open_screen(page, "New extraction")
-            await activate(page, page.get_by_role("button", name="URL", exact=True))
+            await activate(page, page.get_by_role("button", name="Article link", exact=True))
             await type_text(
                 page,
-                page.get_by_label("Search-results or article URL", exact=True),
+                page.get_by_label("Link to an article or a results page", exact=True),
                 ORIGIN.replace("app.example.test", "synthetic.publisher.example")
                 + "/no-contact.html",
             )
-            await activate(
-                page, page.get_by_role("button", name="Create and validate plan", exact=True)
-            )
-            await page.get_by_role("region", name="Server source plan").wait_for()
-            await activate(page, page.get_by_role("button", name="Launch extraction", exact=True))
+            await activate(page, page.get_by_role("button", name="Check this search", exact=True))
+            await page.get_by_role("region", name="Search check").wait_for()
+            await activate(page, page.get_by_role("button", name="Start search", exact=True))
             await channel.request({"kind": "control", "action": "wait_jobs"})
+            # Refresh replaces the job view. Watch from a new state, so what the old
+            # view already received can neither pass nor fail the refreshed one.
+            replay_readiness = OutcomeReplayReadiness(
+                setup["initial_organization"], replay_readiness.job
+            )
+            observe_replay(replay_readiness)
             await activate(
                 page, page.get_by_role("button", name="Refresh current view", exact=True)
             )
@@ -3148,14 +3160,10 @@ async def main() -> None:
                 page, replay_readiness, replay_changed
             )
             outcome_checkpoint("outcomes_actual_modal")
-            outcome_region = page.get_by_role("region", name="Article outcomes", exact=True)
-            opener = outcome_region.get_by_role(
-                "button", name="Inspect article observation", exact=True
-            )
+            outcome_region = page.get_by_role("region", name="Articles read", exact=True)
+            opener = outcome_region.get_by_role("button", name="See reading details", exact=True)
             trace = await start_observation_trace(opener)
-            observation_dialog = page.get_by_role(
-                "dialog", name="Article observation details", exact=True
-            )
+            observation_dialog = page.get_by_role("dialog", name="Reading details", exact=True)
             quality_failed = False
             try:
                 await focus(page, opener)
@@ -3175,9 +3183,7 @@ async def main() -> None:
                     observation_trace = captured
             outcome_checkpoint("outcomes_actual_initial_focus")
             await expect(
-                observation_dialog.get_by_role(
-                    "button", name="Close article observation", exact=True
-                )
+                observation_dialog.get_by_role("button", name="Close reading details", exact=True)
             ).to_be_focused()
             outcome_checkpoint("outcomes_actual_escape")
             await page.keyboard.press("Escape")
@@ -3188,83 +3194,77 @@ async def main() -> None:
             outcome_checkpoint("outcomes_actual_filter_preview")
             actual_job = (
                 await page.get_by_role(
-                    "heading", name=re.compile(r"^Job [0-9a-f-]{36}$")
+                    "heading", name=re.compile(r"^Search [0-9a-f-]{36}$")
                 ).inner_text()
-            ).removeprefix("Job ")
+            ).removeprefix("Search ")
             actual_cell = outcome_region.get_by_role(
-                "table", name="Current-authorized article outcomes"
+                "table", name="Articles in this search"
             ).locator("tbody tr td:first-child")
-            actual_item = re.search(r"Item: ([0-9a-f-]{36})", await actual_cell.inner_text())
+            actual_item = re.search(r"Article ID: ([0-9a-f-]{36})", await actual_cell.inner_text())
             assert actual_item is not None
             presence_select = outcome_region.get_by_role(
-                "combobox", name="Article-outcome candidate presence", exact=True
+                "combobox", name="Articles to show", exact=True
             )
             await select_index(page, presence_select, 1)
-            await expect(outcome_region).to_contain_text("Page 1: 0 article outcomes")
+            await expect(outcome_region).to_contain_text("Page 1: 0 articles read")
             await select_index(page, presence_select, 2)
-            await expect(outcome_region).to_contain_text("Page 1: 1 article outcomes")
+            await expect(outcome_region).to_contain_text("Page 1: 1 articles read")
             await activate(
                 page,
                 outcome_region.get_by_role("button", name="Contacts for this article", exact=True),
             )
             await expect(
-                page.get_by_label("Article item UUID (optional; requires job)", exact=True)
+                page.get_by_label("Article ID (optional, needs a search ID)", exact=True)
             ).to_have_value(actual_item.group(1))
             await expect(
-                page.get_by_text("No contacts match these server filters.", exact=True)
+                page.get_by_text("No contacts match these choices.", exact=True)
             ).to_be_visible()
             # Empty accepted Contacts still carries the exact selector, not an unfiltered fallback.
             await activate(
-                page, page.get_by_role("button", name="Export this selection", exact=True)
+                page, page.get_by_role("button", name="Download these contacts", exact=True)
             )
             await expect(
-                page.get_by_label("Job UUID (blank selects authorized matching jobs)", exact=True)
+                page.get_by_label("Search ID (leave empty for all searches)", exact=True)
             ).to_have_value(actual_job)
             await expect(
-                page.get_by_label("Article item UUID (optional; requires job)", exact=True)
+                page.get_by_label("Article ID (optional, needs a search ID)", exact=True)
             ).to_have_value(actual_item.group(1))
-            export_presence = page.get_by_role(
-                "combobox", name="Article-outcome candidate presence", exact=True
-            )
+            export_presence = page.get_by_role("combobox", name="Articles to show", exact=True)
             await select_index(page, export_presence, 2)
             await activate(
                 page,
-                page.get_by_role("button", name="Preview eligible export counts", exact=True),
+                page.get_by_role("button", name="Count contacts for this file", exact=True),
             )
-            filtered_preview = page.get_by_role("region", name="Current export preview")
+            filtered_preview = page.get_by_role("region", name="What the file will hold")
             await expect(filtered_preview).to_contain_text(
-                "0 contacts; 1 separate article outcomes"
+                "0 contacts; 1 articles in the separate list"
             )
             await expect(filtered_preview).to_contain_text(
                 actual_job + " / " + actual_item.group(1)
             )
-            await expect(filtered_preview).to_contain_text(
-                "This predicate does not filter Contacts."
-            )
+            await expect(filtered_preview).to_contain_text("(this does not change the contacts)")
             await select_index(page, export_presence, 3)
             await expect(filtered_preview).not_to_be_visible()
             await activate(
                 page,
-                page.get_by_role("button", name="Preview eligible export counts", exact=True),
+                page.get_by_role("button", name="Count contacts for this file", exact=True),
             )
             await expect(filtered_preview).to_contain_text(
-                "0 contacts; 0 separate article outcomes"
+                "0 contacts; 0 articles in the separate list"
             )
             await type_text(
                 page,
-                page.get_by_label("Job UUID (blank selects authorized matching jobs)", exact=True),
+                page.get_by_label("Search ID (leave empty for all searches)", exact=True),
                 "",
             )
             await expect(
-                page.get_by_label("Article item UUID (optional; requires job)", exact=True)
+                page.get_by_label("Article ID (optional, needs a search ID)", exact=True)
             ).to_have_value("")
             await expect(filtered_preview).not_to_be_visible()
             await open_screen(page, "Jobs")
             await select_index(
                 page,
-                outcome_region.get_by_role(
-                    "combobox", name="Article-outcome candidate presence", exact=True
-                ),
+                outcome_region.get_by_role("combobox", name="Articles to show", exact=True),
                 0,
             )
             await authored_outcome_paging(
@@ -3286,16 +3286,16 @@ async def main() -> None:
             await authored_contact_request_ownership(page, outcome_checkpoint)
             await type_text(
                 page,
-                page.get_by_label("Search loaded scope", exact=True),
+                page.get_by_label("Search contacts", exact=True),
                 "no-such-observed-person",
             )
             checkpoint("empty_contacts")
             await page.request_gc()
-            await page.get_by_text("No contacts match these server filters.", exact=True).wait_for()
-            await type_text(page, page.get_by_label("Search loaded scope", exact=True), "")
-            await page.get_by_role("table", name="Current-authorized observed contacts").wait_for()
+            await page.get_by_text("No contacts match these choices.", exact=True).wait_for()
+            await type_text(page, page.get_by_label("Search contacts", exact=True), "")
+            await page.get_by_role("table", name="Authors and addresses").wait_for()
             old_address = (
-                await page.get_by_role("table", name="Current-authorized observed contacts")
+                await page.get_by_role("table", name="Authors and addresses")
                 .locator("tbody tr")
                 .first.locator("td")
                 .nth(2)

@@ -163,7 +163,10 @@ SAMPLE_JOBS = [
         "created_at": "2026-11-10T14:00:00Z",
         "discovery_complete": True,
         "request": {
-            "query": "CRISPR-Cas9 gene therapy human trials",
+            "input": {
+                "type": "keyword",
+                "original_query": "CRISPR-Cas9 gene therapy human trials",
+            },
             "sources": ["openalex", "europe_pmc"],
             "max_articles": 50,
         },
@@ -177,7 +180,10 @@ SAMPLE_JOBS = [
         "created_at": "2026-11-11T09:30:00Z",
         "discovery_complete": False,
         "request": {
-            "query": "mRNA lipid nanoparticles oncology",
+            "input": {
+                "type": "keyword",
+                "original_query": "mRNA lipid nanoparticles oncology",
+            },
             "sources": ["europe_pmc"],
             "max_articles": 25,
         },
