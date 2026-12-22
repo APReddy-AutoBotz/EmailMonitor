@@ -175,6 +175,11 @@ def test_provider_start_uses_the_menu_and_never_a_shortcut_on_home() -> None:
         assert re.search(rf"^  '?{screen}'?: \{{ title: '{title}'", app, re.M), screen
         group = re.search(rf"label: '{entry}', screens: \[([^\]]+)\]", app)
         assert group is not None and f"'{screen}'" in group[1]
+    # The sentence the journeys wait for after a change of organization is on Home.
+    from menu_steps import NEW_EMPTY_HOME
+
+    assert NEW_EMPTY_HOME in source
+    assert NEW_EMPTY_HOME in (ROOT / "apps/web/src/home.tsx").read_text()
 
 
 @pytest.mark.parametrize(

@@ -22,7 +22,7 @@ No API, permission, database or sending rule changed.
 
 ## Screen tests
 
-The isolated browser tests open pages with `open_screen`, which uses the keyboard on the menu entry and then on the tab. Some backend tests freeze the steps of those browser tests by hash. The hashes did not change: `services/backend/tests/menu_steps.py` turns each `open_screen` call back into the old button press before hashing, so any other change to a step still fails. One test checks that the page list in the browser tests matches `navigation.tsx`.
+The isolated browser tests open pages with `open_screen`, which uses the keyboard on the menu entry and then on the tab. Some backend tests freeze the steps of those browser tests by hash. The hashes did not change: `services/backend/tests/menu_steps.py` turns each `open_screen` call back into the old button press, and the new empty-Home sentence back into the old one, before hashing, so any other change to a step still fails. One test checks that the page list in the browser tests matches `navigation.tsx`.
 
 ## Not done yet
 

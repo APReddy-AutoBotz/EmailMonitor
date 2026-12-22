@@ -814,7 +814,7 @@ async def main() -> None:
             await select_index(page, organization, values.index(setup["other_organization"]))
             await page.get_by_role("heading", name="Synthetic tenant 1", exact=True).wait_for()
             await page.get_by_text(
-                "No jobs yet. Create a bounded extraction plan.", exact=True
+                "No searches yet. Start one to find your first authors.", exact=True
             ).wait_for()
             if controlled_xml:
                 tenant_body = await page.locator("body").inner_text()

@@ -2511,7 +2511,7 @@ async def main() -> None:
                 )
                 await page.get_by_role("heading", name="Synthetic tenant 1", exact=True).wait_for()
                 await page.get_by_text(
-                    "No jobs yet. Create a bounded extraction plan.", exact=True
+                    "No searches yet. Start one to find your first authors.", exact=True
                 ).wait_for()
                 body = await page.locator("body").inner_text()
                 if any(address in body for address in browser_expected_addresses):
@@ -2721,7 +2721,7 @@ async def main() -> None:
                 )
                 await page.get_by_role("heading", name="Synthetic tenant 1", exact=True).wait_for()
                 await page.get_by_text(
-                    "No jobs yet. Create a bounded extraction plan.", exact=True
+                    "No searches yet. Start one to find your first authors.", exact=True
                 ).wait_for()
                 body = await page.locator("body").inner_text()
                 if any(address in body for address in ("Second@example.org", "beta@example.org")):
@@ -2863,7 +2863,7 @@ async def main() -> None:
             )
             await page.get_by_role("heading", name="Synthetic tenant 1", exact=True).wait_for()
             await page.get_by_text(
-                "No jobs yet. Create a bounded extraction plan.", exact=True
+                "No searches yet. Start one to find your first authors.", exact=True
             ).wait_for()
             await channel.request({"kind": "control", "action": "release_contacts"})
             await select_index(
@@ -3319,7 +3319,7 @@ async def main() -> None:
             await channel.request({"kind": "control", "action": "release_contacts"})
             await page.get_by_role("heading", name="Synthetic tenant 1", exact=True).wait_for()
             await page.get_by_text(
-                "No jobs yet. Create a bounded extraction plan.", exact=True
+                "No searches yet. Start one to find your first authors.", exact=True
             ).wait_for()
             if old_address in await page.locator("body").inner_text():
                 raise RuntimeError("Previous organization results survived switch")
