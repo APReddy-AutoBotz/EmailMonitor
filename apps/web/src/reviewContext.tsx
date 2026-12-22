@@ -35,7 +35,7 @@ export function ReviewContext({ scope, target }: { scope: ApiScope; target: Cont
   const submit = async () => {
     invalidate()
     if (!uuid.test(sourceBatch) || !uuid.test(evidence) || sourceBatch.toLowerCase() === target.batch_id.toLowerCase()) {
-      setError('Enter a different source batch and a retained evidence identifier.'); return
+      setError('Enter the ID of another article and of a text in it.'); return
     }
     const batch = sourceBatch.toLowerCase(), citation = evidence.toLowerCase(), current = generation.current
     setLoading(true)
@@ -51,21 +51,21 @@ export function ReviewContext({ scope, target }: { scope: ApiScope; target: Cont
       if (current === generation.current && !scope.closed) setError(errorMessage(failure))
     } finally { if (current === generation.current && !scope.closed) setLoading(false) }
   }
-  return <section aria-label="Temporary source context">
-    <h4>View a citation from another observation</h4>
-    <p>This temporary context is not attached or saved. It does not establish the same person, change review or affect exports. Both observations must remain currently authorized.</p>
+  return <section aria-label="Compare with another article">
+    <h4>Compare with another article</h4>
+    <p>Look at a text from another article next to this one. It is not saved, it does not prove that it is the same person, and it changes no decision or file.</p>
     <form onSubmit={event => { event.preventDefault(); void submit() }}>
-      <label>Other observation batch ID<input value={sourceBatch} maxLength={36} onChange={event => { invalidate(); setSourceBatch(event.target.value) }} /></label>
-      <label>Other observation evidence ID<input value={evidence} maxLength={36} onChange={event => { invalidate(); setEvidence(event.target.value) }} /></label>
-      <button type="submit" disabled={loading || scope.closed}>View temporary context</button>
-      <button type="button" onClick={invalidate}>Clear context</button>
+      <label>ID of the other article<input value={sourceBatch} maxLength={36} onChange={event => { invalidate(); setSourceBatch(event.target.value) }} /></label>
+      <label>ID of the text in it<input value={evidence} maxLength={36} onChange={event => { invalidate(); setEvidence(event.target.value) }} /></label>
+      <button type="submit" disabled={loading || scope.closed}>Show the text</button>
+      <button type="button" onClick={invalidate}>Clear</button>
     </form>
-    {loading && <p role="status">Checking both observations…</p>}{error && <p role="alert">{error}</p>}
+    {loading && <p role="status">Checking both articles…</p>}{error && <p role="alert">{error}</p>}
     {result && currentContext(result, scope, target, sourceBatch.toLowerCase(), evidence.toLowerCase()) && <div>
-      <p>Other source: {result.source_url} · {result.source_route} · parser {result.source_parser_version}</p>
-      <blockquote>{result.evidence.excerpt || 'No retained excerpt'}</blockquote>
+      <p>Other source: {result.source_url} · read as {result.source_route.replaceAll('_', ' ')} · reader {result.source_parser_version}</p>
+      <blockquote>{result.evidence.excerpt || 'The text is no longer kept'}</blockquote>
       <p>{result.evidence.method} · {result.evidence.locator}{result.evidence.page !== null && ` · page ${result.evidence.page}`}</p>
-      <p>Source digest: {result.source_digest}. Refresh to check current authority again.</p>
+      <p>Fingerprint of the article: {result.source_digest}.</p>
     </div>}
   </section>
 }

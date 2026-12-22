@@ -127,19 +127,17 @@ async def xml_journey(
         await activate(page, row.get_by_role("button", name="Check the proof", exact=True))
         evidence_checkpoint("citation")
         await page.get_by_role("heading", name="What the article says", exact=True).wait_for()
-        quality = page.get_by_role("region", name="Article observation quality", exact=True)
-        await expect(quality).to_contain_text("Retained parser outcome:")
-        await expect(quality).to_contain_text("does not resolve affiliation uncertainty")
-        await expect(quality).not_to_contain_text("reasons are not recorded for this route")
-        metadata = page.get_by_role("region", name="Retained article metadata", exact=True)
-        await expect(metadata).to_contain_text("Content digest:")
+        quality = page.get_by_role("region", name="How well the article was read", exact=True)
+        await expect(quality).to_contain_text("Result of reading:")
+        await expect(quality).to_contain_text("does not change this")
+        await expect(quality).not_to_contain_text("article we do not note problems")
+        metadata = page.get_by_role("region", name="About the article", exact=True)
+        await expect(metadata).to_contain_text("Fingerprint of the article:")
         if pdf:
-            await expect(metadata).to_contain_text("route pdf")
-            await expect(metadata).to_contain_text("no inferred calendar date")
+            await expect(metadata).to_contain_text("read as pdf")
+            await expect(metadata).to_contain_text("We do not guess a missing day or month.")
         else:
-            await expect(metadata).to_contain_text(
-                "Individual metadata citations were not recorded"
-            )
+            await expect(metadata).to_contain_text("We did not save where each detail came from.")
         if pdf:
             await expect(page.get_by_role("dialog")).to_contain_text("PDF page 2")
             await expect(page.get_by_role("dialog")).to_contain_text("full_cropbox_not_glyph_bbox")

@@ -1,3 +1,4 @@
+import { statusLabel } from './words'
 import type { ContactFilters } from './selectionHandoff'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ApiScope, errorMessage } from './client'
@@ -35,7 +36,7 @@ export function Load<T>({ resource, children }: { resource: Resource<T>; childre
     {resource.error && <p role="alert" className="error">{resource.stale ? 'Stale view. ' : ''}{resource.error}</p>}
     {resource.data !== undefined && children(resource.data)}</>
 }
-export function Status({ value }: { value: string }) { return <span className={'status status-' + value.replace(/[^a-z_]/g, '')}>{value.replaceAll('_', ' ')}</span> }
+export function Status({ value }: { value: string }) { return <span className={'status status-' + value.replace(/[^a-z_]/g, '')}>{statusLabel(value)}</span> }
 export function Empty({ children = 'No records match the current scope.' }: { children?: ReactNode }) { return <p className="empty">{children}</p> }
 export function Time({ value, zone = 'UTC' }: { value: string; zone?: string }) {
   const date = new Date(value)

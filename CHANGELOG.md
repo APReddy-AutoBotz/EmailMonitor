@@ -1,3 +1,9 @@
+## The last pages in plain words (WP-3.2)
+
+- Open access articles, the lower part of "Check the proof", status words and the activity log use plain words.
+- Results on Open access articles fit on the page.
+- What is saved, who may decide and what a file holds did not change.
+
 ## Searches save articles faster
 
 - Saving the matches of an article with many authors takes less than half the time in our test. The checks on who may save and from which source stay; they now run once before and once after each article instead of for every row.

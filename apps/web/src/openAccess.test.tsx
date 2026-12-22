@@ -16,12 +16,12 @@ describe('open access request builders', () => {
     expect(body).toEqual({ query: 'CRISPR', source: 'auto', max_results: 25, target_roles: 'all', from_year: 2024, until_year: 2026, exclude_journals: ['X Journal', 'Y Journal'], suppressed_emails: [], suppressed_domains: ['a.example', 'b.example'] })
   })
   it.each([
-    [{ query: '' }, 'Enter a keyword'],
+    [{ query: '' }, 'Enter a topic'],
     [{ query: 'a'.repeat(1001) }, 'too long'],
-    [{ query: 'CRI\u0000SPR' }, 'control characters'],
+    [{ query: 'CRI\u0000SPR' }, 'characters we cannot use'],
     [{ query: 'x', maxResults: 0 }, 'between 1 and 100'],
     [{ query: 'x', maxResults: 101 }, 'between 1 and 100'],
-    [{ query: 'x', fromYear: '26' }, 'four-digit'],
+    [{ query: 'x', fromYear: '26' }, 'four digits'],
     [{ query: 'x', fromYear: '2026', untilYear: '2020' }, 'must not be after'],
   ])('refuses invalid input %#', (patch, message) => {
     expect(() => discoverBody({ ...defaultForm, ...patch })).toThrow(message)
@@ -40,33 +40,33 @@ describe('open access request builders', () => {
     expect(splitList(Array.from({ length: 60 }, (_, i) => 'j' + i).join('\n'), 50)).toHaveLength(50)
   })
   it('labels association bases and outcomes for operators', () => {
-    expect(basisLabel('corresp_initials')).toBe('Shared note, matched by initials')
+    expect(basisLabel('corresp_initials')).toBe('Shared contact note, matched by initials')
     expect(basisLabel('unmatched')).toBe('Not linked to an author')
     expect(basisLabel('future_basis')).toBe('future basis')
-    expect(outcomeLabel('full_text_unavailable')).toBe('Own full text unavailable')
+    expect(outcomeLabel('full_text_unavailable')).toBe('We could not get the full article')
   })
 })
 
 describe('open access workspace rendering', () => {
   it('states the offline, no-guess boundary and offers every export preset', () => {
     const html = renderToStaticMarkup(<OpenAccessWorkspace context={context()} />)
-    expect(html).toContain('Offline preview over committed synthetic fixtures')
-    expect(html).toContain('nothing is guessed')
-    for (const preset of ['Instantly', 'Smartlead', 'Lemlist', 'HubSpot', 'Evidence audit', 'Researchers (one row each)']) expect(html).toContain(preset)
-    expect(html).toContain('Search fixtures')
+    expect(html).toContain('made-up sample articles, not the internet')
+    expect(html).toContain('We never guess an address')
+    for (const preset of ['Instantly', 'Smartlead', 'Lemlist', 'HubSpot', 'Checking the proof', 'Researchers (one row each)']) expect(html).toContain(preset)
+    expect(html).toContain('Search sample articles')
   })
   it('disables discovery and export without the matching capabilities', () => {
     const html = renderToStaticMarkup(<OpenAccessWorkspace context={context(['organization.read'])} />)
-    expect(html).toContain('Your role cannot run source discovery.')
-    expect(html).toContain('Your role cannot export results.')
-    expect(html).toMatch(/<button type="submit" disabled="">Search fixtures<\/button>/)
+    expect(html).toContain('Your role cannot search.')
+    expect(html).toContain('Your role cannot download.')
+    expect(html).toMatch(/<button type="submit" disabled="">Search sample articles<\/button>/)
   })
 })
 
 describe('open access screen accessibility and guidance', () => {
   it('wires tabs to a labelled tab panel with a single tab stop', () => {
     const html = renderToStaticMarkup(<OpenAccessWorkspace context={context()} />)
-    expect(html).toContain('role="tablist" aria-label="Open Access tasks"')
+    expect(html).toContain('role="tablist" aria-label="What you can do here"')
     expect(html).toContain('id="oa-panel" role="tabpanel" aria-labelledby="oa-tab-search"')
     expect(html.match(/role="tab"/g)).toHaveLength(3)
     expect(html.match(/tabindex="0"/g)?.length).toBeGreaterThanOrEqual(1)
@@ -74,8 +74,8 @@ describe('open access screen accessibility and guidance', () => {
   })
   it('explains what to do before the first search and keeps downloads off without a query', () => {
     const html = renderToStaticMarkup(<OpenAccessWorkspace context={context()} />)
-    expect(html).toContain('Search a keyword')
-    expect(html).toMatch(/<button type="button" disabled="">Download CSV<\/button>/)
+    expect(html).toContain('Search for a topic')
+    expect(html).toMatch(/<button type="button" disabled="">Download as CSV<\/button>/)
   })
   it('formats upload sizes', () => {
     expect(formatBytes(512)).toBe('512 B')

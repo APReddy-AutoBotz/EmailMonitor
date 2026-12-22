@@ -62,7 +62,7 @@ describe('accepted selection handoff', () => {
     const label = html.match(/<label>Contact status<select[^>]*>(.*?)<\/select><\/label>/)!
     expect(label).not.toBeNull()
     const text = 'Contact status' + label[1].replace(/<[^>]*>/g, '')
-    expect(text).toBe('Contact statusAcceptedNeeds reviewUnmatchedRejected')
+    expect(text).toBe('Contact statusAcceptedNeeds reviewNo author foundRejected')
     expect(text === 'Contact status').toBe(false)
     expect(text).toMatch(/^Contact status/)
     expect(label[1]).toContain('value="accepted" selected=""')

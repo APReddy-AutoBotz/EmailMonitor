@@ -127,7 +127,7 @@ def job_wait(seconds: int, text: str) -> Any:
     return namespace["wait"]
 
 
-@pytest.mark.parametrize("seconds,text", [(55, "completed partial"), (30, "completed")])
+@pytest.mark.parametrize("seconds,text", [(55, "partly completed"), (30, "completed")])
 def test_job_wait_observes_exact_real_terminal_ui_with_original_whole_budget(
     seconds: int, text: str
 ) -> None:
@@ -171,7 +171,7 @@ def test_job_wait_source_retains_initial_fetch_real_replay_and_terminal_assertio
     assert 'name="Work steps"' in guest
 
 
-@pytest.mark.parametrize("seconds,text", [(55, "completed partial"), (30, "completed")])
+@pytest.mark.parametrize("seconds,text", [(55, "partly completed"), (30, "completed")])
 def test_failed_terminal_observation_propagates_without_refresh_or_retry(
     seconds: int, text: str
 ) -> None:

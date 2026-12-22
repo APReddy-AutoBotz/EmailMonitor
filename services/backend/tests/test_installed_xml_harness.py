@@ -242,20 +242,20 @@ def test_new_installed_context_checks_are_explicit_and_preserve_refusal() -> Non
         assert text in filters
     assert "to_be_disabled()" in filters and "to_have_count(0)" in filters
     details = functions["inspect_contact_article_details"]
-    assert "Publication-date text" in details and "Close article details" in details
+    assert "Publication date" in details and "Close article details" in details
     assert "to_have_count(0)" in details
     context = functions["transient_context_journey"]
     for text in (
-        "Reference IDs for temporary context",
-        "not attached or saved",
-        "does not establish the same person",
-        "Other observation batch ID",
-        "Other observation evidence ID",
-        "View temporary context",
-        "Clear context",
+        "IDs to compare this article with another",
+        "It is not saved",
+        "does not prove that it is the same person",
+        "ID of the other article",
+        "ID of the text in it",
+        "Show the text",
+        "name='Clear'",
     ):
         assert text in context
-    assert "not_to_contain_text('Source digest:')" in context
+    assert "not_to_contain_text('Fingerprint of the article: ')" in context
     assert context.count("name='Close proof'") == 3
 
 
@@ -338,7 +338,7 @@ def test_installed_reuse_result_uses_the_observation_table() -> None:
         "page.get_by_role('table', name='Articles in this search')"
     )
     body = ast.unparse(ast.Module(body=branch.body, type_ignores=[]))
-    assert "target_outcomes.get_by_text('Reused observation', exact=False)" in body
+    assert "target_outcomes.get_by_text('We read it earlier', exact=False)" in body
     assert "to_have_text('needs review')" in body
 
 
@@ -373,7 +373,7 @@ def test_installed_xml_declares_actual_worker_policy_review_export_and_cleanup()
     assert "require_packaged_image" in source and "verify_installed_launcher(installed)" in source
     assert "cleanup_resources(" in source and "value.close()" in source
     assert "Confirm approve the sample source" in browser
-    assert "does not resolve affiliation uncertainty" in browser
+    assert "does not change this" in browser
     assert 'enumerate(("xlsx", "csv"))' in browser
     assert "Second@example.org" in browser and "beta@example.org" in browser
     assert "LOCK TABLE emailmonitor.association_batches" in source

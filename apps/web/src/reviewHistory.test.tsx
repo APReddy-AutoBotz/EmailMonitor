@@ -8,18 +8,18 @@ const render = (resource: Resource<ReviewRecord[]>, current = true, association 
 describe('bounded current-authorized review history', () => {
   it('shows only this association without merging decisions or inferring present acceptance', () => {
     const html = render({ loading: false, data: [row, { ...row, id: 'review-b', association_id: 'association-b', reason: 'Other association private reason' }] })
-    for (const text of ['correct', 'revision: 4', 'actor-a', 'Authored correction reason', 'UTC', 'earliest 100', 'do not establish current acceptance']) expect(html).toContain(text)
+    for (const text of ['correct', 'made on version 4', 'actor-a', 'Authored correction reason', 'UTC', 'first 100', 'may no longer apply']) expect(html).toContain(text)
     expect(html).not.toContain('Other association private reason')
-    expect(html).toContain('<summary>Inspect recorded review decisions (1)</summary>')
+    expect(html).toContain('<summary>See the decisions (1)</summary>')
     expect(html).toContain('dateTime="2026-10-25T01:30:00Z"')
   })
   it('does not infer never-reviewed from an empty association window', () => {
-    expect(render({ loading: false, data: [] })).toContain('does not establish that it was never reviewed')
+    expect(render({ loading: false, data: [] })).toContain('does not prove that nobody checked it')
   })
   it('warns at the batch cap even when none of the loaded rows belongs to the selected association', () => {
     const data = Array.from({ length: 100 }, (_, n) => ({ ...row, id: String(n), association_id: 'association-b' }))
     const html = render({ loading: false, data })
-    expect(html).toContain('Later decisions may be absent')
+    expect(html).toContain('later ones may be missing')
     expect(html).not.toContain(row.reason)
   })
   it.each([{ loading: true, data: [row] }, { loading: false, stale: true, data: [row] }, { loading: false, error: 'refused', data: [row] }, { loading: false }, { loading: false, data: Array(101).fill(row) }])('hides stale, unavailable or oversized history', resource => {
@@ -30,13 +30,13 @@ describe('bounded current-authorized review history', () => {
   })
   it('shows the current audited unlink action without inferring a new acceptance', () => {
     const html = render({ loading: false, data: [{ ...row, action: 'unlink' }] })
-    expect(html).toContain('Recorded action: unlink')
-    expect(html).toContain('do not establish current acceptance')
+    expect(html).toContain('Decision: unlink')
+    expect(html).toContain('may no longer apply')
   })
   it('fails closed for malformed or unknown history records', () => {
     for (const patch of [{ action: 'unknown' }, { reason: null }, { expected_revision: -1 }, { id: null }]) {
       const html = render({ loading: false, data: [{ ...row, ...patch } as ReviewRecord] })
-      expect(html).toContain('history is unavailable')
+      expect(html).toContain('We could not load the earlier decisions')
       expect(html).not.toContain(row.reason)
     }
   })

@@ -47,7 +47,7 @@ describe('temporary review context', () => {
     await Promise.resolve(); await Promise.resolve()
     expect(write).toHaveBeenCalledWith('/review-context/view', { target_batch_id: batch, target_association_id: association, expected_revision: 2, source_batch_id: source, source_evidence_id: citation })
     expect(render().some(row => row.type === 'blockquote' && row.props.children === 'Authored citation')).toBe(true)
-    expect(render().some(row => typeof row.props.children === 'string' && row.props.children.includes('not attached or saved'))).toBe(true)
+    expect(render().some(row => typeof row.props.children === 'string' && row.props.children.includes('It is not saved'))).toBe(true)
   })
   it('ignores a delayed response after the selected source is changed', async () => {
     const scope = new ApiScope(org, 'synthetic')

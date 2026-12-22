@@ -14,15 +14,15 @@ export function currentHistoryContact(resource: Resource<Contact>, organization:
 export function ReviewHistoryPanel({ resource, current, association, zone }: { resource: Resource<ReviewRecord[]>; current: boolean; association: string; zone: string }) {
   const unavailable = !current || resource.loading || resource.error || resource.stale || !Array.isArray(resource.data) || resource.data.length > 100 || !resource.data.every(isReviewRecord)
   const rows = unavailable ? [] : resource.data!.filter(row => row.association_id === association)
-  return <section aria-label="Recorded review history"><h4>Recorded review history</h4>
-    {unavailable ? <p role="status">{current && resource.loading ? 'Loading current review history…' : 'Current review history is unavailable. Refresh before relying on earlier decisions.'}</p> : <>
-      <p>Only recorded decisions for this association are shown, in server order. The batch response is limited to its earliest 100 records; this is not a complete audit export.</p>
-      {resource.data!.length === 100 && <p role="status">Batch history limit reached. Later decisions may be absent, including decisions for this association.</p>}
-      {rows.length === 0 ? <p>No decisions for this association in the loaded batch window. This does not establish that it was never reviewed.</p> : <details><summary>Inspect recorded review decisions ({rows.length})</summary><ol>{rows.map(row => <li key={row.id}>
-        <p>Recorded action: {row.action} · Expected association revision: {row.expected_revision}</p>
-        <p>Actor ID: {row.actor} · <Time value={row.created_at} zone={zone} /></p><blockquote>{row.reason}</blockquote>
+  return <section aria-label="Earlier decisions"><h4>Earlier decisions</h4>
+    {unavailable ? <p role="status">{current && resource.loading ? 'Loading earlier decisions…' : 'We could not load the earlier decisions. Reload this contact.'}</p> : <>
+      <p>Decisions about this contact. We look at the first 100 decisions for this article.</p>
+      {resource.data!.length === 100 && <p role="status">This article has 100 decisions or more, so later ones may be missing here.</p>}
+      {rows.length === 0 ? <p>No decisions found for this contact. That does not prove that nobody checked it.</p> : <details><summary>See the decisions ({rows.length})</summary><ol>{rows.map(row => <li key={row.id}>
+        <p>Decision: {row.action} · made on version {row.expected_revision}</p>
+        <p>Person (ID): {row.actor} · <Time value={row.created_at} zone={zone} /></p><blockquote>{row.reason}</blockquote>
       </li>)}</ol></details>}
-      <p>Historical decisions do not establish current acceptance or authority and do not rewrite article evidence.</p>
+      <p>An earlier decision may no longer apply. It never changes what the article says.</p>
     </>}
   </section>
 }

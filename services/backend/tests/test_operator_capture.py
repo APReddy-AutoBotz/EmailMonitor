@@ -1216,14 +1216,14 @@ global.MutationObserver=Observer;
 global.getComputedStyle=e => ({visibility:e.visible ? 'visible':'hidden',opacity:e.opacity || '1'});
 global.window={scrollX:0,scrollY:0,scrollTo(x,y){this.scrollX=x;this.scrollY=y;}};
 function setup(kind) {
-  const last = 'Missing affiliations remain unobserved, not confirmed absent. ' +
-    'Accepting or correcting an author-email association does not resolve ' +
-    'affiliation uncertainty or change the retained parser outcome.';
+  const last = 'A missing university or institute means we did not find it, ' +
+    'not that there is none. ' +
+    'Your decision about the contact does not change this.';
   let root, dialog, dialogs=[];
   if (kind === 'evidence-quality') {
-    root=new E('SECTION','',[new E('H4','Article observation quality'),
-      new E('P','Retained parser outcome: synthetic.'),
-      new E('P','Parser-specific reasons are not recorded for this route.'),new E('P',last)]);
+    root=new E('SECTION','',[new E('H4','How well the article was read'),
+      new E('P','Result of reading: synthetic.'),
+      new E('P','For this kind of article we do not note problems.'),new E('P',last)]);
     dialog=new E('DIALOG','',[root]); dialog.label='evidence-title'; dialogs=[dialog];
   } else if (kind === 'export') {
     root=new E('SECTION','',[new E('H4','What the file will hold'),new E('P','sensitive'),

@@ -44,7 +44,7 @@ LIMITATIONS = {
 TARGETS = {
     "plan": ('dl[aria-label="Plan summary"]', "dd"),
     "evidence-quality": (
-        'section[aria-label="Article observation quality"]',
+        'section[aria-label="How well the article was read"]',
         "p:nth-of-type(1)",
     ),
     "export": ('section[aria-label="What the file will hold"]', "p, ul"),
@@ -64,7 +64,7 @@ SHAPE = r"""(root, config) => {
   );
   const selectors = {
     plan: 'dl[aria-label="Plan summary"]',
-    'evidence-quality': 'section[aria-label="Article observation quality"]',
+    'evidence-quality': 'section[aria-label="How well the article was read"]',
     export: 'section[aria-label="What the file will hold"]',
     suppression: 'dialog[open][aria-labelledby="confirm-title"]',
     deletion: 'dialog[open][aria-labelledby="confirm-title"]'
@@ -126,13 +126,13 @@ SHAPE = r"""(root, config) => {
       r.children[0].textContent !== labels[i])) return false;
     masks = rows.map(r => r.children[1]);
   } else if (name === 'evidence-quality') {
-    const last = 'Missing affiliations remain unobserved, not confirmed absent. ' +
-      'Accepting or correcting an author-email association does not resolve ' +
-      'affiliation uncertainty or change the retained parser outcome.';
-    const unavailable = 'Parser-specific reasons are not recorded for this route.';
+    const last = 'A missing university or institute means we did not find it, ' +
+      'not that there is none. ' +
+      'Your decision about the contact does not change this.';
+    const unavailable = 'For this kind of article we do not note problems.';
     if (!cleanText(root) || !same(child(root), ['H4','P','P','P']) ||
         !Array.from(root.children).every(leaf) ||
-        root.children[0].textContent !== 'Article observation quality' ||
+        root.children[0].textContent !== 'How well the article was read' ||
         root.children[2].textContent !== unavailable ||
         root.children[3].textContent !== last) return false;
     masks = [root.children[1]];

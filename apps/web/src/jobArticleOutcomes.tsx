@@ -54,7 +54,7 @@ function ArticleOutcomePage({ context: c, job, path, page, heading, hasPrevious,
           <td>{item.reason.replaceAll('_', ' ')}</td>
           <td>{item.completed_at ? <Time value={item.completed_at} zone={c.zone} /> : 'Time not recorded'}</td>
           <td>{item.observation_status ? <Status value={item.observation_status} /> : 'Not available'}<br />
-            {item.observation_origin === 'reused' && <>Reused observation · originally observed {item.observed_at ? <><Time value={item.observed_at} zone={c.zone} /> · {reuseAge(item.observed_at)}</> : 'time unavailable'}<br /></>}
+            {item.observation_origin === 'reused' && <>We read it earlier, on {item.observed_at ? <><Time value={item.observed_at} zone={c.zone} /> · {reuseAge(item.observed_at)}</> : 'an unknown date'}<br /></>}
             {item.batch_id ? <button onClick={event => setSelected({ outcome: item, opener: event.currentTarget })}>See reading details</button> : <span>Nothing kept</span>}</td>
           <td>{item.inherited_job_id ? <>Yes, from search {item.inherited_job_id}</> : 'No'}</td>
         </tr>)}</tbody>

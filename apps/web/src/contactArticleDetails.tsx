@@ -48,7 +48,7 @@ export function ContactArticleDetails({ scope, contact, close, restoreFocus }: {
   }, [scope])
   return <section ref={container} id="contact-article-details" aria-label="Article details">
     <h4 ref={heading} tabIndex={-1}>Article details for the selected contact</h4>
-    <p>Retained article facts are read separately under current authorization. They do not change the selected contact or its review state.</p>
+    <p>What the article says about itself. Looking here changes nothing.</p>
     <button type="button" onClick={close}>Close article details</button>
     <CurrentArticleMetadata scope={scope} batch={contact.batch_id} />
   </section>

@@ -14,7 +14,7 @@ export type ArticleMetadata = {
 }
 type ArticleMetadataPrecision = { view_version: 'article-metadata-precision-v1'; metadata: ArticleMetadata; date_precisions: NonNullable<ArticleMetadata['date_precisions']> }
 const fields: Field[] = ['title', 'journal', 'publication_date', 'doi']
-const labels: Record<Field, string> = { title: 'Title', journal: 'Journal', publication_date: 'Publication-date text', doi: 'DOI' }
+const labels: Record<Field, string> = { title: 'Title', journal: 'Journal', publication_date: 'Publication date', doi: 'DOI' }
 const object = (value: unknown): Record<string, unknown> | undefined => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined
 function validMetadata(value: unknown): value is ArticleMetadata {
   const data = object(value), preferred = object(data?.preferred_metadata)
@@ -43,17 +43,17 @@ function datePrecision(items: ArticleMetadata['date_precisions'], index: number)
 export function ArticleMetadataPanel({ resource, organization, batch }: { resource: Resource<ArticleMetadata>; organization: string; batch: string }) {
   const data = resource.data
   const unavailable = resource.loading || resource.error || resource.stale || !validMetadata(data) || data.organization_id !== organization || data.batch_id !== batch || data.view_version !== 'article-metadata-v1' || data.date_interpretation !== 'retained_text_and_recorded_type_only'
-  return <section aria-label="Retained article metadata">
-    <h4>Retained article metadata</h4>
-    {unavailable ? <p role="status">{resource.loading ? 'Loading current article metadata…' : 'Current article metadata is unavailable. Refresh before relying on earlier values.'}</p> : <>
-      <dl>{fields.map(field => <div key={field}><dt>{labels[field]}</dt><dd>{data.preferred_metadata[field] ?? (data.fact_availability === 'not_recorded' ? 'Not recorded' : 'Unobserved')}{data.multiple_value_fields.includes(field) && <span> · Multiple retained values; inspect citations below.</span>}</dd></div>)}</dl>
-      <p>Publication-date text is shown as retained, with no inferred calendar date, date range or freshness. Recorded date types are parser labels and do not establish a source-declared publication type.</p>
-      <p>Source: {data.source_url} · parser {data.parser_version} · route {data.observation_route}</p>
-      {data.fact_availability === 'not_recorded' ? <p>Individual metadata citations were not recorded by this retained profile. Missing fields remain unknown.</p> : data.facts.length === 0 ? <p>No metadata facts are retained for this article.</p> : <details><summary>Inspect all retained metadata values and citations</summary>
-        <ol>{data.facts.map((fact, index) => <li key={index}><strong>{labels[fact.field]}:</strong> {fact.value}{fact.field === 'publication_date' && <><p>Recorded date type: {fact.date_type === 'published' ? 'Published' : 'Unspecified'}</p><p>Retained text precision: {datePrecision(data.date_precisions, index)}. This describes the recorded text, not source filter support.</p></>}
-          <blockquote>{fact.evidence.excerpt || 'Excerpt unavailable'}</blockquote><p>{fact.evidence.locator}{typeof fact.evidence.page === 'number' && ` · PDF page ${fact.evidence.page}`}{fact.evidence.region_precision && ` · ${fact.evidence.region_precision.replaceAll('_', ' ')}`}</p></li>)}</ol>
+  return <section aria-label="About the article">
+    <h4>About the article</h4>
+    {unavailable ? <p role="status">{resource.loading ? 'Loading the article details…' : 'We could not load the article details. Reload this contact.'}</p> : <>
+      <dl>{fields.map(field => <div key={field}><dt>{labels[field]}</dt><dd>{data.preferred_metadata[field] ?? (data.fact_availability === 'not_recorded' ? 'Not saved' : 'Not found')}{data.multiple_value_fields.includes(field) && <span> · More than one found, see below.</span>}</dd></div>)}</dl>
+      <p>The date is shown as the article writes it. We do not guess a missing day or month. The kind of date is how we read it, not something the article confirms.</p>
+      <p>Source: {data.source_url} · read as {data.observation_route.replaceAll('_', ' ')} · reader {data.parser_version}</p>
+      {data.fact_availability === 'not_recorded' ? <p>We did not save where each detail came from.</p> : data.facts.length === 0 ? <p>No details are kept for this article.</p> : <details><summary>See where each detail comes from</summary>
+        <ol>{data.facts.map((fact, index) => <li key={index}><strong>{labels[fact.field]}:</strong> {fact.value}{fact.field === 'publication_date' && <><p>Kind of date: {fact.date_type === 'published' ? 'published' : 'not said'}</p><p>How exact the date is: {datePrecision(data.date_precisions, index)}.</p></>}
+          <blockquote>{fact.evidence.excerpt || 'The text is no longer kept'}</blockquote><p>{fact.evidence.locator}{typeof fact.evidence.page === 'number' && ` · PDF page ${fact.evidence.page}`}{fact.evidence.region_precision && ` · ${fact.evidence.region_precision.replaceAll('_', ' ')}`}</p></li>)}</ol>
       </details>}
-      <p>Content digest: {data.content_digest}. Reviewing an author-email association does not rewrite these article facts.</p>
+      <p>Fingerprint of the article: {data.content_digest}. Your decision about the contact does not change these details.</p>
     </>}
   </section>
 }
