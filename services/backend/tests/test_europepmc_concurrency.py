@@ -275,6 +275,7 @@ def discover(
         transport,
         reference_year=2026,
         throttle=SourceThrottle(1.0, max_concurrent=allowed, clock=clock, sleep=clock.sleep),
+        now=lambda: NOW,
     )
     result = orchestrator.discover_europe_pmc_until(
         "x",
@@ -296,20 +297,6 @@ def snapshot(result: tuple[DiscoveryResult, str, int]) -> str:
         },
         sort_keys=True,
     )
-
-
-@pytest.fixture(autouse=True)
-def _approval_clock(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The orchestrator builds its gateway with the real wall clock; pin it."""
-    import emailmonitor.sources.europepmc_live as live_module
-
-    original = live_module.EuropePmcLiveGateway.__init__
-
-    def init(self: EuropePmcLiveGateway, *args: object, **kwargs: object) -> None:
-        kwargs.setdefault("now", lambda: NOW)
-        original(self, *args, **kwargs)  # type: ignore[arg-type]
-
-    monkeypatch.setattr(live_module.EuropePmcLiveGateway, "__init__", init)
 
 
 @pytest.mark.parametrize("seed", [1, 2, 3])
@@ -436,6 +423,7 @@ def run_with(
         reference_year=2026,
         throttle=SourceThrottle(1.0, max_concurrent=concurrency, clock=clock, sleep=clock.sleep),
         backoff_wait_seconds=wait,
+        now=lambda: NOW,
     )
     return orchestrator.discover_europe_pmc_until(
         "x", target_contacts=1000, max_articles=100, concurrency=concurrency

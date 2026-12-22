@@ -1,3 +1,10 @@
+## Large contact downloads work, and new contacts are no longer missed (WP-3.2)
+
+- A download of several hundred contacts used to stop at the database's 5-second limit. One Excel or CSV file now holds up to 2,000 contacts.
+- "Only new contacts" now finds every new contact. Before, it looked at the first 2,001 contacts only and left out later ones without saying so. If more than 2,000 are new, the screen says so and the next file holds the rest.
+- The download screen has one choice for which contacts to include: everything, only new contacts, found today, or dates you choose. Days follow the organisation's time zone.
+- If too many contacts match without one of these choices, the screen says so and suggests what to change.
+
 ## Microsoft 365 inboxes can be read
 
 - With mail reading and Microsoft 365 both switched on, "Check now" and the 10-minute schedule now read the Inbox of each connected Microsoft 365 mailbox. Only messages from the last 7 days are read the first time, and nothing in the mailbox is marked as read, moved or deleted.

@@ -298,6 +298,10 @@ HEADERS = {
 
 
 RPC_DEADLINE = 10.0
+# While a replay is held, the page loads the outcomes (up to two relayed requests)
+# and is tabbed by keyboard. If this expires, the replay is never delivered and the
+# page can never re-render. Stay below the web client's own 30 s stream abort.
+REPLAY_HOLD_DEADLINE = 25.0
 
 
 class Channel:
@@ -2037,7 +2041,7 @@ async def main() -> None:
                         replay_changed.set()
                         if ticket is observed.replay and hold is not None and offered is not None:
                             offered.set()
-                            await asyncio.wait_for(hold.wait(), timeout=8)
+                            await asyncio.wait_for(hold.wait(), timeout=REPLAY_HOLD_DEADLINE)
                     try:
                         await route.fulfill(
                             status=reply["status"], headers=reply["headers"], body=body
