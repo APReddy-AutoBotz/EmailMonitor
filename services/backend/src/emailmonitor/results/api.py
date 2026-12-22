@@ -21,8 +21,13 @@ from emailmonitor.results.models import (
     OutcomePage,
     ResultSource,
 )
-from emailmonitor.results.service import Results
+from emailmonitor.results.service import ExportTooLarge, Results
 from emailmonitor.runtime.delegation import ServiceBindings
+
+TOO_LARGE = (
+    "More than 2,000 contacts or articles match. Choose dates, or only new contacts, "
+    "and leave out the article list."
+)
 
 
 class Revocation(BaseModel):
@@ -53,6 +58,7 @@ def result_router(
         item_id: UUID | None = None,
         paper_doi: str | None = Query(default=None, max_length=256),
         source_id: ResultSource | None = None,
+        journal_id: UUID | None = None,
         state: Annotated[
             list[Literal["accepted", "needs_review", "unmatched", "rejected"]] | None, Query()
         ] = None,
@@ -67,6 +73,7 @@ def result_router(
                 item_id=item_id,
                 paper_doi=paper_doi,
                 source_id=source_id,
+                journal_id=journal_id,
                 states=tuple(state) if state is not None else ("accepted",),
                 author_target=author_target,
                 query=query,
@@ -89,6 +96,7 @@ def result_router(
         item_id: UUID | None = None,
         paper_doi: str | None = Query(default=None, max_length=256),
         source_id: ResultSource | None = None,
+        journal_id: UUID | None = None,
         article_outcome_presence: ArticleOutcomePresence = "all",
         cursor: str | None = Query(default=None, max_length=2048),
         limit: int = Query(default=50, ge=1, le=200),
@@ -102,6 +110,7 @@ def result_router(
                 item_id=item_id,
                 paper_doi=paper_doi,
                 source_id=source_id,
+                journal_id=journal_id,
                 article_outcome_presence=article_outcome_presence,
             )
         except ValueError as error:
@@ -115,7 +124,10 @@ def result_router(
 
     @router.post("/organizations/{organization_id}/exports/preview")
     def export_preview(request: Request, organization_id: UUID, body: ExportInput) -> object:
-        return Results(database, csrf(request), settings).preview(organization_id, body)
+        try:
+            return Results(database, csrf(request), settings).preview(organization_id, body)
+        except ExportTooLarge as error:
+            raise HTTPException(413, TOO_LARGE) from error
 
     @router.post("/organizations/{organization_id}/exports", status_code=201)
     def create(
@@ -128,6 +140,8 @@ def result_router(
             return service(csrf(request)).create(organization_id, body, idempotency_key)
         except RevisionConflict as error:
             raise HTTPException(409, "Export idempotency conflict") from error
+        except ExportTooLarge as error:
+            raise HTTPException(413, TOO_LARGE) from error
         except ValueError as error:
             raise HTTPException(422, "Bounded export options required") from error
 

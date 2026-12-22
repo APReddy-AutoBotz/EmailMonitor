@@ -295,5 +295,5 @@ The owner answered every open approval with a yes in the project conversation, a
 
 Asked what to build first for company-wide outreach, the owner chose "Faster collection": "I first test the free PubMed Central download service, a new live source, and measure how many contacts a day it gives."
 
-* **Approved:** full text from `pmc-oa-opendata.s3.amazonaws.com` for a measured trial, on the egress proxy as source `pmc-cloud` in `approved-sources.json` ([document 111](111-pmc-cloud-service-trial.md)).
+* **Approved:** full text from `pmc-oa-opendata.s3.amazonaws.com` for a measured trial, on the egress proxy as source `pmc-cloud` in `approved-sources.json` ([document 113](113-pmc-cloud-service-trial.md)).
 * **Not approved by this:** use in app jobs, PubMed E-utilities, OpenAlex, Unpaywall, a higher monthly article limit, automatic acceptance of contacts, or automatic sending.

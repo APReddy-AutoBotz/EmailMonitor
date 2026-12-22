@@ -21,6 +21,6 @@ GOOGLE_HOSTS = frozenset({GOOGLE_TOKEN_HOST, GOOGLE_USERINFO_HOST, GOOGLE_GMAIL_
 SERVICE_ONLY_HOSTS = (
     MICROSOFT_HOSTS
     | GOOGLE_HOSTS
-    # Jev, and the PMC Cloud Service (document 111), which has its own gateway.
+    # Jev, and the PMC Cloud Service (document 113), which has its own gateway.
     | frozenset({"openrouter.ai", "pmc-oa-opendata.s3.amazonaws.com"})
 )

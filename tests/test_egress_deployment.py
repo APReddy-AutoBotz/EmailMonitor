@@ -77,7 +77,7 @@ def test_allowlist_is_generated_from_approved_sources() -> None:
     # 2026-12-12, document 103) and Microsoft 365 sign-in and Graph (owner,
     # 2026-12-12, document 106) and Gmail's token, user-info and send hosts (owner
     # decision D5, 2026-12-12, document 101). PMC Cloud Service: owner-approved trial,
-    # 2026-12-22, document 111.
+    # 2026-12-22, document 113.
     assert _hosts(COMPOSE / "egress-proxy" / "allowlist.txt") == [
         "api.crossref.org",
         "bg.copernicus.org",

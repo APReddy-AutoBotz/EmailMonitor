@@ -1,5 +1,5 @@
 {
-  "work_package": "PMC Cloud Service trial (document 111)",
+  "work_package": "PMC Cloud Service trial (document 113)",
   "date": "2026-12-22",
   "result": "Measured. About 1 second per article against about 12 on Europe PMC. Author-email match accuracy not checked by a person.",
   "code": "pull request 186 at fecb81c",

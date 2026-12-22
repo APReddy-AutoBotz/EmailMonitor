@@ -706,7 +706,7 @@ def pmc_cloud_transport(
     *,
     max_connections: int = 1,
 ) -> EgressProxyTransport:
-    """PMC Cloud Service full text through the egress proxy (document 111).
+    """PMC Cloud Service full text through the egress proxy (document 113).
 
     XML only; the bucket's generic ``binary/octet-stream`` label is accepted for this
     host alone, and ``PmcCloudGateway`` checks the content.

@@ -1,4 +1,4 @@
-# 111 — PMC Cloud Service trial: reading articles faster
+# 113 — PMC Cloud Service trial: reading articles faster
 
 **Status:** Built and measured (2026-12-22). A person has not yet checked a sample for correct author and address pairs. **Trial only:** command-line runs. It is not used by jobs started in the app, and no tenant gets it without the operator naming the approval on the command line.
 

@@ -103,4 +103,6 @@ Versioning: documents use Git history; public API uses `/api/v1`; event/schema r
 - [108 — Reading real mailboxes: what is built and what needs approval](108-reading-real-mailboxes.md)
 - [109 — The Manager role: design and decisions](109-manager-role.md)
 - [110 — Per-country send rules: options for the owner](110-per-country-send-rules.md)
-- [111 — PMC Cloud Service trial: reading articles faster](111-pmc-cloud-service-trial.md)
+- [111 — Large contact downloads](111-large-contact-downloads.md)
+- [112 — Searches, contacts and files per journal](112-searches-per-journal.md)
+- [113 — PMC Cloud Service trial: reading articles faster](113-pmc-cloud-service-trial.md)

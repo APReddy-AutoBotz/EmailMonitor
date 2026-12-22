@@ -138,6 +138,48 @@
       ],
       "title": "Layout",
       "type": "string"
+    },
+    "journal_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Only contacts and articles collected by searches for this journal of the company.",
+      "title": "Journal Id"
+    },
+    "found_from": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Found From",
+      "description": "Only contacts from articles read in this range (inclusive); a time zone is required."
+    },
+    "found_to": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Found To",
+      "description": "Only contacts from articles read in this range (exclusive); a time zone is required."
     }
   },
   "required": [

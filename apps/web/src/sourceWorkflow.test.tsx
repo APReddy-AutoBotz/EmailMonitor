@@ -7,8 +7,8 @@ const observed = vi.hoisted(() => ({ paths: [] as (string | null)[] }))
 vi.mock('./ui', async original => ({ ...await original<typeof import('./ui')>(),
   useSettledSearch: (_: unknown, value: string) => value,
   useResource: (_: unknown, path: string | null) => {
-    observed.paths.push(path)
-    return { loading: false, data: path === '/sources' ? [{ source_id: 'synthetic-publisher', enabled: true, execution_mode: 'fixture' }] : path?.includes('/policies') || path === '/exports' ? [] : { items: [], next_cursor: null } }
+    if (path !== '/journals') observed.paths.push(path) // the journal list is not a results request
+    return { loading: false, data: path === '/sources' ? [{ source_id: 'synthetic-publisher', enabled: true, execution_mode: 'fixture' }] : path?.includes('/policies') || path === '/exports' || path === '/journals' ? [] : { items: [], next_cursor: null } }
   },
 }))
 const context = (): Context => ({ scope: new ApiScope('00000000-0000-4000-8000-000000000001', 'fixture-only'), revision: 0, act: vi.fn(), confirm: vi.fn(), can: () => true, refresh: vi.fn(), identity: 'fixture-only', zone: 'UTC', openJob: vi.fn(), openAcceptedSelection: vi.fn(), openExportSelection: vi.fn() })
@@ -24,6 +24,13 @@ describe('connected source selector requests', () => {
     observed.paths = []
     renderToStaticMarkup(<Contacts context={context()} review={false} filters={{ ...filters, source: undefined }} />)
     expect(observed.paths.every(p => !p?.includes('source_id'))).toBe(true)
+  })
+  it('binds both retained datasets to the chosen journal', () => {
+    const journal = '00000000-0000-4000-8000-000000000007'
+    renderToStaticMarkup(<Contacts context={context()} review={false} filters={{ ...filters, journal }} />)
+    const paths = observed.paths.filter((p): p is string => !!p)
+    expect(paths).toHaveLength(2)
+    expect(paths.every(p => new URLSearchParams(p.split('?')[1]).get('journal_id') === journal)).toBe(true)
   })
   it('shows explicit source in export summary without carrying preview authorization', () => {
     const html = renderToStaticMarkup(<Exports context={context()} selection={filters} />)

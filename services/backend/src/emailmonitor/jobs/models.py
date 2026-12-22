@@ -163,6 +163,11 @@ class JobRequest(StrictModel):
     purpose: str = Field(min_length=1, max_length=200)
     options: Options
     filters: Filters = Field(default_factory=Filters)
+    # Document 112: the company's own journal this search collects authors for. It is not
+    # filters.journal, which narrows the articles by the journal that published them.
+    journal_id: str | None = Field(
+        default=None, pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    )
     reuse: RetainedReuseChoice | None = None
 
 

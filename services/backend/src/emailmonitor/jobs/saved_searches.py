@@ -23,7 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import Connection, text
 
 from emailmonitor.config import Settings
-from emailmonitor.jobs.ledger import Ledger
+from emailmonitor.jobs.ledger import Ledger, require_journal
 from emailmonitor.jobs.models import JobRequest, canonical
 from emailmonitor.organizations.database import Database, TenantContext
 from emailmonitor.organizations.roles import Capability
@@ -232,6 +232,7 @@ WHERE organization_id=:org AND state='active' AND lower(name)=lower(:name))"""),
                 {"org": organization_id, "name": body.name},
             ).scalar_one():
                 raise HTTPException(409, "A saved search with this name already exists")
+            require_journal(c, organization_id, body.request)
             now: datetime = c.execute(text("SELECT now()")).scalar_one()
             c.execute(
                 text("""

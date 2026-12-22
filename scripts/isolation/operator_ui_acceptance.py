@@ -39,6 +39,8 @@ from operator_ui_protocol import (
     OutcomeReplayReadiness,
     ReplayRequest,
     asset_manifest,
+    cgroup_memory,
+    cgroup_pids,
     export_assertion_line,
     failure_reason,
     route_failure_reason,
@@ -136,8 +138,12 @@ class BrowserFailureCapture:
         self.channel = channel
         self.browser: object | None = None
         self.page: object | None = None
+        self.page_crashed = False
         self.original: Exception | None = None
         self.snapshot: BrowserFailureTrace | None = None
+
+    def crashed(self, _page: object) -> None:
+        self.page_crashed = True
 
     def record(self, error: Exception) -> None:
         source, line = browser_source(error)
@@ -155,6 +161,9 @@ class BrowserFailureCapture:
             admitted=self.channel.admitted,
             request_limit_refused=self.channel.request_limit_refused,
             cleanup_replaced=False,
+            page_crashed=self.page_crashed,
+            **cgroup_memory(),
+            pids_limit_hits=cgroup_pids().get("pids_limit_hits"),
         )
         self.original = error
 
@@ -298,6 +307,14 @@ HEADERS = {
 
 
 RPC_DEADLINE = 10.0
+# The whole container has 512 MiB. The journey keeps one page and one driver alive for
+# minutes, so each phase first collects unused page memory (a leak would remain) and the
+# driver's own heap is capped. Neither changes a container limit or a browser argument.
+DRIVER_NODE_OPTIONS = "--max-old-space-size=96 --max-semi-space-size=2"
+# While a replay is held, the page loads the outcomes (up to two relayed requests)
+# and is tabbed by keyboard. If this expires, the replay is never delivered and the
+# page can never re-render. Stay below the web client's own 30 s stream abort.
+REPLAY_HOLD_DEADLINE = 25.0
 
 
 class Channel:
@@ -1206,6 +1223,7 @@ async def authored_outcome_paging(
             await page.keyboard.press("Tab")
             assert await region.evaluate("node => node.contains(document.activeElement)")
         checkpoint("outcomes_counts_and_states")
+        await page.request_gc()
         await expect(
             page.get_by_text("1 of 1 discovered article units terminal", exact=True)
         ).to_be_visible()
@@ -1287,6 +1305,7 @@ async def authored_outcome_paging(
         finally:
             await page.unroute(events_pattern, fail_next_stream)
         checkpoint("outcomes_page_denied")
+        await page.request_gc()
         denied = True
         await activate(page, page.get_by_role("button", name="Refresh current view", exact=True))
         await expect(region).to_contain_text("Current article outcomes are unavailable")
@@ -1330,6 +1349,7 @@ async def authored_outcome_paging(
         await select_index(page, presence_select, 0)
         await expect(region).to_contain_text("Page 1: 25 article outcomes")
         checkpoint("outcomes_late_filter")
+        await page.request_gc()
         hold = True
         requested.clear()
         release.clear()
@@ -1352,6 +1372,7 @@ async def authored_outcome_paging(
         release.clear()
         finished.clear()
         checkpoint("outcomes_late_job")
+        await page.request_gc()
         # Abandon a held second page, change jobs, then release it. Old rows must not
         # overwrite the newly selected job or its page cursor.
         hold = True
@@ -1376,6 +1397,7 @@ async def authored_outcome_paging(
         await activate(page, page.get_by_role("button", name="Open job " + job, exact=True))
         await expect(region).to_contain_text("Page 1: 25 article outcomes")
         checkpoint("outcomes_exact_article_navigation")
+        await page.request_gc()
         await activate(
             page,
             region.get_by_role("button", name="Contacts for this article", exact=True).first,
@@ -1405,6 +1427,7 @@ async def authored_outcome_paging(
         ).to_be_disabled()
         await activate(page, page.get_by_role("button", name="Jobs", exact=True))
         checkpoint("outcomes_scoped_contacts")
+        await page.request_gc()
         await activate(page, page.get_by_role("button", name="Contacts for this job", exact=True))
         await expect(page.get_by_label("Job UUID (optional)", exact=True)).to_have_value(job)
         await expect(page.get_by_label(re.compile(r"^Association state"))).to_have_value("accepted")
@@ -1413,6 +1436,7 @@ async def authored_outcome_paging(
         await type_text(page, page.get_by_label("Job UUID (optional)", exact=True), "")
         await activate(page, page.get_by_role("button", name="Jobs", exact=True))
         checkpoint("outcomes_scoped_review")
+        await page.request_gc()
         await activate(
             page,
             page.get_by_role("button", name="Review queue for this job", exact=True),
@@ -1436,6 +1460,7 @@ async def authored_outcome_paging(
         observe(None, None, None)
         readiness = None
         checkpoint("outcomes_late_organization")
+        await page.request_gc()
         held_offset = None
         requested.clear()
         release.clear()
@@ -1459,6 +1484,7 @@ async def authored_outcome_paging(
         await expect(page.locator("body")).not_to_contain_text("authored-outcome-")
         await expect(page.locator("dialog[open]")).to_have_count(0)
         checkpoint("outcomes_organization_switch_back")
+        await page.request_gc()
         await select_index(page, organization_select, values.index(organization))
         checkpoint("outcomes_organization_reopen_job")
         await activate(page, page.get_by_role("button", name="Open job " + job, exact=True))
@@ -1852,6 +1878,7 @@ async def main() -> None:
     manifest = asset_manifest(root)
     if manifest != setup.get("assets") or "index.html" not in manifest:
         raise RuntimeError("Immutable built asset manifest mismatch")
+    os.environ["NODE_OPTIONS"] = DRIVER_NODE_OPTIONS
     channel = Channel()
     receiver = asyncio.create_task(channel.read())
     browser_failure_capture = BrowserFailureCapture(receiver, channel)
@@ -1938,6 +1965,7 @@ async def main() -> None:
             await context.add_cookies(setup["cookies"])
             page = await context.new_page()
             browser_failure_capture.page = page
+            page.on("crash", browser_failure_capture.crashed)
             await page.add_init_script(HANDOFF_OBSERVER)
             page.set_default_timeout(10000)
             checkpoint("sandbox")
@@ -2037,7 +2065,7 @@ async def main() -> None:
                         replay_changed.set()
                         if ticket is observed.replay and hold is not None and offered is not None:
                             offered.set()
-                            await asyncio.wait_for(hold.wait(), timeout=8)
+                            await asyncio.wait_for(hold.wait(), timeout=REPLAY_HOLD_DEADLINE)
                     try:
                         await route.fulfill(
                             status=reply["status"], headers=reply["headers"], body=body
@@ -2849,6 +2877,7 @@ async def main() -> None:
             await activate(page, page.get_by_role("button", name="Contacts", exact=True))
             await page.get_by_role("table", name="Current-authorized observed contacts").wait_for()
             checkpoint("contacts_retry")
+            await page.request_gc()
             await channel.request({"kind": "control", "action": "fault_contacts"})
             await activate(
                 page, page.get_by_role("button", name="Refresh current view", exact=True)
@@ -2979,6 +3008,7 @@ async def main() -> None:
             await type_text(page, paper_input, "")
             await expect(paper_table.locator("tbody tr")).to_have_count(3)
             checkpoint("export_preview")
+            await page.request_gc()
             # Explicit Review → accepted Contacts → Export; no cursor or preview travels.
             await activate(page, page.get_by_role("button", name="Review queue", exact=True))
             await type_text(page, paper_input, "10.9999/synthetic.article-a")
@@ -3048,6 +3078,7 @@ async def main() -> None:
             await activate(page, page.get_by_role("button", name="Download", exact=True).first)
             await asyncio.wait_for(download_seen.wait(), timeout=5)
             checkpoint("metadata_screens")
+            await page.request_gc()
             await activate(page, page.get_by_role("button", name="Usage", exact=True))
             await page.get_by_role("heading", name="Observed usage metadata", exact=True).wait_for()
             await page.get_by_text(
@@ -3076,6 +3107,7 @@ async def main() -> None:
             await page.get_by_role("dialog").wait_for(state="hidden")
             await page.get_by_text("Keyboard authored workspace", exact=True).wait_for()
             checkpoint("url_plan")
+            await page.request_gc()
             replay_readiness = OutcomeReplayReadiness(setup["initial_organization"])
             observe_replay(replay_readiness)
             # A separate article URL takes the same real create/plan/worker path.
@@ -3245,6 +3277,7 @@ async def main() -> None:
                 "no-such-observed-person",
             )
             checkpoint("empty_contacts")
+            await page.request_gc()
             await page.get_by_text("No contacts match these server filters.", exact=True).wait_for()
             await type_text(page, page.get_by_label("Search loaded scope", exact=True), "")
             await page.get_by_role("table", name="Current-authorized observed contacts").wait_for()

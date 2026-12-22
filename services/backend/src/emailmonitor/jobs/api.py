@@ -74,7 +74,8 @@ def job_router(
                 dict(r)
                 for r in c.execute(
                     text("""SELECT id,kind,state,generation,row_version,
-discovery_complete,created_at FROM emailmonitor.jobs WHERE organization_id=:org
+discovery_complete,created_at,request->>'journal_id' AS journal_id
+FROM emailmonitor.jobs WHERE organization_id=:org
 ORDER BY created_at DESC LIMIT 100"""),
                     {"org": organization_id},
                 ).mappings()

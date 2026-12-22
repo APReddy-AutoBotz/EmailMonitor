@@ -106,7 +106,7 @@ docker compose --project-directory $c --env-file "$c\.env" --env-file "$c\local.
 * **Output.** The workbook (sheets Contacts, Articles, Run, Timings) is written only to `--out`, which must not already exist. Mount a folder outside the repository. Standard output carries counts only. Rows with formula or control characters are withheld and counted, not rewritten.
 * **Review.** Each contact carries the review status from the existing eligibility rules (`needs_review`, `eligible` or `suppressed`) with reasons. The run does not write to the database; the persisted review and history path is later work (WP-3.x).
 
-### Reading articles from the PMC Cloud Service (trial, document 111)
+### Reading articles from the PMC Cloud Service (trial, document 113)
 
 Add `--full-text pmc-cloud` to `live_run` or `benchmark`, and name the owner decision with `-e "EM_LIVE_PMC_CLOUD_APPROVAL=owner-decision-2026-12-22"`. The tenant flag and the Europe PMC approval are still needed, because search stays there. Without the approval the run is refused with `live_source_approval_missing` before any request. The report gains `full_text_source` and `contacts_by_licence`; `backoff` and `concurrency` describe the source the articles were read from. Restart the egress proxy after pulling this change so that it loads the new allowlist.
 

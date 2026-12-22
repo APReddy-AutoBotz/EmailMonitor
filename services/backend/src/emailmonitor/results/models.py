@@ -1,7 +1,7 @@
 """Observed correspondence, article outcomes and export eligibility remain distinct."""
 
 import re
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -37,11 +37,47 @@ ArticleOutcomePresence = Literal[
 ResultSource = Literal["synthetic-publisher", "europe-pmc", "europe-pmc-live"]
 
 
+MAX_EXPORT_CONTACTS = 2000
+
+
 class ArticleSelection(BaseModel):
     """New default keys are omitted so legacy cursor/request identities stay stable."""
 
     source_id: ResultSource | None = None
     paper_doi: str | None = Field(default=None, max_length=256, strict=True)
+    # Document 111: when the article was read, from (inclusive) and to (exclusive).
+    found_from: datetime | None = None
+    found_to: datetime | None = None
+    # Document 112: only what searches for this journal of the company collected.
+    journal_id: UUID | None = None
+
+    @field_validator("found_from", "found_to", mode="before")
+    @classmethod
+    def timestamp_text(cls, value: object) -> object:
+        # Numbers would be read as Unix time; only written-out times are accepted.
+        if isinstance(value, str):
+            return datetime.fromisoformat(value)
+        if value is not None and not isinstance(value, datetime):
+            raise ValueError("Timestamp with a time zone required")
+        return value
+
+    @field_validator("found_from", "found_to")
+    @classmethod
+    def utc_time(cls, value: datetime | None) -> datetime | None:
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            raise ValueError("Timestamp with a time zone required")
+        value = value.astimezone(UTC)
+        if not 2000 <= value.year <= 2099:
+            raise ValueError("Timestamp out of range")
+        return value
+
+    @model_validator(mode="after")
+    def ordered_range(self) -> "ArticleSelection":
+        if self.found_from and self.found_to and self.found_from >= self.found_to:
+            raise ValueError("The start must be before the end")
+        return self
 
     @field_validator("paper_doi")
     @classmethod
@@ -65,6 +101,9 @@ class ArticleSelection(BaseModel):
             document.pop("item_id", None)
         if document.get("article_outcome_presence") == "all":
             document.pop("article_outcome_presence", None)
+        for key in ("found_from", "found_to", "journal_id"):
+            if document.get(key) is None:
+                document.pop(key, None)
         return document
 
 
@@ -271,6 +310,9 @@ class ExportInput(ArticleSelection):
             else ("accepted",),
             author_target=self.author_target,
             query=self.query,
+            found_from=self.found_from,
+            found_to=self.found_to,
+            journal_id=self.journal_id,
         )
 
 
@@ -296,8 +338,11 @@ class ExportState(Record):
     revision: int = Field(ge=1)
     generation: int = Field(ge=1)
     download_available: bool = False
-    contacts: int = Field(ge=0, le=2000)
+    contacts: int = Field(ge=0, le=MAX_EXPORT_CONTACTS)
+    # New contacts beyond a full file; they stay new for the next one.
+    more_contacts: bool = False
     article_outcomes: int = Field(ge=0, le=2000)
+    journal_id: UUID | None = None
     created_at: datetime
     expires_at: datetime
     synthetic: Literal[True] = True
@@ -338,7 +383,8 @@ class ExportSnapshot(Record):
         json_schema_extra={"uniqueItems": True},
     )
     article_filter_bindings: tuple[ArticleFilterBinding, ...] = Field(default=(), max_length=2001)
-    contacts: tuple[Contact, ...] = Field(max_length=2000)
+    contacts: tuple[Contact, ...] = Field(max_length=MAX_EXPORT_CONTACTS)
+    more_contacts: Literal[True] | None = Field(default=None, exclude_if=lambda v: v is None)
     article_outcomes: tuple[ArticleOutcome, ...] = Field(max_length=2000)
     # WP-3.2 (NR-F12): present only for research-layout exports.
     layout: Literal["research"] | None = Field(default=None, exclude_if=lambda v: v is None)
@@ -427,7 +473,9 @@ class ExportSnapshot(Record):
 
 class ExportPreview(Record):
     organization_id: UUID
-    contacts: int = Field(ge=0, le=2000)
+    contacts: int = Field(ge=0, le=MAX_EXPORT_CONTACTS)
+    # New contacts beyond a full file; they stay new for the next one.
+    more_contacts: bool = False
     article_outcomes: int = Field(ge=0, le=2000)
     optional_contact_fields: tuple[Literal["affiliations", "article_title"], ...]
     counts_may_change: Literal[True] = True

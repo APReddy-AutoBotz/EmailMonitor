@@ -93,6 +93,19 @@ class Lease:
     deletion_generation: int
 
 
+def require_journal(c: Connection, organization: UUID, request: JobRequest) -> None:
+    """The company's own journal, when named, must be this tenant's (SQL repeats this)."""
+    if (
+        request.journal_id is not None
+        and not c.execute(
+            text("""SELECT EXISTS(SELECT 1 FROM emailmonitor.journals
+WHERE organization_id=:org AND id=:journal)"""),
+            {"org": organization, "journal": UUID(request.journal_id)},
+        ).scalar_one()
+    ):
+        raise HTTPException(409, "Choose one of this organization's journals")
+
+
 class Ledger:
     def __init__(self, database: WorkDatabase, token: WorkAuthority, settings: Settings) -> None:
         if isinstance(database, ServiceDatabase) or type(token) is not str:
@@ -283,6 +296,7 @@ AND actor_id=:actor AND route='jobs.create' AND key_hash=:key
                 if prior["payload_hash"] != payload:
                     raise HTTPException(409, "Idempotency key payload conflict")
                 return UUID(str(prior["job_id"]))
+            require_journal(c, organization, request)
             job = uuid4()
             c.execute(
                 text("""

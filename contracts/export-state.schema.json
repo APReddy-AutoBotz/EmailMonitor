@@ -78,6 +78,26 @@
       "title": "Contacts",
       "type": "integer"
     },
+    "journal_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The company's journal this file was limited to, when one was chosen.",
+      "title": "Journal Id"
+    },
+    "more_contacts": {
+      "default": false,
+      "description": "More than 2,000 new contacts match; the rest stay new for the next file.",
+      "title": "More Contacts",
+      "type": "boolean"
+    },
     "article_outcomes": {
       "maximum": 2000,
       "minimum": 0,

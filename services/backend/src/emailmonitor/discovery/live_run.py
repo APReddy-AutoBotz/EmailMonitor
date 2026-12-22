@@ -15,7 +15,7 @@ Controls, all checked before any network request:
   1 on 429/503 or a time-to-first-byte rise, raw retention 0 hours).
 * **Egress only through the proxy** ``EM_EGRESS_PROXY`` via the production transport
   (WP-1.2); only ``www.ebi.ac.uk`` is reachable.
-* **PMC Cloud Service trial** (document 111): ``--full-text pmc-cloud`` reads the same
+* **PMC Cloud Service trial** (document 113): ``--full-text pmc-cloud`` reads the same
   articles from ``pmc-oa-opendata.s3.amazonaws.com`` instead, and needs its own
   approval reference ``EM_LIVE_PMC_CLOUD_APPROVAL``.
 
@@ -58,7 +58,7 @@ from emailmonitor.sources.europepmc_live import (
 )
 from emailmonitor.sources.pmc_cloud import PmcCloudGateway
 
-# Where article full text is read; search is always Europe PMC (document 111).
+# Where article full text is read; search is always Europe PMC (document 113).
 FullTextSource = Literal["europe-pmc", "pmc-cloud"]
 APPROVAL_VALIDITY = timedelta(days=1)
 MAX_TARGET_CONTACTS = 1000
@@ -127,7 +127,7 @@ class LiveRunConfig:
     proxy_url: str
     enabled_tenants: frozenset[UUID]
     approval_reference: str
-    # Document 111: the owner decision for the PMC Cloud Service trial.
+    # Document 113: the owner decision for the PMC Cloud Service trial.
     cloud_approval_reference: str = ""
 
     @classmethod

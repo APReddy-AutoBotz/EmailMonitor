@@ -49,7 +49,7 @@ WIDENED: Final = {
     "guard_article_observation": "live_open_access_document(NEW.organization_id,",
     "fixture_admission_claim": "live_source_admitted(p_org,",
     "association_parent_fence": "live_source_admitted(p_org,",
-    "association_visible": "live_source_admitted(p_org,",
+    "association_batch_current": "live_source_admitted(p_org,",
     "publication_batch_state": "live_source_admitted(p_org,",
     "retained_article_batch_current": "live_source_admitted(p_org,",
     "execution_read_allowed": "live_source_admitted(p_org,",

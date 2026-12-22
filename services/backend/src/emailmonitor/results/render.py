@@ -10,8 +10,11 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from emailmonitor.results.models import ExportSnapshot
 
-MAX_INPUT = 2 * 1024 * 1024
+MAX_INPUT = 12 * 1024 * 1024
+# The finished file. Spreadsheet XML shrinks about tenfold when it is packed, so the
+# parts have their own, larger limit.
 MAX_OUTPUT = 8 * 1024 * 1024
+MAX_UNPACKED = 32 * 1024 * 1024
 SHEET = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 PACKAGE = "http://schemas.openxmlformats.org/package/2006/relationships"
@@ -304,6 +307,11 @@ def readme_rows(snapshot: ExportSnapshot) -> list[list[str]]:
         ["Expires at", snapshot.expires_at.isoformat()],
         ["Filters", snapshot.filters.model_dump_json()],
         ["Contacts", str(len(snapshot.contacts))],
+        *(
+            [["More contacts", "This file is full. Create the next file for the remaining ones"]]
+            if snapshot.more_contacts
+            else []
+        ),
         ["Article outcomes", str(len(snapshot.article_outcomes))],
         *(
             [["Layout", "Research columns (document 93 section 7); Subject field not recorded"]]
@@ -355,19 +363,19 @@ def worksheet(rows: list[list[str]]) -> bytes:
             ):
                 raise RenderDenied("unsupported_text")
             text_bytes += len(value.encode("utf-8")) + 128
-            if text_bytes > MAX_OUTPUT:
+            if text_bytes > MAX_UNPACKED:
                 raise RenderDenied("render_limit")
             cell = ET.SubElement(row, "c", {"r": f"{column(index)}{ordinal}", "t": "inlineStr"})
             inline = ET.SubElement(cell, "is")
             ET.SubElement(inline, "t", {"xml:space": "preserve"}).text = value
     result = xml_bytes(root)
-    if len(result) > MAX_OUTPUT:
+    if len(result) > MAX_UNPACKED:
         raise RenderDenied("render_limit")
     return result
 
 
 def package(parts: dict[str, bytes]) -> bytes:
-    if sum(map(len, parts.values())) > MAX_OUTPUT:
+    if sum(map(len, parts.values())) > MAX_UNPACKED:
         raise RenderDenied("render_limit")
     buffer = io.BytesIO()
     with ZipFile(buffer, "w", compression=ZIP_DEFLATED) as archive:

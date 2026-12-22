@@ -1,6 +1,6 @@
 """PubMed Central (PMC) Cloud Service: full-text JATS from NLM's public bucket.
 
-Owner decision 2026-12-22 (document 111): a trial of this service as a faster way to
+Owner decision 2026-12-22 (document 113): a trial of this service as a faster way to
 read the articles that Europe PMC search finds. NLM names it as an approved route for
 bulk retrieval; it is free and needs no login. It serves full text only, so search
 stays with Europe PMC.

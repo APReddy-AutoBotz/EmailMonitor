@@ -9,6 +9,7 @@ and keep that budget well above the last measured journey size.
 import re
 from pathlib import Path
 
+import operator_ui_acceptance as acceptance
 import operator_ui_protocol as protocol
 import pytest
 from pydantic import ValidationError
@@ -42,3 +43,10 @@ def test_request_frame_accepts_budget_and_refuses_beyond() -> None:
     protocol.RequestFrame.model_validate({**frame, "identifier": protocol.UI_REQUEST_CAP})
     with pytest.raises(ValidationError):
         protocol.RequestFrame.model_validate({**frame, "identifier": protocol.UI_REQUEST_CAP + 1})
+
+
+def test_held_replay_outlasts_the_work_done_while_it_is_held() -> None:
+    """An expired hold drops the replay, so the page could never re-render."""
+    assert 2 * acceptance.RPC_DEADLINE < acceptance.REPLAY_HOLD_DEADLINE < 30
+    text = (ROOT / "operator_ui_acceptance.py").read_text()
+    assert "asyncio.wait_for(hold.wait(), timeout=REPLAY_HOLD_DEADLINE)" in text
