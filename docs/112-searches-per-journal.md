@@ -1,6 +1,6 @@
 # 112 — Searches, contacts and files per journal
 
-**Status:** In review, 2026-12-22. Work package WP-3.2, part 6.
+**Status:** Merged in #187, 2026-12-22. Work package WP-3.2, part 6.
 
 A publisher runs many journals of its own (50 or more) and collects authors for each of them. The owner confirmed on 2026-12-22 that "journal" means the company's own journal. This is not the journal that published an article, which stays the separate `filters.journal` field.
 

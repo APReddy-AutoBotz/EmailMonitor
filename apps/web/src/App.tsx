@@ -2,7 +2,7 @@ import { acceptedSelection, selectionExport } from './selectionHandoff'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ApiError, ApiScope, errorMessage, sessionRequest } from './client'
 import { currentBrand } from './branding'
-import { optionalRuntimeProfile, RuntimeProfileNotice, type RuntimeProfile } from './runtimeProfile'
+import { optionalRuntimeProfile, type RuntimeProfile } from './runtimeProfile'
 import { validatedSession } from './session'
 import type { Membership, Organization, Session, TenantConfiguration } from './models'
 import { Load, useResource, type Context } from './ui'
@@ -17,9 +17,9 @@ import { InboxScreen } from './inbox'
 import { Campaigns } from './campaigns'
 import { Mailboxes } from './mailboxes'
 import { SenderDetails } from './senderDetails'
-import { Dashboard, Wizard, Jobs, Contacts, Exports, Sources, UsageView, AuditView, SettingsView, type ContactFilters } from './views'
-const screens = ['Dashboard', 'Open Access', 'New extraction', 'Jobs', 'Contacts', 'Review queue', 'Inbox', 'Exports', 'Templates', 'Sources', 'Usage', 'Audit', 'Settings'] as const
-export type Screen = typeof screens[number]
+import { Home } from './home'
+import { MainMenu, PageTabs, screenText, type Screen } from './navigation'
+import { Wizard, Jobs, Contacts, Exports, Sources, UsageView, AuditView, SettingsView, type ContactFilters } from './views'
 export default function App() {
   const [session, setSession] = useState<Session>(), [error, setError] = useState<string>(), [loading, setLoading] = useState(true), [attempt, setAttempt] = useState(0), [selected, setSelected] = useState('')
   const [runtimeProfile, setRuntimeProfile] = useState<RuntimeProfile>()
@@ -48,19 +48,18 @@ export default function App() {
       setAttempt(value => value + 1)
     } catch (failure) { setError(errorMessage(failure)); setLoading(false) }
   }
-  return <><a className="skip" href="#main">Skip to workspace</a><header className="topbar"><div><p className="eyebrow">Academic contact research</p><h1>EmailMonitor</h1></div><span className="environment">Synthetic offline environment</span></header>
-    <div className="environment-note" role="note">Authored fixtures only. No live acquisition, email sending, mailbox verification, external AI or production activation.</div>
-    {!session ? <main id="main" className="signin"><h2>Operator workspace</h2>{loading && <p role="status">Checking the current session…</p>}{error && <p role="alert" className="error">{error}</p>}
-      <p>Connect the documented synthetic service and its configured test identity provider. No demo contacts are inserted by this interface.</p>
+  return <><a className="skip" href="#main">Skip to workspace</a><header className="topbar"><div><h1>EmailMonitor</h1></div></header>
+    <div className="environment-note" role="note"><strong>Demo.</strong> This is sample data. No live websites are read, no mailbox is tested, and email can go only to your own test addresses.</div>
+    {!session ? <main id="main" className="signin"><h2>Sign in</h2>{loading && <p role="status">Checking whether you are signed in…</p>}{error && <p role="alert" className="error">{error}</p>}
+      <p>Sign in with your organization’s test account. No contacts are shown before you sign in.</p>
       {callback && !complete.current && <button onClick={() => void finishLogin()}>Complete sign-in</button>}
       <a className="button" href="/api/v1/auth/start">Sign in with configured identity</a> <button onClick={() => setAttempt(v => v + 1)} disabled={loading}>Retry connection</button></main>
       : <><div className="sessionbar"><label>Active organization <select aria-label="Active organization" value={selected} onChange={event => { setSelected(event.target.value); setAttempt(v => v + 1) }}>
         {session.memberships.map((membership, index) => <option key={membership.organization_id} value={membership.organization_id}>Organization {index + 1} · {membership.organization_id.slice(0, 8)} · {membership.role}</option>)}</select></label><button onClick={async () => {
           try { const response = await fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'same-origin', redirect: 'error', headers: { 'X-CSRF-Token': session.csrf_token } }); if (!response.ok) throw new ApiError(response.status, 'Sign-out could not be completed. Retry.'); expired() } catch (failure) { setError(errorMessage(failure)) }
         }}>Sign out</button></div>{error && <p role="alert">{error}</p>}
-        <RuntimeProfileNotice profile={runtimeProfile} />
-        {selected ? <OrganizationArea runtimeProfile={runtimeProfile} key={selected + session.identity_id + session.csrf_token} membership={session.memberships.find(m => m.organization_id === selected)!} session={session} expired={expired} /> : <main id="main"><h2>No authorized organizations</h2><p>Ask the organization owner for membership. No tenant data is available.</p></main>}</>}
-    <footer>First author, corresponding author, observed email, article-local identity, accepted association, technical checks and outreach eligibility remain separate.</footer></>
+        {selected ? <OrganizationArea runtimeProfile={runtimeProfile} key={selected + session.identity_id + session.csrf_token} membership={session.memberships.find(m => m.organization_id === selected)!} session={session} expired={expired} /> : <main id="main"><h2>You are not in an organization yet</h2><p>Ask an organization’s owner or admin to add you.</p></main>}</>}
+    <footer>An address is shown only when an article published it. We do not test whether the mailbox still works, and finding an address does not mean you may email it.</footer></>
 }
 function OrganizationArea({ membership, session, expired, runtimeProfile }: { runtimeProfile?: RuntimeProfile; membership: Membership; session: Session; expired: () => void }) {
   const [scope, setScope] = useState<ApiScope>(), [screen, setScreen] = useState<Screen>('Dashboard'), [job, setJob] = useState<string>(), [revision, setRevision] = useState(0), [notice, setNotice] = useState(''), [busy, setBusy] = useState('')
@@ -105,22 +104,23 @@ function Workspace(props: WorkspaceProps) {
       catch (failure) { if (!props.scope.closed) props.setNotice(errorMessage(failure)) }
       finally { if (!props.scope.closed) props.setBusy('') }
     } }
-  return <div className="shell"><nav aria-label="Workspace">{screens.map(item => <button key={item} aria-current={item === props.screen ? 'page' : undefined} onClick={() => { setExportSelection(undefined); props.setScreen(item); props.setNotice('') }}>{item}</button>)}</nav><main id="main" className="workspace" aria-busy={!!props.busy}><div className="workspace-heading"><div><p className="eyebrow">{props.membership.role.replaceAll('_', ' ')} · {props.scope.organization}</p><Load resource={organization}>{org => <h2>{org.display_name}</h2>}</Load><h3>{props.screen}</h3>{brand.label && <p className="tenant-brand">{brand.label}</p>}</div><button onClick={props.refresh}>Refresh current view</button></div>
+  const open = (screen: Screen) => { setExportSelection(undefined); props.setScreen(screen); props.setNotice('') }
+  return <div className="shell"><MainMenu screen={props.screen} open={open} /><main id="main" className="workspace" aria-busy={!!props.busy}><div className="workspace-heading"><div><Load resource={organization}>{org => <h2>{org.display_name}</h2>}</Load><h3>{screenText[props.screen].title}</h3><p className="intro">{screenText[props.screen].intro}</p>{brand.label && <p className="tenant-brand">{brand.label}</p>}</div><button onClick={props.refresh}>Refresh current view</button></div><PageTabs screen={props.screen} open={open} />
     {props.busy && <p role="status">{props.busy}…</p>}{props.notice && <p role="status" className="notice">{props.notice}</p>}
     {(props.screen === 'Dashboard' || props.screen === 'Usage') && <UsageAlert context={context} />}
-    {props.screen === 'Dashboard' && <Dashboard context={context} navigate={props.setScreen} />}
-    {props.screen === 'Dashboard' && <ReplyDashboard context={context} />}
-    {props.screen === 'Dashboard' && <AttentionQueue context={context} />}
-    {props.screen === 'Dashboard' && <DigestPanel context={context} />}
+    {props.screen === 'Dashboard' && <Home context={context} navigate={open} />}
     {props.screen === 'Open Access' && <OpenAccessWorkspace context={context} />}
     {props.screen === 'New extraction' && <Wizard context={context} />}
     {props.screen === 'Jobs' && <Jobs context={context} selected={props.job} select={props.setJob} />}
     {(props.screen === 'Contacts' || props.screen === 'Review queue') && <Contacts key={props.screen} context={context} review={props.screen === 'Review queue'} filters={filters[props.screen === 'Review queue' ? 'review' : 'contacts']} setFilters={value => setFilters(previous => ({ ...previous, [props.screen === 'Review queue' ? 'review' : 'contacts']: value }))} />}
+    {props.screen === 'Inbox' && <AttentionQueue context={context} />}
     {props.screen === 'Inbox' && <InboxScreen context={context} />}
+    {props.screen === 'Inbox' && <ReplyDashboard context={context} />}
+    {props.screen === 'Inbox' && <DigestPanel context={context} />}
     {props.screen === 'Inbox' && <DecisionSettingsPanel context={context} />}
     {props.screen === 'Exports' && <Exports key={JSON.stringify(exportSelection)} context={context} selection={exportSelection} />}
-    {props.screen === 'Templates' && <Templates context={context} />}
     {props.screen === 'Templates' && <Campaigns context={context} />}
+    {props.screen === 'Templates' && <Templates context={context} />}
     {props.screen === 'Sources' && <Sources context={context} />}
     {props.screen === 'Usage' && <UsageView context={context} />}
     {props.screen === 'Usage' && <UsageStatementPanel context={context} />}

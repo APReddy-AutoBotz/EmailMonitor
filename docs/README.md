@@ -106,3 +106,4 @@ Versioning: documents use Git history; public API uses `/api/v1`; event/schema r
 - [111 — Large contact downloads](111-large-contact-downloads.md)
 - [112 — Searches, contacts and files per journal](112-searches-per-journal.md)
 - [113 — PMC Cloud Service trial: reading articles faster](113-pmc-cloud-service-trial.md)
+- [114 — Clearer app: menu, Home and wording](114-app-redesign.md)

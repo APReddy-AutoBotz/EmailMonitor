@@ -2,7 +2,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiScope } from './client'
 import type { Context } from './ui'
-import { Dashboard, ResearchInputHelp, Wizard } from './views'
+import { Home } from './home'
+import { ResearchInputHelp, Wizard } from './views'
 
 function context(): Context {
   return {
@@ -49,12 +50,12 @@ describe('bounded synthetic input help', () => {
     expect(c.act).not.toHaveBeenCalled()
   })
 
-  it('keeps Dashboard limits consistent with the controlled catalog-only inputs', () => {
-    const markup = renderToStaticMarkup(<Dashboard context={context()} navigate={vi.fn()} />)
-    expect(markup).toContain('static HTML fixtures and a controlled provider XML journey with registered DOI/PII article URLs')
-    expect(markup).toContain('an explicitly reviewed synthetic XML policy; the default worker refuses it')
-    expect(markup).toContain('Arbitrary DOI/provider API URLs, live publisher access, PDF acquisition')
-    expect(markup).toContain('Accepted association does not mean a globally resolved person, live mailbox or outreach approval')
+  it('keeps Home limits consistent with the controlled catalog-only inputs', () => {
+    const markup = renderToStaticMarkup(<Home context={context()} navigate={vi.fn()} />)
+    expect(markup).toContain('built-in sample pages from one made-up publisher')
+    expect(markup).toContain('only when someone approves that sample source separately and the matching worker is installed; the standard worker refuses them')
+    expect(markup).toContain('cannot open live publisher websites, other DOI or provider links, or live PDFs')
+    expect(markup).toContain('It does not mean the mailbox still works, that the same person was matched across articles, or that you may email them')
     expect(markup).not.toContain('PDF/DOI acquisition')
   })
 })

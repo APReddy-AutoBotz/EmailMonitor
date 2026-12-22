@@ -8,9 +8,21 @@ from typing import TYPE_CHECKING, Any
 from playwright.async_api import expect
 
 if TYPE_CHECKING:
-    from operator_ui_acceptance import activate, focus, select_index, type_text
+    from operator_ui_acceptance import (
+        activate,
+        focus,
+        open_screen,
+        select_index,
+        type_text,
+    )
 else:
-    from operator_ui_helpers import activate, focus, select_index, type_text
+    from operator_ui_helpers import (
+        activate,
+        focus,
+        open_screen,
+        select_index,
+        type_text,
+    )
 
 
 def evidence_destination(pdf: bool) -> str:
@@ -42,7 +54,7 @@ async def xml_journey(
         else ("Second@example.org", "beta@example.org")
     )
     checkpoint("source_review")
-    await activate(page, page.get_by_role("button", name="Sources", exact=True))
+    await open_screen(page, "Sources")
     profile = page.get_by_role("combobox", name="Synthetic policy profile", exact=True)
     await expect(profile).to_have_value("html")
     await select_index(page, profile, 3 if pdf else 1)
@@ -64,7 +76,7 @@ async def xml_journey(
     )
     await dialog.wait_for(state="hidden")
     checkpoint("url_plan" if direct else "keyword_plan")
-    await activate(page, page.get_by_role("button", name="New extraction", exact=True))
+    await open_screen(page, "New extraction")
     if direct:
         await activate(page, page.get_by_role("button", name="URL", exact=True))
         await type_text(
@@ -99,7 +111,7 @@ async def xml_journey(
     await page.goto(setup["api"], wait_until="domcontentloaded")
     await page.get_by_role("link", name="Sign in with configured identity", exact=True).wait_for()
     await login()
-    await activate(page, page.get_by_role("button", name="Jobs", exact=True))
+    await open_screen(page, "Jobs")
     await activate(page, page.get_by_role("button", name="Open job " + job, exact=True))
     # XML includes real protected admissions spaced five seconds apart and isolated parsing.
     async with asyncio.timeout(75):
@@ -107,7 +119,7 @@ async def xml_journey(
     await channel.request({"kind": "control", "action": "wait_jobs"})
     checkpoint("evidence_review")
     evidence_checkpoint("contacts")
-    await activate(page, page.get_by_role("button", name=evidence_destination(pdf), exact=True))
+    await open_screen(page, evidence_destination(pdf))
     for address in addresses:
         row = page.get_by_role("row").filter(has_text=address)
         await expect(row).to_have_count(1)
@@ -145,14 +157,14 @@ async def xml_journey(
         evidence_checkpoint("closed")
         await page.get_by_role("dialog").wait_for(state="hidden")
     evidence_checkpoint("returned")
-    await activate(page, page.get_by_role("button", name="Contacts", exact=True))
+    await open_screen(page, "Contacts")
     for address in addresses:
         await expect(page.get_by_role("row").filter(has_text=address)).to_have_count(1)
     if direct:
         await expect(page.get_by_role("row").filter(has_text="beta@example.org")).to_have_count(0)
     checkpoint("export_preview")
     export_checkpoint("navigate", None)
-    await activate(page, page.get_by_role("button", name="Exports", exact=True))
+    await open_screen(page, "Exports")
     for index, format_name in enumerate(("xlsx", "csv")):
         export_checkpoint("format", format_name)
         await select_index(page, page.get_by_label(re.compile(r"^Format")), index)
