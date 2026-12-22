@@ -6,6 +6,8 @@ on:
       - "scripts/selfhost/**"
       - "services/backend/migrations/**"
       - "deploy/compose/**"
+      - "services/backend/src/emailmonitor/parsing/**"
+      - "scripts/isolation/check_parse_spool_image.py"
       - ".github/workflows/selfhost-dry-run.yml"
   push:
     branches: [main]
@@ -34,3 +36,5 @@ jobs:
           "$RUNNER_TEMP/tooling/bin/uv" sync --project services/backend --locked
       - name: Install, back up, restore into a fresh cluster and upgrade (pinned postgres image)
         run: uv run --project services/backend python scripts/selfhost/dry_run.py --mode docker
+      - name: Start the live-article reader from the real application image
+        run: python3 scripts/isolation/check_parse_spool_image.py

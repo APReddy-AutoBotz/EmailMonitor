@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -156,3 +157,6 @@ def test_versioned_image_and_api_health_check(tmp_path: Path) -> None:
     assert services["ingress"]["depends_on"]["api"]["condition"] == "service_healthy"
     dockerfile = (COMPOSE / "app.Dockerfile").read_text(encoding="utf-8")
     assert 'org.opencontainers.image.version="${EM_VERSION}"' in dockerfile
+    # The parser refuses every other EM_ variable, so the shared image may set no other.
+    assert re.findall(r"^(?:ENV)?\s+(EM_[A-Z_]*)=", dockerfile, flags=re.M) == ["EM_VERSION"]
+    assert not any(k.startswith("EM_") for k in services["parse-spool"].get("environment") or {})
