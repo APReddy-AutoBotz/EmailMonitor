@@ -195,7 +195,7 @@ def test_handoff_failure_is_captured_before_browser_teardown_and_reraised(
 
     def label(pattern: re.Pattern[str]) -> object:
         # Playwright's internal label matcher includes descendant option text.
-        assert pattern.search("Association stateAcceptedNeeds reviewUnmatchedRejected")
+        assert pattern.search("Contact statusAcceptedNeeds reviewUnmatchedRejected")
         assert not pattern.search("Author roleAllFirst authorCorresponding author")
         return object()
 

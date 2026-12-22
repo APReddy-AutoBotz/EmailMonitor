@@ -20,8 +20,8 @@ describe('goal-driven job fields and progress', () => {
   })
   it('names the stop reason and hides a mismatched view', () => {
     expect(render({ ...value, stop_reason: 'target_reached', eta_seconds: null })).toContain('Target number of contacts reached')
-    expect(render(value, { ...progress, revision: 5 })).toContain('unavailable')
-    expect(render({ ...value, target_contacts: null, time_budget_minutes: null })).toContain('No goal set')
+    expect(render(value, { ...progress, revision: 5 })).toContain('could not load your goal')
+    expect(render({ ...value, target_contacts: null, time_budget_minutes: null })).toContain('You set no goal')
   })
   it('formats durations without inventing values', () => {
     expect(duration(null)).toBe('Unknown'); expect(duration(-1)).toBe('Unknown'); expect(duration(3725)).toBe('1 h 2 min'); expect(duration(9)).toBe('9 s')

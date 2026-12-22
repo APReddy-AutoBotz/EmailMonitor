@@ -23,9 +23,9 @@ describe('exact retained article selection', () => {
     const context: Context = { scope, revision: 0, refresh: vi.fn(), act: vi.fn(), confirm: vi.fn(), can: () => false, identity: 'synthetic-test-only', zone: 'UTC', openJob: vi.fn() }
     const html = renderToStaticMarkup(<Contacts context={context} review={false} filters={{ query: '', state: 'accepted', target: 'all', job: '', paper }} />)
     expect(mock.paths).toEqual([null, null])
-    expect(html).toContain('Enter a supported bare DOI')
+    expect(html).toContain('Enter a DOI such as')
     expect(html).not.toContain('No contacts match')
-    expect(html).not.toContain('No article outcomes')
+    expect(html).not.toContain('No articles match')
   })
   it('disables both datasets while a valid edited DOI is settling, without fetching an unfiltered fallback', () => {
     mock.pendingPaper = true
@@ -34,7 +34,7 @@ describe('exact retained article selection', () => {
     const html = renderToStaticMarkup(<Contacts context={context} review={false} filters={{ query: '', state: 'accepted', target: 'all', job: '', paper: '10.9999/synthetic.article-a' }} />)
     expect(mock.paths).toEqual([null, null])
     expect(html).not.toContain('No contacts match')
-    expect(html).not.toContain('No article outcomes')
+    expect(html).not.toContain('No articles match')
   })
 
   it('selects the same observed paper in both datasets without inventing a job or changing association state', () => {
@@ -49,7 +49,7 @@ describe('exact retained article selection', () => {
       expect(params.has('item_id')).toBe(false)
     }
     expect(new URL(mock.paths[0]!, 'https://synthetic.example').searchParams.get('state')).toBe('accepted')
-    expect(html).toContain('Paper DOI (optional; across authorized jobs)')
+    expect(html).toContain('Article DOI (optional)')
     expect(articleSelectionParams(job, item, 'observed_candidate', paper)).toEqual({ job_id: job, item_id: item, article_outcome_presence: 'observed_candidate', paper_doi: paper })
   })
   it('keeps default requests byte-compatible and never sends an orphan item', () => {
@@ -72,16 +72,16 @@ describe('exact retained article selection', () => {
     expect(contact.searchParams.has('article_outcome_presence')).toBe(false)
     expect(contact.searchParams.get('state')).toBe('accepted')
     expect(outcome.searchParams.get('article_outcome_presence')).toBe(presence === 'all' ? null : presence)
-    expect(html).toContain('Article item UUID (optional; requires job)')
-    expect(html).toContain('No contacts match these server filters.')
-    expect(html).not.toContain('Evidence and review')
+    expect(html).toContain('Article ID (optional, needs a search ID)')
+    expect(html).toContain('No contacts match these choices.')
+    expect(html).not.toContain('Check the proof')
   })
   it('provides keyboard-native labeled choices with explicit outcome-only semantics', () => {
     const html = renderToStaticMarkup(<><ArticlePresenceFilter value="all" change={vi.fn()} /><ArticlePresenceHelp /></>)
-    expect(html).toContain('Article-outcome candidate presence<select')
+    expect(html).toContain('Articles to show<select')
     for (const value of values) expect(html).toContain(`value="${value}"`)
-    expect(html).toContain('only the separate article-outcome dataset')
-    expect(html).toContain('invalid, unmatched or rejected')
-    expect(html).toContain('unavailable or incomplete observations are unresolved')
+    expect(html).toContain('the list of articles only')
+    expect(html).toContain('turned out wrong or were rejected')
+    expect(html).toContain('Everything else is “Not certain”')
   })
 })

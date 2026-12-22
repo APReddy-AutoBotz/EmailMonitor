@@ -19,13 +19,13 @@ export function JobTimingPanel({ resource, organization, job, progress, zone }: 
     value.revision !== current.revision || value.generation !== current.generation || value.state !== current.state ||
     value.view_version !== 'job-timing-v1' || value.basis !== 'first_queued_to_current_terminal_event' || value.includes_waiting_and_pauses !== true
   const recorded = !unavailable && value.availability === 'recorded' && value.queued_at && value.terminal_at && value.elapsed_seconds !== null && Number.isFinite(value.elapsed_seconds) && value.elapsed_seconds >= 0
-  return <section aria-label="Recorded job elapsed time"><h4>Recorded job elapsed time</h4>
-    {unavailable ? <p role="status">Current job timing is unavailable. Refresh before relying on earlier values.</p> : recorded ? <dl>
-      <div><dt>First queued</dt><dd><Time value={value.queued_at!} zone={zone} /></dd></div>
-      <div><dt>Current terminal event</dt><dd><Time value={value.terminal_at!} zone={zone} /></dd></div>
-      <div><dt>Queue-to-terminal elapsed seconds</dt><dd>{value.elapsed_seconds!.toFixed(3)}</dd></div>
-    </dl> : <p>{value.availability === 'not_terminal' ? 'Not terminal yet; no completed interval is reported.' : value.availability === 'not_started' ? 'No started execution interval is reported.' : 'A complete, consistent retained interval is not recorded; elapsed time is unknown.'}</p>}
-    <p>This interval includes waiting and pauses. It is not worker CPU time, review effort, billable usage or a performance guarantee. Continuation jobs have their own intervals.</p>
+  return <section aria-label="How long it took"><h4>How long it took</h4>
+    {unavailable ? <p role="status">{resource.loading || progress.loading ? 'Loading the time…' : 'We could not load the time. Refresh to try again.'}</p> : recorded ? <dl>
+      <div><dt>Started</dt><dd><Time value={value.queued_at!} zone={zone} /></dd></div>
+      <div><dt>Ended</dt><dd><Time value={value.terminal_at!} zone={zone} /></dd></div>
+      <div><dt>Seconds from start to end</dt><dd>{value.elapsed_seconds!.toFixed(3)}</dd></div>
+    </dl> : <p>{value.availability === 'not_terminal' ? 'Not finished yet.' : value.availability === 'not_started' ? 'Not started yet.' : 'The start or end was not recorded, so we do not know.'}</p>}
+    <p>Waiting and pauses are included. This is not what you are billed for and no promise for other searches. Trying failed articles again is timed separately.</p>
   </section>
 }
 export function CurrentJobTiming({ scope, job, progress, revision, zone }: {

@@ -1226,9 +1226,9 @@ function setup(kind) {
       new E('P','Parser-specific reasons are not recorded for this route.'),new E('P',last)]);
     dialog=new E('DIALOG','',[root]); dialog.label='evidence-title'; dialogs=[dialog];
   } else if (kind === 'export') {
-    root=new E('SECTION','',[new E('H4','Current eligible preview'),new E('P','sensitive'),
+    root=new E('SECTION','',[new E('H4','What the file will hold'),new E('P','sensitive'),
       new E('P','counts'),new E('UL'),new E('P','notice'),
-      new E('BUTTON','Create asynchronous export')]);
+      new E('BUTTON','Create file')]);
   } else {
     const title=kind === 'suppression' ? 'Suppress observed contact' : 'Stage job deletion';
     const confirm=kind === 'suppression' ? 'Confirm suppress observed contact' :
@@ -1267,7 +1267,7 @@ for (const kind of ['evidence-quality','export','suppression','deletion']) {
 }
 for (const fault of ['none','opacity','animation','paused','pending','focus']) {
   const {root}=setup('evidence-quality'); const dialog=document.body.children[1];
-  const close=new E('BUTTON','Close evidence'); close.className='close'; close.opacity='0';
+  const close=new E('BUTTON','Close proof'); close.className='close'; close.opacity='0';
   dialog.children.unshift(close); dialog.childNodes=dialog.children; document.activeElement=close;
   assert.equal(shape(root,{name:'evidence-quality',style:'fixed'}),true);
   const outside=document.body.querySelectorAll('*').filter(e => !root.contains(e));
@@ -1513,7 +1513,7 @@ for (const fault of [
   'opacity','animation','focus'
 ]) {
   const {root}=setup('export');
-  const button=new E('BUTTON','Preview eligible export counts');
+  const button=new E('BUTTON','Count contacts for this file');
   const form=new E('FORM','',[button]);
   Object.defineProperty(form,'lastElementChild',{get(){return this.children.at(-1);}});
   button.getAttribute=name=>name === 'type' ? (fault === 'type' ? 'button' : 'submit') : null;
@@ -1550,12 +1550,12 @@ for (const fault of [
     )
     assert result.returncode == 0, result.stderr.decode()
     style = style_for("export")
-    assert 'form:has(+ section[aria-label="Current export preview"])' in style
+    assert 'form:has(+ section[aria-label="What the file will hold"])' in style
     assert "opacity:0!important" in style
     root = Path(__file__).resolve().parents[3]
     source_view = (root / "apps/web/src/views.tsx").read_text()
     assert re.search(
-        r'<button type="submit">Preview eligible export counts</button></form>\s*'
-        r'\{preview\?\.[^\n]*<section aria-label="Current export preview">',
+        r'<button type="submit">Count contacts for this file</button></form>\s*'
+        r'\{preview\?\.[^\n]*<section aria-label="What the file will hold">',
         source_view,
     )

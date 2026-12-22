@@ -56,13 +56,13 @@ def test_keyboard_input_branch_uses_only_fixed_authored_inputs(direct: bool) -> 
         for node in ast.walk(provider_branch())
         if isinstance(node, ast.If)
         and ast.unparse(node.test) == "direct_url"
-        and "Search-results or article URL" in ast.unparse(node)
+        and "Link to an article or a results page" in ast.unparse(node)
     )
     calls: list[tuple[object, ...]] = []
 
     class Page:
         def get_by_role(self, role: str, *, name: str, exact: bool) -> str:
-            assert role == "button" and name == "URL" and exact
+            assert role == "button" and name == "Article link" and exact
             return name
 
         def get_by_label(self, label: str, *, exact: bool) -> str:
@@ -89,15 +89,15 @@ def test_keyboard_input_branch_uses_only_fixed_authored_inputs(direct: bool) -> 
     asyncio.run(namespace["exercise"]())
     assert calls == (
         [
-            ("activate", "URL"),
+            ("activate", "Article link"),
             (
                 "type",
-                "Search-results or article URL",
+                "Link to an article or a results page",
                 "https://synthetic.publisher.example/provider-doi.xml",
             ),
         ]
         if direct
-        else [("type", "Keyword", "Controlled provider journey")]
+        else [("type", "Topic", "Controlled provider journey")]
     )
 
 

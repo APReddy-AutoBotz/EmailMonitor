@@ -722,7 +722,7 @@ def test_installed_browser_image_keeps_original_security_profile_and_no_assets_c
     assert 'parsed.path == "/auth/complete"' in guest
     assert "chromium_sandbox=True" in guest
     assert '"https://synthetic.publisher.example/no-contact.html"' in guest
-    assert '"1 of 1 discovered article units terminal"' in guest
+    assert '"1 of 1 found articles are done"' in guest
     assert '"url_no_contact": True' in guest
     assert "if not redirects.active or not incoming.is_navigation_request():" in guest
     assert guest.count('name="Retry connection", exact=True') == 2

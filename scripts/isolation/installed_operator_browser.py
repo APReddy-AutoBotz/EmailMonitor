@@ -33,6 +33,7 @@ from operator_ui_protocol import (
     cgroup_limits,
     failure_reason,
     sample_loop_lag,
+    settle_tasks,
 )
 from playwright.async_api import Error, Page, Request, Route, async_playwright, expect
 
@@ -82,14 +83,12 @@ async def assert_explicit_filter_refusal(page: Page) -> None:
     """Real server refusal must not silently broaden either requested filter."""
     await type_text(page, page.get_by_label("Requested journal"), "Synthetic Journal")
     await type_text(page, page.get_by_label("Requested article type"), "review")
-    await activate(page, page.get_by_role("button", name="Create and validate plan", exact=True))
-    filtered = page.get_by_role("region", name="Server source plan")
+    await activate(page, page.get_by_role("button", name="Check this search", exact=True))
+    filtered = page.get_by_role("region", name="Search check")
     await expect(filtered).to_contain_text("cannot apply the requested filters")
     await expect(filtered).to_contain_text("Requested journal: Synthetic Journal")
     await expect(filtered).to_contain_text("Requested article types: review")
-    await expect(
-        filtered.get_by_role("button", name="Launch extraction", exact=True)
-    ).to_be_disabled()
+    await expect(filtered.get_by_role("button", name="Start search", exact=True)).to_be_disabled()
     await type_text(page, page.get_by_label("Requested journal"), "")
     await type_text(page, page.get_by_label("Requested article type"), "")
     await expect(filtered).to_have_count(0)
@@ -107,12 +106,12 @@ async def inspect_contact_article_details(page: Page) -> None:
 
 async def transient_context_journey(page: Page) -> None:
     """Compare two real retained fixture citations without making a review link."""
-    openers = page.get_by_role("button", name="Evidence and review", exact=True)
+    openers = page.get_by_role("button", name="Check the proof", exact=True)
     if await openers.count() < 2:
         raise RuntimeError("Two retained observations are required for context acceptance")
     await activate(page, openers.first)
-    dialog = page.get_by_role("dialog", name="Evidence and review", exact=True)
-    await dialog.get_by_role("heading", name="Actual retained citation", exact=True).wait_for()
+    dialog = page.get_by_role("dialog", name="Check the proof", exact=True)
+    await dialog.get_by_role("heading", name="What the article says", exact=True).wait_for()
     await activate(page, dialog.get_by_text("Reference IDs for temporary context", exact=True))
     batch_text = await dialog.get_by_text(re.compile(r"^Observation batch ID: ")).inner_text()
     evidence_text = await dialog.get_by_text(re.compile(r"evidence ID: ")).first.inner_text()
@@ -121,19 +120,19 @@ async def transient_context_journey(page: Page) -> None:
     evidence = re.search(identifier, evidence_text)
     if source is None or evidence is None:
         raise RuntimeError("Current retained context references unavailable")
-    await activate(page, dialog.get_by_role("button", name="Close evidence", exact=True))
+    await activate(page, dialog.get_by_role("button", name="Close proof", exact=True))
     await dialog.wait_for(state="hidden")
 
     found = False
     for index in range(1, await openers.count()):
         await activate(page, openers.nth(index))
-        await dialog.get_by_role("heading", name="Actual retained citation", exact=True).wait_for()
+        await dialog.get_by_role("heading", name="What the article says", exact=True).wait_for()
         await activate(page, dialog.get_by_text("Reference IDs for temporary context", exact=True))
         current = await dialog.get_by_text(re.compile(r"^Observation batch ID: ")).inner_text()
         if source.group() not in current:
             found = True
             break
-        await activate(page, dialog.get_by_role("button", name="Close evidence", exact=True))
+        await activate(page, dialog.get_by_role("button", name="Close proof", exact=True))
         await dialog.wait_for(state="hidden")
     if not found:
         raise RuntimeError("A second retained observation is required for context acceptance")
@@ -146,7 +145,7 @@ async def transient_context_journey(page: Page) -> None:
     await expect(section).to_contain_text("does not establish the same person")
     await activate(page, section.get_by_role("button", name="Clear context", exact=True))
     await expect(section).not_to_contain_text("Source digest:")
-    await activate(page, dialog.get_by_role("button", name="Close evidence", exact=True))
+    await activate(page, dialog.get_by_role("button", name="Close proof", exact=True))
     await dialog.wait_for(state="hidden")
 
 
@@ -512,6 +511,7 @@ async def main() -> None:
                     authorization = await observer.next_target()
                     login_phase = "authorize_navigation"
                     login_timing.phase()
+                    await settle_tasks()
                     try:
                         await page.goto(authorization, wait_until="domcontentloaded")
                     except Error:
@@ -526,6 +526,7 @@ async def main() -> None:
                     login_phase = "callback_document"
                     login_timing.phase()
                     callback_target = callback
+                    await settle_tasks()
                     await page.goto(callback, wait_until="commit")
                 session_started = loop.time()
                 async with asyncio.timeout(CALLBACK_SESSION_TIMEOUT_S):
@@ -605,22 +606,20 @@ async def main() -> None:
                 await open_screen(page, "New extraction")
                 await assert_refused_preflight(page, api, setup["initial_organization"])
                 await type_text(
-                    page, page.get_by_label("Keyword", exact=True), "Myocardial Infarction"
+                    page, page.get_by_label("Topic", exact=True), "Myocardial Infarction"
                 )
                 await assert_explicit_filter_refusal(page)
                 await activate(
-                    page, page.get_by_role("button", name="Create and validate plan", exact=True)
+                    page, page.get_by_role("button", name="Check this search", exact=True)
                 )
-                await page.get_by_role("region", name="Server source plan").wait_for()
+                await page.get_by_role("region", name="Search check").wait_for()
                 await assert_supported_preflight(page)
-                await activate(
-                    page, page.get_by_role("button", name="Launch extraction", exact=True)
-                )
+                await activate(page, page.get_by_role("button", name="Start search", exact=True))
                 job = (
                     await page.get_by_role(
-                        "heading", name=re.compile(r"^Job [0-9a-f-]{36}$")
+                        "heading", name=re.compile(r"^Search [0-9a-f-]{36}$")
                     ).inner_text()
-                ).removeprefix("Job ")
+                ).removeprefix("Search ")
                 checkpoint("keyword_worker")
                 # Host shortens only this browser-created session to a future deadline,
                 # waits for elapsed expiry, then releases the independent publisher.
@@ -633,7 +632,9 @@ async def main() -> None:
                 ).wait_for()
                 await login()
                 await open_screen(page, "Jobs")
-                await activate(page, page.get_by_role("button", name="Open job " + job, exact=True))
+                await activate(
+                    page, page.get_by_role("button", name="Open search " + job, exact=True)
+                )
                 # Initial progress fetch and real scoped SSE update this rendered
                 # status. Repeated global refreshes would overlap seven resource
                 # requests while their previous relay calls are still outstanding.
@@ -647,17 +648,17 @@ async def main() -> None:
                 await inspect_contact_article_details(page)
                 await transient_context_journey(page)
                 await activate(
-                    page, page.get_by_role("button", name="Evidence and review", exact=True).first
+                    page, page.get_by_role("button", name="Check the proof", exact=True).first
                 )
                 await page.get_by_role(
-                    "heading", name="Actual retained citation", exact=True
+                    "heading", name="What the article says", exact=True
                 ).wait_for()
                 await type_text(
                     page,
                     page.get_by_label("Reason", exact=True),
                     "Installed synthetic evidence review",
                 )
-                await activate(page, page.get_by_role("button", name="Save review", exact=True))
+                await activate(page, page.get_by_role("button", name="Save decision", exact=True))
                 await page.get_by_role("dialog").wait_for(state="hidden")
                 checkpoint("export_preview")
                 export_checkpoint("navigate", None)
@@ -668,7 +669,7 @@ async def main() -> None:
                     if format_name == "csv":
                         outcomes = page.get_by_role(
                             "checkbox",
-                            name=re.compile(r"^Include separate article-outcome dataset"),
+                            name=re.compile(r"^Also list every article that was read"),
                         )
                         await focus(page, outcomes)
                         await page.keyboard.press("Space")
@@ -676,16 +677,14 @@ async def main() -> None:
                     export_checkpoint("preview_activate", format_name)
                     await activate(
                         page,
-                        page.get_by_role(
-                            "button", name="Preview eligible export counts", exact=True
-                        ),
+                        page.get_by_role("button", name="Count contacts for this file", exact=True),
                     )
                     export_checkpoint("preview_wait", format_name)
-                    await page.get_by_role("region", name="Current export preview").wait_for()
+                    await page.get_by_role("region", name="What the file will hold").wait_for()
                     export_checkpoint("create", format_name)
                     await activate(
                         page,
-                        page.get_by_role("button", name="Create asynchronous export", exact=True),
+                        page.get_by_role("button", name="Create file", exact=True),
                     )
                     row = page.get_by_role("row").filter(has_text=" · " + format_name)
                     export_checkpoint("row_wait", format_name)
@@ -711,28 +710,24 @@ async def main() -> None:
                 await channel.request({"kind": "control", "action": "wait_exports"})
                 checkpoint("url_plan")
                 await open_screen(page, "New extraction")
-                await activate(page, page.get_by_role("button", name="URL", exact=True))
+                await activate(page, page.get_by_role("button", name="Article link", exact=True))
                 await type_text(
                     page,
-                    page.get_by_label("Search-results or article URL", exact=True),
+                    page.get_by_label("Link to an article or a results page", exact=True),
                     "https://synthetic.publisher.example/no-contact.html",
                 )
                 await activate(
-                    page, page.get_by_role("button", name="Create and validate plan", exact=True)
+                    page, page.get_by_role("button", name="Check this search", exact=True)
                 )
-                await page.get_by_role("region", name="Server source plan").wait_for()
-                await activate(
-                    page, page.get_by_role("button", name="Launch extraction", exact=True)
-                )
+                await page.get_by_role("region", name="Search check").wait_for()
+                await activate(page, page.get_by_role("button", name="Start search", exact=True))
                 checkpoint("url_worker")
                 async with asyncio.timeout(30):
                     await page.get_by_text("completed", exact=True).wait_for(
                         state="visible", timeout=30000
                     )
-                await page.get_by_text(
-                    "1 of 1 discovered article units terminal", exact=True
-                ).wait_for()
-                outcomes = page.get_by_role("table", name="Actual article outcomes and failures")
+                await page.get_by_text("1 of 1 found articles are done", exact=True).wait_for()
+                outcomes = page.get_by_role("table", name="Work steps")
                 await expect(outcomes.get_by_role("row")).to_have_count(2)
                 await expect(
                     outcomes.get_by_role("row").nth(1).locator("td:nth-child(2), td:nth-child(3)")
@@ -740,30 +735,30 @@ async def main() -> None:
                 if setup.get("retained_reuse") is True:
                     checkpoint("reuse_plan")
                     await open_screen(page, "New extraction")
-                    await activate(page, page.get_by_role("button", name="URL", exact=True))
+                    await activate(
+                        page, page.get_by_role("button", name="Article link", exact=True)
+                    )
                     await type_text(
                         page,
-                        page.get_by_label("Search-results or article URL", exact=True),
+                        page.get_by_label("Link to an article or a results page", exact=True),
                         "https://synthetic.publisher.example/article-a.html",
                     )
-                    reuse_checkbox = page.get_by_label(
-                        "Request retained observation reuse", exact=True
-                    )
+                    reuse_checkbox = page.get_by_label("Use results we already have", exact=True)
                     await focus(page, reuse_checkbox)
                     await page.keyboard.press("Space")
                     await expect(reuse_checkbox).to_be_checked()
-                    cutoff = page.get_by_label("Reuse freshness cutoff UTC", exact=True)
+                    cutoff = page.get_by_label("Only results read after (UTC)", exact=True)
                     await focus(page, cutoff)
                     # Native datetime controls have locale-dependent keyboard segments;
                     # Playwright's native input action emits the normal input/change events.
                     await cutoff.fill("2000-01-01T00:00")
                     await activate(
                         page,
-                        page.get_by_role("button", name="Create and validate plan", exact=True),
+                        page.get_by_role("button", name="Check this search", exact=True),
                     )
-                    await page.get_by_role("region", name="Server source plan").wait_for()
+                    await page.get_by_role("region", name="Search check").wait_for()
                     await activate(
-                        page, page.get_by_role("button", name="Launch extraction", exact=True)
+                        page, page.get_by_role("button", name="Start search", exact=True)
                     )
                     checkpoint("reuse_worker")
                     async with asyncio.timeout(30):
@@ -771,9 +766,7 @@ async def main() -> None:
                             state="visible", timeout=30000
                         )
                     checkpoint("reuse_results")
-                    target_outcomes = page.get_by_role(
-                        "table", name="Current-authorized article outcomes"
-                    )
+                    target_outcomes = page.get_by_role("table", name="Articles in this search")
                     await target_outcomes.get_by_text("Reused observation", exact=False).wait_for()
                     await expect(
                         target_outcomes.get_by_role("row").nth(1).locator("td:nth-child(2)")
@@ -781,29 +774,29 @@ async def main() -> None:
                     checkpoint("reuse_review")
                     await activate(
                         page,
-                        page.get_by_role("button", name="Review queue for this job", exact=True),
+                        page.get_by_role(
+                            "button", name="Contacts to check from this search", exact=True
+                        ),
                     )
                     await page.get_by_role(
-                        "button", name="Evidence and review", exact=True
+                        "button", name="Check the proof", exact=True
                     ).first.wait_for()
                     checkpoint("reuse_export")
                     await activate(
                         page,
                         page.get_by_role(
-                            "button", name="View accepted results for this selection", exact=True
+                            "button", name="See confirmed contacts for these choices", exact=True
                         ),
                     )
                     await activate(
-                        page, page.get_by_role("button", name="Export this selection", exact=True)
+                        page, page.get_by_role("button", name="Download these contacts", exact=True)
                     )
                     checkpoint("reuse_preview")
                     await activate(
                         page,
-                        page.get_by_role(
-                            "button", name="Preview eligible export counts", exact=True
-                        ),
+                        page.get_by_role("button", name="Count contacts for this file", exact=True),
                     )
-                    preview = page.get_by_role("region", name="Current export preview")
+                    preview = page.get_by_role("region", name="What the file will hold")
                     await preview.wait_for()
                     await preview.get_by_text(re.compile(r"^0 contacts; ")).wait_for()
             checkpoint("readonly_role")
@@ -972,7 +965,7 @@ async def main() -> None:
 
 async def assert_refused_preflight(page: Page, api: str, organization: str) -> None:
     """Exercise refinement without starting work; restore the empty keyword input."""
-    keyword = page.get_by_label("Keyword", exact=True)
+    keyword = page.get_by_label("Topic", exact=True)
     await type_text(page, keyword, "Unsupported fixture topic")
     pattern = api + "/api/v1/organizations/" + organization + "/jobs/*/plan"
     held, release = asyncio.Event(), asyncio.Event()
@@ -990,19 +983,17 @@ async def assert_refused_preflight(page: Page, api: str, organization: str) -> N
         async with page.expect_response(
             lambda response: response.request.method == "POST" and response.url.endswith("/plan")
         ) as stale_response:
-            await activate(
-                page, page.get_by_role("button", name="Create and validate plan", exact=True)
-            )
+            await activate(page, page.get_by_role("button", name="Check this search", exact=True))
             await asyncio.wait_for(held.wait(), timeout=10)
             await type_text(page, keyword, "Changed fixture topic")
             release.set()
         assert (await stale_response.value).status == 200
         await (
             page.get_by_role("status")
-            .filter(has_text="Server plan checked. Review it before launching.")
+            .filter(has_text="Search checked. Look at the result, then start it.")
             .wait_for()
         )
-        await expect(page.get_by_role("region", name="Server source plan")).to_have_count(0)
+        await expect(page.get_by_role("region", name="Search check")).to_have_count(0)
     finally:
         release.set()
         await page.unroute(pattern, hold_response)
@@ -1019,39 +1010,35 @@ async def assert_refused_preflight(page: Page, api: str, organization: str) -> N
 
     await page.route(pattern, malformed_response)
     try:
-        await activate(
-            page, page.get_by_role("button", name="Create and validate plan", exact=True)
-        )
-        malformed = page.get_by_role("region", name="Server source plan")
+        await activate(page, page.get_by_role("button", name="Check this search", exact=True))
+        malformed = page.get_by_role("region", name="Search check")
         await malformed.wait_for()
         await expect(malformed).to_contain_text("Unavailable")
         await expect(malformed).to_contain_text("did not provide a recognized explanation")
         await expect(
-            malformed.get_by_role("button", name="Launch extraction", exact=True)
+            malformed.get_by_role("button", name="Start search", exact=True)
         ).to_be_disabled()
     finally:
         await page.unroute(pattern, malformed_response)
 
     await type_text(page, keyword, "Unsupported fixture topic")
-    await expect(page.get_by_role("region", name="Server source plan")).to_have_count(0)
-    await activate(page, page.get_by_role("button", name="Create and validate plan", exact=True))
-    summary = page.get_by_role("region", name="Server source plan")
+    await expect(page.get_by_role("region", name="Search check")).to_have_count(0)
+    await activate(page, page.get_by_role("button", name="Check this search", exact=True))
+    summary = page.get_by_role("region", name="Search check")
     await summary.wait_for()
     await expect(summary).to_contain_text("Needs refinement")
     await expect(summary).to_contain_text(
         "This fixture source does not support the requested topic."
     )
     await expect(summary).to_contain_text("The server did not persist this plan")
-    await expect(
-        summary.get_by_role("button", name="Launch extraction", exact=True)
-    ).to_be_disabled()
+    await expect(summary.get_by_role("button", name="Start search", exact=True)).to_be_disabled()
     await type_text(page, keyword, "")
     await expect(summary).to_have_count(0)
 
 
 async def assert_supported_preflight(page: Page) -> None:
     """Check and repeat the existing authored job's plan before the original launch."""
-    summary = page.get_by_role("region", name="Server source plan")
+    summary = page.get_by_role("region", name="Search check")
     await expect(summary).to_contain_text("Search results")
     await expect(
         summary.locator("dl > div").filter(has_text="Requested article limit")
@@ -1066,13 +1053,11 @@ async def assert_supported_preflight(page: Page) -> None:
     async with page.expect_response(
         lambda response: response.request.method == "POST" and response.url.endswith("/plan")
     ) as repeated_plan:
-        await activate(
-            page, page.get_by_role("button", name="Create and validate plan", exact=True)
-        )
+        await activate(page, page.get_by_role("button", name="Check this search", exact=True))
     assert (await repeated_plan.value).status == 200
     await (
         page.get_by_role("status")
-        .filter(has_text="Server plan checked. Review it before launching.")
+        .filter(has_text="Search checked. Look at the result, then start it.")
         .wait_for()
     )
     await summary.wait_for()

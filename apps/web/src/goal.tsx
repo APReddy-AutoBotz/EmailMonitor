@@ -30,24 +30,24 @@ export function duration(seconds: number | null) {
   const total = Math.round(seconds), hours = Math.floor(total / 3600), minutes = Math.floor((total % 3600) / 60), rest = total % 60
   return hours ? `${hours} h ${minutes} min` : minutes ? `${minutes} min ${rest} s` : `${rest} s`
 }
-const reasons: Record<string, string> = { target_reached: 'Target number of contacts reached', time_budget_reached: 'Time budget used up', quota_exhausted: 'Monthly resolution quota used up' }
+const reasons: Record<string, string> = { target_reached: 'Target number of contacts reached', time_budget_reached: 'Time limit reached', quota_exhausted: 'Monthly limit used up' }
 
 export function GoalPanel({ resource, organization, job, progress }: { resource: Resource<GoalProgress>; organization: string; job: string; progress: Resource<Progress> }) {
   const value = resource.data, current = progress.data
   const unavailable = resource.loading || resource.stale || resource.error || !value || !current || value.view_version !== 'goal-progress-v1' ||
     value.organization_id !== organization || value.job_id !== job || current.job_id !== job || value.revision !== current.revision || value.generation !== current.generation
-  if (unavailable) return <section aria-label="Goal progress"><h4>Goal progress</h4><p role="status">Goal progress is unavailable. Refresh before relying on earlier values.</p></section>
-  return <section aria-label="Goal progress"><h4>Goal progress</h4>
-    <p>{value.target_contacts === null && value.time_budget_minutes === null ? 'No goal set: the job runs until its article limit or the end of the results.' : `Goal: ${value.target_contacts === null ? '' : `${value.target_contacts} contacts`}${value.target_contacts !== null && value.time_budget_minutes !== null ? ' or ' : ''}${value.time_budget_minutes === null ? '' : `${value.time_budget_minutes} minutes`}, whichever comes first.`}</p>
+  if (unavailable) return <section aria-label="Your goal"><h4>Your goal</h4><p role="status">{resource.loading || progress.loading ? 'Loading your goal…' : 'We could not load your goal. Refresh to try again.'}</p></section>
+  return <section aria-label="Your goal"><h4>Your goal</h4>
+    <p>{value.target_contacts === null && value.time_budget_minutes === null ? 'You set no goal. The search runs until its article limit or the last result.' : `Goal: ${value.target_contacts === null ? '' : `${value.target_contacts} contacts`}${value.target_contacts !== null && value.time_budget_minutes !== null ? ' or ' : ''}${value.time_budget_minutes === null ? '' : `${value.time_budget_minutes} minutes`}, whichever comes first.`}</p>
     {value.stop_reason && <p className="notice">Stopped: {reasons[value.stop_reason]}.</p>}
     <div className="stats">
       <div><strong>{value.contacts_found}</strong><span>{value.contacts_basis === 'new_accepted_and_review_needed_associations' ? 'New contacts found' : 'Contacts found'}{value.target_contacts === null ? '' : ` of ${value.target_contacts}`}</span></div>
       <div><strong>{value.articles_examined}</strong><span>Articles examined</span></div>
-      <div><strong>{value.yield_percent === null ? 'Unknown' : `${value.yield_percent}%`}</strong><span>Yield (contacts per article)</span></div>
-      <div><strong>{duration(value.elapsed_seconds)}</strong><span>Elapsed, pauses included</span></div>
+      <div><strong>{value.yield_percent === null ? 'Unknown' : `${value.yield_percent}%`}</strong><span>Contacts per article</span></div>
+      <div><strong>{duration(value.elapsed_seconds)}</strong><span>Time so far, with pauses</span></div>
       <div><strong>{value.eta_seconds === null ? '—' : duration(value.eta_seconds)}</strong><span>Estimated time left</span></div>
     </div>
-    <p>Contacts are accepted and review-waiting associations. The estimate assumes the current pace continues; it is not a promise.</p>
+    <p>Confirmed contacts and contacts to check both count. The time left is an estimate, not a promise.</p>
   </section>
 }
 export function CurrentJobGoal({ scope, job, progress, revision }: { scope: ApiScope; job: string; progress: Resource<Progress>; revision: number }) {

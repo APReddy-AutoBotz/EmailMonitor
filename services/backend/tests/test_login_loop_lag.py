@@ -182,3 +182,31 @@ def test_browser_script_reports_task_counts_with_pressure() -> None:
         Path(__file__).resolve().parents[3] / "scripts/isolation/installed_operator_browser.py"
     ).read_text(encoding="utf-8")
     assert "LoginTiming(pressure=cgroup_limits)" in source
+
+
+def test_settle_tasks_waits_for_a_steady_count_and_never_longer_than_its_limit(
+    monkeypatch: Any,
+) -> None:
+    import operator_ui_protocol as protocol
+
+    counts = iter([120, 118, 110])
+    reads: list[int] = []
+
+    def falling(_root: Any = None) -> dict[str, int]:
+        reads.append(next(counts, 105))
+        return {"pids_current": reads[-1]}
+
+    monkeypatch.setattr(protocol, "cgroup_pids", falling)
+    monkeypatch.setattr(protocol, "TASK_SETTLE_QUIET_S", 0.1)
+    asyncio.run(protocol.settle_tasks())
+    assert reads[:4] == [120, 118, 110, 105] and reads[-2:] == [105, 105]
+
+    changing = iter(range(1000))
+    monkeypatch.setattr(
+        protocol, "cgroup_pids", lambda _root=None: {"pids_current": next(changing)}
+    )
+    monkeypatch.setattr(protocol, "TASK_SETTLE_LIMIT_S", 0.2)
+    asyncio.run(asyncio.wait_for(protocol.settle_tasks(), timeout=2))
+
+    monkeypatch.setattr(protocol, "cgroup_pids", lambda _root=None: {})
+    asyncio.run(asyncio.wait_for(protocol.settle_tasks(), timeout=0.1))

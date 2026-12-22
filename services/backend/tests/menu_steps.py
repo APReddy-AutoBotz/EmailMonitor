@@ -1,21 +1,143 @@
-"""Read the screen journeys as they were written before the main menu got page tabs.
+"""Read the screen journeys as they were written before the screens were redesigned.
 
-`open_screen(page, "Jobs")` replaced `activate(page, <the "Jobs" button>)` and the
-empty Home page got a new sentence. Turning both back lets the frozen journeys keep
-their original hashes, so any other change to a step still fails.
+The redesign (document 114) changed how a journey opens a page and the words on the
+screens, and nothing else: `open_screen(page, "Jobs")` replaced
+`activate(page, <the "Jobs" button>)`, and the wording below replaced the old wording.
+Turning both back lets the frozen journeys keep their original hashes, so any other
+change to a step still fails.
 """
 
+# ruff: noqa: E501
 import ast
 
 NEW_EMPTY_HOME = "No searches yet. Start one to find your first authors."
-OLD_EMPTY_HOME = "No jobs yet. Create a bounded extraction plan."
+# (old, new) phrases inside the texts that the journeys look for.
+WORDING = (
+    ("Recorded job elapsed time", "How long it took"),
+    ("Queue-to-terminal elapsed seconds", "Seconds from start to end"),
+    ("Article outcomes", "Articles read"),
+    (" article outcomes", " articles read"),
+    ("Create and validate plan", "Check this search"),
+    ("Launch extraction", "Start search"),
+    ("Open draft job", "Open this draft"),
+    ("Server source plan", "Search check"),
+    ("Keyword + source", "Topic"),
+    ("Search-results or article URL", "Link to an article or a results page"),
+    ("Request retained observation reuse", "Use results we already have"),
+    ("Reuse freshness cutoff UTC", "Only results read after (UTC)"),
+    ("Fresh since (UTC)", "Only results read after (UTC)"),
+    ("Recent authorized jobs", "Latest searches"),
+    ("Back to recent jobs", "Back to all searches"),
+    ("Cancel job", "Stop search"),
+    ("cancel job", "stop search"),
+    ("Retry failed work as continuation", "Try the failed articles again"),
+    ("Contacts for this job", "Contacts from this search"),
+    ("Review queue for this job", "Contacts to check from this search"),
+    ("Review queue for this article", "Contacts to check for this article"),
+    ("Validate saved draft plan", "Check this saved search"),
+    ("Launch this saved draft", "Start this saved search"),
+    ("Export this selection", "Download these contacts"),
+    ("View accepted results for this selection", "See confirmed contacts for these choices"),
+    ("Retained source", "Found in"),
+    ("Search loaded scope", "Search contacts"),
+    ("Association state", "Contact status"),
+    (
+        "Job UUID (blank selects authorized matching jobs)",
+        "Search ID (leave empty for all searches)",
+    ),
+    ("Job UUID (optional)", "Search ID (optional)"),
+    ("Article item UUID (optional; requires job)", "Article ID (optional, needs a search ID)"),
+    ("Paper DOI (optional; across authorized jobs)", "Article DOI (optional)"),
+    ("Current-authorized observed contacts", "Authors and addresses"),
+    ("Evidence and review", "Check the proof"),
+    ("Close evidence", "Close proof"),
+    ("Refresh association and evidence", "Reload this contact"),
+    ("Save review", "Save decision"),
+    ("Actual retained citation", "What the article says"),
+    ("No contacts match these server filters.", "No contacts match these choices."),
+    ("Preview eligible export counts", "Count contacts for this file"),
+    ("Current export preview", "What the file will hold"),
+    ("Create asynchronous export", "Create file"),
+    ("Include separate article-outcome dataset", "Also list every article that was read"),
+    (
+        "Explicitly include unresolved observations, labeled as unaccepted",
+        "Also include unconfirmed addresses, marked as not confirmed",
+    ),
+    ("Next article outcome page", "Next page of articles"),
+    ("Previous article outcome page", "Previous page of articles"),
+    ("Inspect article observation", "See reading details"),
+    ("Close article observation", "Close reading details"),
+    ("Refresh article observation", "Reload reading details"),
+    ("Current-authorized article outcomes", "Articles in this search"),
+    ("Actual article outcomes and failures", "Work steps"),
+    ("Article-outcome candidate presence", "Articles to show"),
+    (
+        "Server plan checked. Review it before launching.",
+        "Search checked. Look at the result, then start it.",
+    ),
+    (
+        "Allow authored local PDF fixtures (no downloads)",
+        "Read the built-in sample PDFs (nothing is downloaded)",
+    ),
+    ("Applying server search…", "Searching…"),
+    ("Retained partial results stay available", "The contacts found so far stay available"),
+    (
+        "Private export queued. Wait for actual worker completion.",
+        "We are making your file. It appears below; press Refresh if it is not ready yet.",
+    ),
+    ("Existing source evidence remains", "The text from the article is kept"),
+    ("Allow synthetic tooltip-only browser work", "Open sample pages that need a browser"),
+    ("Enumeration unknown", "We do not know yet how many there are"),
+    ("This predicate does not filter Contacts.", "(this does not change the contacts)"),
+    ("Review action", "Your decision"),
+    ("Current eligible preview", "What the file will hold"),
+    (
+        "No jobs yet. Create a bounded extraction plan.",
+        "No searches yet. Start one to find your first authors.",
+    ),
+    ("^Job [0-9a-f-]", "^Search [0-9a-f-]"),
+    ("^Open job ", "^Open search "),
+    ("separate article outcomes", "articles in the separate list"),
+    ("^SourceSelect an existing source", "^SourceChoose a source"),
+    ("Paper DOI: 10.9999", "Article DOI: 10.9999"),
+    ("discovered article units terminal", "found articles are done"),
+    ("Loading current article outcomes…", "Loading the articles…"),
+    ("Inherited from job", "Yes, from search"),
+    ("No retained observation batch", "Nothing kept"),
+    ("Article observation details", "Reading details"),
+    ("Current article outcomes are unavailable", "We could not load the articles"),
+    ("includes waiting and pauses", "Waiting and pauses are included"),
+    ("not worker CPU time", "not what you are billed for"),
+    ("Item: ", "Article ID: "),
+    ("Normalized:", "Compared as:"),
+    ("No exports in this organization.", "No files yet."),
+    ("=== 'Exports')", "=== 'Downloads')"),
+    ("querySelectorAll('h4')].some(", "querySelectorAll('h5')].some("),
+    ("=== 'Job ' + scope.job", "=== 'Search ' + scope.job"),
+)
+# Short words are turned back only when they are the whole text.
+WHOLE_WORDING = {
+    "Search ": "Job ",
+    "Open search ": "Open job ",
+    "Article link": "URL",
+    "Topic": "Keyword",
+}
+_LONGEST_FIRST = sorted(WORDING, key=lambda pair: -len(pair[1]))
 
 
-class _DirectButtons(ast.NodeTransformer):
+def old_wording(value: str) -> str:
+    if value in WHOLE_WORDING:
+        return WHOLE_WORDING[value]
+    for old, new in _LONGEST_FIRST:
+        value = value.replace(new, old)
+    return value
+
+
+class _BeforeRedesign(ast.NodeTransformer):
     def visit_Constant(self, node: ast.Constant) -> ast.Constant:
-        if node.value != NEW_EMPTY_HOME:
+        if not isinstance(node.value, str) or old_wording(node.value) == node.value:
             return node
-        return ast.copy_location(ast.Constant(OLD_EMPTY_HOME), node)
+        return ast.copy_location(ast.Constant(old_wording(node.value)), node)
 
     def visit_Call(self, node: ast.Call) -> ast.AST:
         self.generic_visit(node)
@@ -31,7 +153,7 @@ class _DirectButtons(ast.NodeTransformer):
         return call
 
 
-def direct_buttons[Node: ast.AST](tree: Node) -> Node:
-    changed = _DirectButtons().visit(tree)
+def before_redesign[Node: ast.AST](tree: Node) -> Node:
+    changed = _BeforeRedesign().visit(tree)
     assert isinstance(changed, type(tree))
     return changed

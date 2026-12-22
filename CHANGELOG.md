@@ -7,6 +7,11 @@
 
 - Since images carry a release version, the isolated part that reads live articles refused to start, so live searches could not work on an updated installation. It now accepts the version and still refuses every other application setting.
 
+## Plain words in Find authors and Contacts (WP-3.2)
+
+- Searches are listed by their topic or link instead of a long ID.
+- New search, Searches, All contacts, To check, the proof of a contact and Downloads use plain words. A few panels, and the Email, Replies and Settings pages, still have the old wording.
+
 ## App searches can read articles from the PubMed Central download service
 
 - Searches started in the app can now read articles from PubMed Central's free download service, which was much faster in our trial. It stays off for a company until the operator sets it up and an owner or admin approves a source policy that names it. Speed in the app has not been measured yet.
@@ -18,7 +23,7 @@
 - The menu has six entries instead of thirteen: Home, Find authors, Contacts, Email, Replies and Settings. Related pages are tabs at the top of the page.
 - Home shows what is waiting for you, the four steps of the work and your latest searches.
 - Navy stays the main colour. Deep orange marks the main button and the open tab.
-- The menu, page titles and safety notices use plain words. The pages themselves still have the old wording and are next.
+- The menu, page titles and safety notices use plain words. The pages themselves are changed in later parts.
 
 ## Trial: articles from the PubMed Central download service
 

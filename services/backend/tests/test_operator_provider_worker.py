@@ -217,6 +217,6 @@ def test_provider_format_selector_includes_wrapped_option_label_text(journey: st
     label = re.search(r"<label>Format<select.*?</label>", view)
     assert label is not None
     text = "Format" + "".join(re.findall(r"<option[^>]*>([^<]*)</option>", label.group()))
-    assert text == "FormatXLSX · literal stringsCSV · conservative formula refusal"
+    assert text == "FormatExcel (.xlsx)CSV (.csv)"
     assert text != "Format" and pattern.search(text)
     assert not pattern.search("Author filter") and not pattern.search("Requested expiry in seconds")

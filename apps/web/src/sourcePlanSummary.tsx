@@ -26,7 +26,7 @@ const reasons: Record<string, string> = {
   retained_reuse_authored: 'The input matches an authored retained-reuse fixture; current authority and eligibility still apply.',
 }
 const authors: Record<string, string> = {
-  both: 'First and corresponding, independently', first: 'First', corresponding: 'Corresponding', all: 'All observed authors',
+  both: 'First and corresponding authors', first: 'First', corresponding: 'Corresponding', all: 'All observed authors',
 }
 const mapped = (values: Record<string, string>, value: unknown): string =>
   typeof value === 'string' && Object.hasOwn(values, value) ? values[value]! : 'Unavailable'

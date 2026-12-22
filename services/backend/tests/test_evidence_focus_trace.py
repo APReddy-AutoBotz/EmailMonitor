@@ -127,7 +127,7 @@ def test_recorded_native_hidden_precedes_close_completion_and_focus(final_focus:
             return SimpleNamespace(wait_for=wait_for)
 
         def get_by_role(self, role: str, *, name: str, exact: bool) -> object:
-            assert (role, name, exact) == ("button", "Evidence and review", True)
+            assert (role, name, exact) == ("button", "Check the proof", True)
 
             async def evaluate(*args: object) -> object:
                 return {"restored": self.states[self.index][2] == "opener", "trace": None}

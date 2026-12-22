@@ -83,7 +83,7 @@ describe('saved draft continuation', () => {
   })
   it('shows explicit planning before any launch control', () => {
     const s = setup(), html = renderToStaticMarkup(<SavedDraft context={s.context} resource={s.resource} id={id} />)
-    expect(html).toContain('Validate saved draft plan'); expect(html).not.toContain('Launch this saved draft')
+    expect(html).toContain('Check this saved search'); expect(html).not.toContain('Start this saved search')
     expect(html).toContain('does not create a replacement job')
   })
 })

@@ -177,6 +177,15 @@ def test_a_retry_and_a_saved_search_keep_the_journal(scenario: Scenario) -> None
         assert run.status_code == 201, run.text
         listed = {row["id"]: row["journal_id"] for row in client.get(base + "/jobs").json()}
         assert listed[run.json()["job_id"]] == own
+        topics = {row["id"]: row["topic"] for row in client.get(base + "/jobs").json()}
+        assert topics[run.json()["job_id"]] == "original"
+        assert topics[str(job)] and topics[str(job)].endswith("/article-a.html")
+        with APIClient(app, base_url=ORIGIN) as other:
+            scenario.login(other, "owner_b")
+            assert other.get(base + "/jobs").status_code == 404
+            theirs = other.get(f"/api/v1/organizations/{b_org}/jobs")
+            assert theirs.status_code == 200 and str(job) not in theirs.text
+            assert "article-a.html" not in theirs.text
         saved = {"name": "Other", "request": {**request_body(), "journal_id": foreign}}
         refused = client.post(base + "/saved-searches", json=saved, headers=headers)
         assert refused.status_code == 409

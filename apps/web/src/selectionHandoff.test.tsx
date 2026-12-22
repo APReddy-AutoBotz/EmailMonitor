@@ -16,7 +16,7 @@ describe('accepted selection handoff', () => {
     const selector = section.match(/get_by_label\("([^"]+)", exact=True\)/)!
     expect(selector).not.toBeNull()
     const html = renderToStaticMarkup(<Exports context={context()} selection={acceptedSelection(selection)} />)
-    const label = html.match(/<label>([^<]*Job UUID[^<]*)<input([^>]*)>/)!
+    const label = html.match(/<label>([^<]*Search ID[^<]*)<input([^>]*)>/)!
     expect(label).not.toBeNull()
     expect(selector[1]).toBe(label[1])
     expect(label[2]).toContain(`value="${job}"`)
@@ -50,33 +50,33 @@ describe('accepted selection handoff', () => {
   })
   it('requires export capability and accepted state for the native handoff button', () => {
     const html = (allowed: boolean, state: string) => renderToStaticMarkup(<Contacts context={context(allowed)} review={false} filters={{ ...selection, state }} />)
-    expect(html(false, 'accepted')).not.toContain('Export this selection')
-    expect(html(true, 'accepted')).toContain('>Export this selection</button>')
-    expect(html(true, 'rejected')).toContain('disabled="">Export this selection')
+    expect(html(false, 'accepted')).not.toContain('Download these contacts')
+    expect(html(true, 'accepted')).toContain('>Download these contacts</button>')
+    expect(html(true, 'rejected')).toContain('disabled="">Download these contacts')
   })
   it('offers a separately labeled accepted view from Review', () => {
-    expect(renderToStaticMarkup(<Contacts context={context()} review filters={selection} />)).toContain('View accepted results for this selection')
+    expect(renderToStaticMarkup(<Contacts context={context()} review filters={selection} />)).toContain('See confirmed contacts for these choices')
   })
   it('keeps the accepted-state assertion tied to the select label including option text', () => {
     const html = renderToStaticMarkup(<Contacts context={context()} review={false} filters={{ ...selection, state: 'accepted' }} />)
-    const label = html.match(/<label>Association state<select[^>]*>(.*?)<\/select><\/label>/)!
+    const label = html.match(/<label>Contact status<select[^>]*>(.*?)<\/select><\/label>/)!
     expect(label).not.toBeNull()
-    const text = 'Association state' + label[1].replace(/<[^>]*>/g, '')
-    expect(text).toBe('Association stateAcceptedNeeds reviewUnmatchedRejected')
-    expect(text === 'Association state').toBe(false)
-    expect(text).toMatch(/^Association state/)
+    const text = 'Contact status' + label[1].replace(/<[^>]*>/g, '')
+    expect(text).toBe('Contact statusAcceptedNeeds reviewUnmatchedRejected')
+    expect(text === 'Contact status').toBe(false)
+    expect(text).toMatch(/^Contact status/)
     expect(label[1]).toContain('value="accepted" selected=""')
   })
   it('renders carried selectors and explicit preview with no create authorization', () => {
     const html = renderToStaticMarkup(<Exports context={context()} selection={acceptedSelection(selection)} />)
     expect(html).toContain('Selection handoff')
     expect(html).toContain(selection.paper)
-    expect(html).toContain('Preview eligible export counts')
-    expect(html).not.toContain('Create asynchronous export')
+    expect(html).toContain('Count contacts for this file')
+    expect(html).not.toContain('Create file')
     expect(html).not.toContain('checked=""/>Explicitly include unresolved')
   })
   it('refuses invalid handoff instead of showing an unfiltered form; honors capability', () => {
-    expect(renderToStaticMarkup(<Exports context={context()} selection={selection} />)).not.toContain('Preview eligible export counts')
+    expect(renderToStaticMarkup(<Exports context={context()} selection={selection} />)).not.toContain('Count contacts for this file')
     expect(renderToStaticMarkup(<Exports context={context(false)} selection={acceptedSelection(selection)} />)).toContain('Export capability is not available')
   })
   it('rejects stale responses after edits, duplicate requests, clearing and teardown', () => {

@@ -826,6 +826,7 @@ th, td {
 }
 
 th {
+  overflow-wrap: normal;
   background: var(--slate-50);
   color: var(--slate-600);
   font-weight: 700;
@@ -848,6 +849,7 @@ td button {
 /* Status Badges */
 .status {
   display: inline-flex;
+  white-space: nowrap;
   align-items: center;
   padding: 0.15rem 0.55rem;
   border-radius: 9999px;
@@ -1040,3 +1042,11 @@ footer {
 .workspace-heading h2 { font-size: 0.95rem; margin: 0; color: var(--slate-600); letter-spacing: 0; }
 .workspace-heading h3 { font-size: 1.6rem; margin: 0.1rem 0 0; color: var(--navy-800); }
 .workspace-heading .intro { font-size: 0.98rem; margin: 0.2rem 0 0; }
+
+.search-topic { font-size: 1.15rem; overflow-wrap: anywhere; }
+.reference { margin: 0.25rem 0 0.75rem; color: var(--slate-600); font-size: 0.8rem; font-weight: 400; }
+
+.formgrid > label.check { flex-direction: row; justify-content: flex-start; align-items: center; min-height: 40px; }
+.formgrid > label.check > input { width: auto; height: auto; flex: none; }
+/* Read aloud, not shown: tells equal buttons in a list apart. */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

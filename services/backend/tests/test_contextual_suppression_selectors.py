@@ -70,7 +70,7 @@ const label=element([text('Suppression reason'),element([
  element([text('Choose a reason')]),element([text('Privacy request')]),
  element([text('Source restriction')])])]);
 const cell = address => element([text(address),element([]),
- element([text('Normalized: '+address.toLowerCase())])]);
+ element([text('Compared as: '+address.toLowerCase())])]);
 const l=elementText(new Map(),label);
 const c=elementText(new Map(),cell(input.address));
 const other=elementText(new Map(),cell('prefix'+input.address));

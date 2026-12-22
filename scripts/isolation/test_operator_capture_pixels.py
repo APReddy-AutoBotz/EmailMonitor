@@ -106,17 +106,17 @@ def fixture(name: str) -> str:
     elif name == "evidence-quality":
         target = (
             "<dialog open aria-labelledby='evidence-title'>"
-            "<button class='close' autofocus>Close evidence</button>"
-            "<h2 id='evidence-title'>Evidence and review</h2>"
+            "<button class='close' autofocus>Close proof</button>"
+            "<h2 id='evidence-title'>Check the proof</h2>"
             f"{quality}</dialog>"
         )
     elif name == "export":
         target = (
-            "<form><button type='submit'>Preview eligible export counts</button></form>"
-            "<section aria-label='Current export preview'><h4>Current eligible preview</h4>"
+            "<form><button type='submit'>Count contacts for this file</button></form>"
+            "<section aria-label='What the file will hold'><h4>What the file will hold</h4>"
             "<p>synthetic sentinel selection</p><p>synthetic sentinel count</p>"
             "<ul><li>synthetic sentinel reason</li></ul><p>synthetic sentinel detail</p>"
-            "<button>Create asynchronous export</button></section>"
+            "<button>Create file</button></section>"
         )
     elif name in ("suppression", "deletion"):
         title = "Suppress observed contact" if name == "suppression" else "Stage job deletion"
@@ -208,19 +208,19 @@ FOCUS_RESTORE = """() => {
 }"""
 
 EXPORT_FOCUS_EXPOSE = """() => {
-  const root = document.querySelector('section[aria-label="Current export preview"]');
+  const root = document.querySelector('section[aria-label="What the file will hold"]');
   const sheet = root && root.__emCaptureOwnedStyle;
   const button = root?.previousElementSibling?.lastElementChild;
   if (!sheet || document.adoptedStyleSheets.length !== 1 ||
       document.adoptedStyleSheets[0] !== sheet || document.activeElement !== button) return false;
   window.__syntheticFocusRules = sheet.cssRules.length;
-  sheet.insertRule(':root form:has(+ section[aria-label="Current export preview"]) > '
+  sheet.insertRule(':root form:has(+ section[aria-label="What the file will hold"]) > '
     + 'button[type="submit"]:last-child:focus{opacity:1!important}', sheet.cssRules.length);
   return getComputedStyle(button).opacity === '1';
 }"""
 
 EXPORT_FOCUS_RESTORE = """() => {
-  const root = document.querySelector('section[aria-label="Current export preview"]');
+  const root = document.querySelector('section[aria-label="What the file will hold"]');
   const sheet = root && root.__emCaptureOwnedStyle;
   const button = root?.previousElementSibling?.lastElementChild;
   const initial = window.__syntheticFocusRules;
@@ -556,14 +556,14 @@ async def exercise() -> None:
                     await page.locator("form > button[type=submit]:last-child").focus()
                     overlap = await page.evaluate("""() => {
                       const root = document.querySelector(
-                        'section[aria-label="Current export preview"]');
+                        'section[aria-label="What the file will hold"]');
                       const button = root?.previousElementSibling?.lastElementChild;
                       const heading = root?.querySelector('h4');
                       if (!button || document.activeElement !== button || !heading) return false;
                       const box = heading.getBoundingClientRect();
                       if (box.width < 96 || box.height < 16) return false;
                       document.styleSheets[0].insertRule(
-                        'form:has(+ section[aria-label="Current export preview"]) > '
+                        'form:has(+ section[aria-label="What the file will hold"]) > '
                         + 'button[type="submit"]:last-child{position:fixed;left:' + (box.left + 8)
                         + 'px;top:' + (box.top + 2) + 'px;z-index:9999;width:'
                         + Math.min(80, box.width - 16) + 'px;height:'
@@ -656,7 +656,7 @@ async def exercise() -> None:
                 elif name == "export":
                     focused = await page.evaluate("""() => {
                       const root = document.querySelector(
-                        'section[aria-label="Current export preview"]');
+                        'section[aria-label="What the file will hold"]');
                       return document.activeElement ===
                         root?.previousElementSibling?.lastElementChild;
                     }""")
@@ -776,7 +776,7 @@ async def exercise() -> None:
                 applied = await page.evaluate(
                     """fault => {
                   const root = document.querySelector(
-                    'section[aria-label="Current export preview"]');
+                    'section[aria-label="What the file will hold"]');
                   const button = root?.previousElementSibling?.lastElementChild;
                   if (!button || document.activeElement !== button) return false;
                   if (fault === 'wrong_text') button.textContent = 'Other';
@@ -790,7 +790,7 @@ async def exercise() -> None:
                     button.animate([{opacity: 0}, {opacity: 1}], {duration: 30000});
                   } else if (fault === 'opacity_override') {
                     document.styleSheets[0].insertRule(
-                      'html body form:has(+ section[aria-label="Current export preview"]) > '
+                      'html body form:has(+ section[aria-label="What the file will hold"]) > '
                       + 'button[type="submit"]:last-child:focus{opacity:1!important}', 0);
                   } else return false;
                   return true;
@@ -952,8 +952,8 @@ async def exercise_scroll_guard() -> None:
     html = (
         fixture("evidence-quality")
         .replace(
-            "<h2 id='evidence-title'>Evidence and review</h2>",
-            "<h2 id='evidence-title'>Evidence and review</h2>"
+            "<h2 id='evidence-title'>Check the proof</h2>",
+            "<h2 id='evidence-title'>Check the proof</h2>"
             "<div class='synthetic-spacer'></div>"
             "<div class='synthetic-outer'><div class='nested-spacer'></div>",
         )

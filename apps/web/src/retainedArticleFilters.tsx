@@ -11,11 +11,11 @@ export function articleSelectionParams(job?: string | null, item?: string, prese
 }
 
 export function ArticlePresenceFilter({ value, change, disabled = false }: { value: ArticleOutcomePresence; change: (value: ArticleOutcomePresence) => void; disabled?: boolean }) {
-  return <label>Article-outcome candidate presence<select value={value} disabled={disabled} onChange={event => change(event.target.value as ArticleOutcomePresence)}>
-    <option value="all">All article outcomes</option>
-    <option value="observed_candidate">Observed candidate</option>
-    <option value="completed_without_candidate">Completed without a candidate</option>
-    <option value="unresolved">Unresolved</option>
+  return <label>Articles to show<select value={value} disabled={disabled} onChange={event => change(event.target.value as ArticleOutcomePresence)}>
+    <option value="all">All articles</option>
+    <option value="observed_candidate">An address was found</option>
+    <option value="completed_without_candidate">Read, no address in it</option>
+    <option value="unresolved">Not certain</option>
   </select></label>
 }
 
@@ -23,11 +23,11 @@ export function ArticlePresenceHelp() {
   return (
     <details className="governance-disclosure">
       <summary>
-        <span className="disclosure-title">Article Outcome Governance &amp; Presence Rules</span>
-        <span className="disclosure-badge">Filter Rules</span>
+        <span className="disclosure-title">About this choice</span>
+        <span className="disclosure-badge">Help</span>
       </summary>
       <div className="field-hint">
-        <p>Candidate presence filters only the separate article-outcome dataset. Contact association, author and text filters remain independent. An observed candidate may be invalid, unmatched or rejected. Only a current complete supported observation with zero candidates counts as completed without a candidate; unavailable or incomplete observations are unresolved.</p>
+        <p>This changes the list of articles only, not the contacts. “An address was found” also counts addresses that turned out wrong or were rejected. “Read, no address in it” counts only articles we could read completely. Everything else is “Not certain”.</p>
       </div>
     </details>
   )
