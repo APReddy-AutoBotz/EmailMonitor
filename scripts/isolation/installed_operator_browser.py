@@ -488,6 +488,7 @@ async def main() -> None:
                 nonlocal login_phase, login_reason, callback_target
                 callback_delivery.reset()
                 callback_target = None
+                await settle_tasks()  # the page before sign-in may still be closing
                 login_timing.begin()
                 loop = asyncio.get_running_loop()
                 budget = loop.time() + 10
@@ -538,6 +539,7 @@ async def main() -> None:
                 async with asyncio.timeout_at(budget + (loop.time() - session_started)):
                     login_phase = "callback_complete"
                     login_timing.phase()
+                    await settle_tasks()
                     await activate(
                         page, page.get_by_role("button", name="Complete sign-in", exact=True)
                     )
