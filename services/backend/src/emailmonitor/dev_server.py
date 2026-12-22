@@ -174,7 +174,7 @@ SAMPLE_JOBS = [
     {
         "id": "job-oa-002",
         "kind": "extraction",
-        "state": "active",
+        "state": "running",
         "row_version": 2,
         "generation": 1,
         "created_at": "2026-11-11T09:30:00Z",
@@ -623,7 +623,7 @@ def get_job_progress(org_id: str, job_id: str) -> dict[str, Any]:
     return {
         "organization_id": org_id,
         "job_id": job_id,
-        "state": "completed" if job_id == "job-oa-001" else "active",
+        "state": "completed" if job_id == "job-oa-001" else "running",
         "revision": 3,
         "generation": 1,
         "discovery_pages": 4,
@@ -746,6 +746,78 @@ def get_batch(org_id: str, batch_id: str) -> dict[str, Any]:
             }
         ],
     }
+
+
+@app.get("/api/v1/organizations/{org_id}/association-batches/{batch_id}/observation-quality")
+def get_batch_quality(org_id: str, batch_id: str) -> dict[str, Any]:
+    return {
+        "view_version": "observation-quality-v1",
+        "organization_id": org_id,
+        "batch_id": batch_id,
+        "scope": "article",
+        "parser_version": "open-access-jats-v2",
+        "observation_route": "jats_xml",
+        "observation_status": "partial",
+        "reason_availability": "recorded",
+        "reasons": ["unsupported_affiliation"],
+        "review_scope": "author_email_association",
+    }
+
+
+@app.get("/api/v1/organizations/{org_id}/association-batches/{batch_id}/article-metadata/precision")
+def get_batch_metadata(org_id: str, batch_id: str) -> dict[str, Any]:
+    title = "Made-up demo article on gene therapy"
+    return {
+        "view_version": "article-metadata-precision-v1",
+        "metadata": {
+            "view_version": "article-metadata-v1",
+            "organization_id": org_id,
+            "batch_id": batch_id,
+            "source_url": "https://synthetic.publisher.example/demo-article.html",
+            "content_digest": "0" * 64,
+            "parser_version": "open-access-jats-v2",
+            "observation_route": "jats_xml",
+            "preferred_metadata": {
+                "title": title,
+                "journal": "Demo Journal",
+                "publication_date": "March 2026",
+                "doi": None,
+            },
+            "facts": [
+                {
+                    "field": "title",
+                    "value": title,
+                    "date_type": "unspecified",
+                    "evidence": {"locator": "article-title", "excerpt": title},
+                },
+                {
+                    "field": "publication_date",
+                    "value": "March 2026",
+                    "date_type": "published",
+                    "evidence": {"locator": "pub-date", "excerpt": "Published March 2026"},
+                },
+            ],
+            "fact_availability": "recorded",
+            "multiple_value_fields": [],
+            "date_interpretation": "retained_text_and_recorded_type_only",
+        },
+        "date_precisions": [{"fact_index": 1, "precision": "month"}],
+    }
+
+
+@app.get("/api/v1/organizations/{org_id}/association-batches/{batch_id}/reviews")
+def get_batch_reviews(org_id: str, batch_id: str) -> list[dict[str, Any]]:
+    return [
+        {
+            "id": "00000000-0000-4000-8000-000000005001",
+            "association_id": "00000000-0000-4000-8000-000000004001",
+            "actor": USER_ID,
+            "action": "accept",
+            "expected_revision": 0,
+            "reason": "Demo: the contact note names this author.",
+            "created_at": "2026-11-10T15:00:00Z",
+        }
+    ]
 
 
 @app.get("/api/v1/organizations/{org_id}/evidence/{ev_id}")
@@ -908,14 +980,14 @@ def get_audit(org_id: str) -> dict[str, Any]:
             {
                 "id": "aud-001",
                 "actor_id": USER_ID,
-                "action": "export.create",
+                "action": "export.requested",
                 "resource_id": "exp-oa-001",
                 "occurred_at": "2026-11-10T16:00:00Z",
             },
             {
                 "id": "aud-002",
                 "actor_id": USER_ID,
-                "action": "job.launch",
+                "action": "job.queued",
                 "resource_id": "job-oa-001",
                 "occurred_at": "2026-11-10T14:00:00Z",
             },

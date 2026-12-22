@@ -93,13 +93,11 @@ def fixture(name: str) -> str:
         for index, label in enumerate(LABELS)
     )
     quality = (
-        "<section aria-label='Article observation quality'><h4>Article observation quality</h4>"
+        "<section aria-label='How well the article was read'><h4>How well the article was read</h4>"
         "<p>synthetic sentinel evidence</p>"
-        "<p>Parser-specific reasons are not recorded for this route.</p>"
-        "<p>Missing affiliations remain unobserved, not confirmed absent. Accepting or correcting "
-        "an author-email association does not resolve affiliation uncertainty or change "
-        "the retained "
-        "parser outcome.</p></section>"
+        "<p>For this kind of article we do not note problems.</p>"
+        "<p>A missing university or institute means we did not find it, not that there is none. "
+        "Your decision about the contact does not change this.</p></section>"
     )
     if name == "plan":
         target = f"<dl aria-label='Plan summary'>{rows}</dl>"
@@ -185,7 +183,7 @@ RESTORE = """spec => {
 }"""
 
 FOCUS_EXPOSE = """() => {
-  const root = document.querySelector('section[aria-label="Article observation quality"]');
+  const root = document.querySelector('section[aria-label="How well the article was read"]');
   const sheet = root && root.__emCaptureOwnedStyle;
   const close = document.querySelector('dialog[open] > button.close:first-child');
   if (!sheet || document.adoptedStyleSheets.length !== 1 ||
@@ -197,7 +195,7 @@ FOCUS_EXPOSE = """() => {
 }"""
 
 FOCUS_RESTORE = """() => {
-  const root = document.querySelector('section[aria-label="Article observation quality"]');
+  const root = document.querySelector('section[aria-label="How well the article was read"]');
   const sheet = root && root.__emCaptureOwnedStyle;
   const close = document.querySelector('dialog[open] > button.close:first-child');
   const initial = window.__syntheticFocusRules;
@@ -529,7 +527,7 @@ async def exercise() -> None:
                     overlap = await page.evaluate("""() => {
                       const button = document.querySelector('dialog > button.close');
                       const heading = document.querySelector(
-                        'section[aria-label="Article observation quality"] > h4');
+                        'section[aria-label="How well the article was read"] > h4');
                       const box = heading.getBoundingClientRect();
                       if (box.width < 96 || box.height < 16) return false;
                       button.style.position = 'fixed'; button.style.left = (box.left + 8) + 'px';
@@ -1010,7 +1008,7 @@ async def exercise_scroll_guard() -> None:
             initial = await page.evaluate("""() => {
               const dialog = document.querySelector('dialog');
               const quality = document.querySelector(
-                'section[aria-label="Article observation quality"]');
+                'section[aria-label="How well the article was read"]');
               document.body.scrollTop = 41;
               document.documentElement.scrollTop = 37;
               window.__emBodyScroll = document.body.scrollTop;
@@ -1126,7 +1124,7 @@ async def exercise_scroll_guard() -> None:
                 }"""):
                     raise RuntimeError("Synthetic interruption control refused")
 
-            quality = page.locator('section[aria-label="Article observation quality"]')
+            quality = page.locator('section[aria-label="How well the article was read"]')
             await quality.scroll_into_view_if_needed(timeout=5000)
             before_visible = await page.evaluate("""() => {
               const dialog = document.querySelector('dialog');

@@ -1,6 +1,6 @@
 # 114 — Clearer app: menu, Home and wording
 
-**Status:** Part 1 merged in #188, part 2 merged in #190, part 3 merged in #193, part 4 in review, 2026-12-22. Work package WP-3.2, parts 7 to 10 (screens, and one field in the list of searches).
+**Status:** Part 1 merged in #188, part 2 merged in #190, part 3 merged in #193, part 4 merged in #194, part 5 in review, 2026-12-22. Work package WP-3.2, parts 7 to 11 (screens, and one field in the list of searches).
 
 The owner found the app confusing and asked what the flow is. A mockup was agreed first, with navy kept as the main colour and deep orange or amber as the second one.
 
@@ -38,6 +38,12 @@ The owner found the app confusing and asked what the flow is. A mockup was agree
 - Approving a source does not turn on live reading, and this is still said next to the approval.
 - The organization's ID moved from every page heading to Settings, as "Support reference".
 
+## Part 5
+
+- **Open access articles.** Plain words, and it says first that the articles are made-up samples. Results no longer run out of the page to the right. The label that said "needs review" next to every linked address is gone, because it was the same on every row; "Can it be downloaded?" shows what a person needs to know.
+- **Check the proof.** The lower panels (earlier decisions, about the article, how well it was read, compare with another article) and the technical lines use plain words. They still say what is not known: a missing institute is not proof that there is none, an earlier decision may no longer apply, and another article does not prove that it is the same person.
+- **Status words and activity names.** `apps/web/src/words.ts` gives the plain words. A name it does not know is shown as the server sent it.
+
 No permission, database table or sending rule changed. The only API change is the `topic` field in part 2.
 
 ## Screen tests
@@ -46,6 +52,4 @@ The isolated browser tests open pages with `open_screen`, which uses the keyboar
 
 ## Not done yet
 
-- The inside of Open access articles.
-- Inside the proof dialog: the panels below the do-not-contact panel, and the technical lines under the quoted text.
-- Status words that come from the server, such as "completed partial", and names of steps in the activity log.
+- Reasons that come from the server, such as "source policy changed", still show the server's words.

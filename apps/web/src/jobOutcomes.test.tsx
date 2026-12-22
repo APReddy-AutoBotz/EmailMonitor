@@ -47,7 +47,7 @@ describe('actual no-contact job outcome markup', () => {
     expect(rows[0].slice(1, 3)).toEqual(['no contact', 'no contact'])
   })
   it.each([
-    ['succeeded', 'no_contact', ['succeeded', 'no contact']],
+    ['succeeded', 'no_contact', ['read and saved', 'no contact']],
     ['no_contact', 'observed', ['no contact', 'observed']],
   ])('does not manufacture the no-contact outcome from either field alone: %s / %s', (state, reason, expected) => {
     const rows = outcomeCells(renderItems([{ ...item, state, reason }]))

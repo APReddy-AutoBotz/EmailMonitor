@@ -10,7 +10,7 @@ import { EvidenceDrawer } from './views'
 
 const fixtures = vi.hoisted(() => ({
   contact: { association_id: '00000000-0000-4000-8000-000000000001', batch_id: '00000000-0000-4000-8000-000000000002', evidence_ids: ['00000000-0000-4000-8000-000000000003'], author_id: null },
-  bundle: { candidates: [], authors: [], evidence: [] },
+  bundle: { observation_route: 'html', observation_status: 'observed', candidates: [], authors: [], evidence: [] },
 }))
 vi.mock('react', async original => ({
   ...await original<typeof import('react')>(),

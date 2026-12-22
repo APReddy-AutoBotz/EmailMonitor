@@ -540,6 +540,16 @@ SCREENS: dict[str, tuple[str, str]] = {
 FIRST_SCREENS = frozenset({"New extraction", "Contacts", "Settings"})
 
 
+def status_words(state: str) -> str:
+    """The words that the page shows for an article state; see apps/web/src/words.ts."""
+    return {
+        "policy_blocked": "not allowed by the source rules",
+        "access_blocked": "the website did not let us in",
+        "unsupported": "we cannot read this kind",
+        "succeeded": "read and saved",
+    }.get(state, state.replace("_", " "))
+
+
 async def open_screen(page: Page, screen: str) -> None:
     """Open a screen with the keyboard, the way a person does: menu entry, then tab."""
     entry, title = SCREENS[screen]
@@ -828,7 +838,7 @@ async def prove_delayed_outcome_replay(
         await focus(page, opener)
         await require_outcome_render(page, state, proof, current)
         await page.keyboard.press("Enter")
-        await expect(dialog).to_contain_text("Retained parser outcome: no contact")
+        await expect(dialog).to_contain_text("Result of reading: no contact")
         await require_outcome_render(page, state, proof, current)
         await expect(
             dialog.get_by_role("button", name="Close reading details", exact=True)
@@ -938,16 +948,16 @@ async def start_observation_trace(opener: Locator) -> JSHandle | None:
                 const dialog = document.querySelector(
                     'dialog[aria-labelledby="article-observation-title"]');
                 const panel = dialog?.querySelector(
-                    'section[aria-label="Article observation quality"]');
+                    'section[aria-label="How well the article was read"]');
                 const text = panel?.textContent ?? '';
                 const state = {
                     opener_connected: node.isConnected,
                     region_connected: region?.isConnected === true,
                     dialog_present: dialog !== null, dialog_open: dialog?.open === true,
                     quality: !panel ? 'missing'
-                        : text.includes('Retained parser outcome: no contact') ? 'expected'
-                        : text.includes('Loading current article quality') ? 'loading'
-                        : text.includes('Current article quality is unavailable')
+                        : text.includes('Result of reading: no contact') ? 'expected'
+                        : text.includes('Loading how well the article was read…') ? 'loading'
+                        : text.includes('We could not load how well the article was read.')
                             ? 'unavailable' : 'other'
                 };
                 if (JSON.stringify(trace.states.at(-1)) !== JSON.stringify(state)) {
@@ -1255,7 +1265,7 @@ async def authored_outcome_paging(
         await page.request_gc()
         await expect(page.get_by_text("1 of 1 found articles are done", exact=True)).to_be_visible()
         for state in states:
-            await expect(table).to_contain_text(state.replace("_", " "))
+            await expect(table).to_contain_text(status_words(state))
         await expect(region).to_contain_text("Yes, from search")
         await expect(region).to_contain_text("Nothing kept")
         await expect(
@@ -1267,7 +1277,7 @@ async def authored_outcome_paging(
         dialog = page.get_by_role("dialog", name="Reading details", exact=True)
         close = dialog.get_by_role("button", name="Close reading details", exact=True)
         await expect(close).to_be_focused()
-        await expect(dialog).to_contain_text("Retained parser outcome: no contact")
+        await expect(dialog).to_contain_text("Result of reading: no contact")
         checkpoint("outcomes_modal_tab")
         # Check document controls without requiring focus to wrap inside the DOM:
         # native sequential navigation may move focus to browser chrome at an edge.
@@ -1287,8 +1297,8 @@ async def authored_outcome_paging(
             dialog.get_by_role("button", name="Reload reading details", exact=True),
         )
         await asyncio.wait_for(quality_requested.wait(), timeout=5)
-        await expect(dialog).to_contain_text("Loading current article quality")
-        await expect(dialog).not_to_contain_text("Retained parser outcome:")
+        await expect(dialog).to_contain_text("Loading how well the article was read…")
+        await expect(dialog).not_to_contain_text("Result of reading:")
         checkpoint("outcomes_quality_escape")
         await page.keyboard.press("Escape")
         await expect(dialog).not_to_be_visible()
@@ -1298,20 +1308,20 @@ async def authored_outcome_paging(
         await asyncio.wait_for(quality_finished.wait(), timeout=5)
         await expect(dialog).not_to_be_visible()
         await activate(page, opener)
-        await expect(dialog).to_contain_text("Retained parser outcome: no contact")
+        await expect(dialog).to_contain_text("Result of reading: no contact")
         checkpoint("outcomes_quality_denied")
         quality_denied = True
         await activate(
             page,
             dialog.get_by_role("button", name="Reload reading details", exact=True),
         )
-        await expect(dialog).to_contain_text("Current article quality is unavailable")
-        await expect(dialog).not_to_contain_text("Retained parser outcome:")
+        await expect(dialog).to_contain_text("We could not load how well the article was read.")
+        await expect(dialog).not_to_contain_text("Result of reading:")
         await activate(page, close)
         await expect(opener).to_be_focused()
         quality_denied = False
         await activate(page, opener)
-        await expect(dialog).to_contain_text("Retained parser outcome: no contact")
+        await expect(dialog).to_contain_text("Result of reading: no contact")
         checkpoint("outcomes_stream_invalidation")
         # The native modal makes outside controls inert. A one-shot authored
         # stream failure exercises the real SSE invalidation path while it is open.
@@ -1825,7 +1835,7 @@ async def lifecycle_journey(
     await activate(page, page.get_by_role("button", name="Refresh current view", exact=True))
     await expect(page.get_by_text("completed", exact=True).first).to_be_visible()
     await open_job(retry_job)
-    await expect(page.get_by_text("completed partial", exact=True).first).to_be_visible()
+    await expect(page.get_by_text("partly completed", exact=True).first).to_be_visible()
 
     # The cancelled job's retained association and already-created export are
     # deliberately used here to verify unlink without removing source evidence.
@@ -2681,15 +2691,11 @@ async def main() -> None:
                         "heading", name="What the article says", exact=True
                     ).wait_for()
                     quality = page.get_by_role(
-                        "region", name="Article observation quality", exact=True
+                        "region", name="How well the article was read", exact=True
                     )
-                    await expect(quality).to_contain_text("Retained parser outcome:")
-                    await expect(quality).to_contain_text(
-                        "does not resolve affiliation uncertainty"
-                    )
-                    await expect(quality).not_to_contain_text(
-                        "reasons are not recorded for this route"
-                    )
+                    await expect(quality).to_contain_text("Result of reading:")
+                    await expect(quality).to_contain_text("does not change this")
+                    await expect(quality).not_to_contain_text("article we do not note problems")
                     await type_text(
                         page,
                         page.get_by_label("Reason", exact=True),
@@ -2918,7 +2924,7 @@ async def main() -> None:
             await activate(
                 page, page.get_by_role("button", name="Refresh current view", exact=True)
             )
-            await page.get_by_text("completed partial", exact=True).first.wait_for()
+            await page.get_by_text("partly completed", exact=True).first.wait_for()
             await open_screen(page, "Contacts")
             await page.get_by_role("table", name="Authors and addresses").wait_for()
             checkpoint("contacts_retry")
@@ -2937,49 +2943,51 @@ async def main() -> None:
                 page, page.get_by_role("button", name="Check the proof", exact=True).first
             )
             await page.get_by_role("heading", name="What the article says", exact=True).wait_for()
-            quality = page.get_by_role("region", name="Article observation quality", exact=True)
+            quality = page.get_by_role("region", name="How well the article was read", exact=True)
             await quality.get_by_text(
-                "Parser-specific reasons are not recorded for this route.", exact=True
+                "For this kind of article we do not note problems.", exact=True
             ).wait_for()
-            await expect(quality).to_contain_text("Missing affiliations remain unobserved")
+            await expect(quality).to_contain_text(
+                "A missing university or institute means we did not find it"
+            )
             if capture_enabled:
                 await capture_business(page, "evidence-quality")
-            metadata = page.get_by_role("region", name="Retained article metadata", exact=True)
+            metadata = page.get_by_role("region", name="About the article", exact=True)
             await expect(metadata).to_contain_text("Example Research Journal")
-            await expect(metadata).to_contain_text("Content digest:")
-            await expect(metadata).to_contain_text("no inferred calendar date")
+            await expect(metadata).to_contain_text("Fingerprint of the article:")
+            await expect(metadata).to_contain_text("We do not guess a missing day or month.")
             await activate(
                 page,
-                metadata.get_by_text(
-                    "Inspect all retained metadata values and citations", exact=True
-                ),
+                metadata.get_by_text("See where each detail comes from", exact=True),
             )
             await expect(metadata.get_by_role("list")).to_be_visible()
-            await expect(metadata).to_contain_text("Recorded date type:")
-            history = page.get_by_role("region", name="Recorded review history", exact=True)
-            await expect(history).to_contain_text("earliest 100 records")
+            await expect(metadata).to_contain_text("Kind of date:")
+            history = page.get_by_role("region", name="Earlier decisions", exact=True)
+            await expect(history).to_contain_text("first 100 decisions")
             await channel.request({"kind": "control", "action": "hold_quality"})
             await activate(
                 page,
                 page.get_by_role("button", name="Reload this contact", exact=True),
             )
             await channel.request({"kind": "control", "action": "wait_held"})
-            await expect(quality).to_contain_text("Loading current article quality")
-            await expect(quality).not_to_contain_text("Retained parser outcome:")
+            await expect(quality).to_contain_text("Loading how well the article was read…")
+            await expect(quality).not_to_contain_text("Result of reading:")
             await channel.request({"kind": "control", "action": "release_quality"})
-            await expect(quality).to_contain_text("Retained parser outcome:")
+            await expect(quality).to_contain_text("Result of reading:")
             await channel.request({"kind": "control", "action": "fault_quality"})
             await activate(
                 page,
                 page.get_by_role("button", name="Reload this contact", exact=True),
             )
-            await expect(quality).to_contain_text("Current article quality is unavailable")
-            await expect(quality).not_to_contain_text("Retained parser outcome:")
+            await expect(quality).to_contain_text(
+                "We could not load how well the article was read."
+            )
+            await expect(quality).not_to_contain_text("Result of reading:")
             await activate(
                 page,
                 page.get_by_role("button", name="Reload this contact", exact=True),
             )
-            await expect(quality).to_contain_text("Retained parser outcome:")
+            await expect(quality).to_contain_text("Result of reading:")
             evidence_checkpoint("escape_close")
             focus_trace = await start_evidence_focus_trace(page)
             await page.keyboard.press("Escape")
@@ -2999,7 +3007,7 @@ async def main() -> None:
                 page,
                 page.get_by_role("button", name="Reload this contact", exact=True),
             )
-            await expect(quality).to_contain_text("Retained parser outcome:")
+            await expect(quality).to_contain_text("Result of reading:")
             evidence_checkpoint("button_close")
             focus_trace = await start_evidence_focus_trace(page)
             await activate(page, page.get_by_role("button", name="Close proof", exact=True))
@@ -3025,12 +3033,12 @@ async def main() -> None:
             await activate(
                 page, page.get_by_role("button", name="Check the proof", exact=True).first
             )
-            history = page.get_by_role("region", name="Recorded review history", exact=True)
+            history = page.get_by_role("region", name="Earlier decisions", exact=True)
             await expect(history).to_contain_text("Synthetic keyboard evidence review")
             await activate(page, history.locator("summary"))
             await expect(history.get_by_role("list")).to_be_visible()
-            await expect(history).to_contain_text("Recorded action: accept")
-            await expect(history).to_contain_text("Expected association revision:")
+            await expect(history).to_contain_text("Decision: accept")
+            await expect(history).to_contain_text("made on version")
             await expect(history.locator("time").first).to_be_visible()
             await activate(page, page.get_by_role("button", name="Close proof", exact=True))
             await wait_evidence_closed(page)
@@ -3188,9 +3196,7 @@ async def main() -> None:
                 await require_outcome_render(page, replay_readiness, proof, rendered_opener)
                 await page.keyboard.press("Enter")
                 outcome_checkpoint("outcomes_actual_quality")
-                await expect(observation_dialog).to_contain_text(
-                    "Retained parser outcome: no contact"
-                )
+                await expect(observation_dialog).to_contain_text("Result of reading: no contact")
                 await require_outcome_render(page, replay_readiness, proof, rendered_opener)
             except AssertionError:
                 quality_failed = outcome_phase == "outcomes_actual_quality"

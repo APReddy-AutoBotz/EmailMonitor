@@ -99,7 +99,7 @@ async def inspect_contact_article_details(page: Page) -> None:
         page, page.get_by_role("button", name=re.compile(r"^View article details for ")).first
     )
     details = page.get_by_role("region", name="Article details")
-    await expect(details).to_contain_text("Publication-date text")
+    await expect(details).to_contain_text("Publication date")
     await activate(page, details.get_by_role("button", name="Close article details"))
     await expect(details).to_have_count(0)
 
@@ -112,9 +112,9 @@ async def transient_context_journey(page: Page) -> None:
     await activate(page, openers.first)
     dialog = page.get_by_role("dialog", name="Check the proof", exact=True)
     await dialog.get_by_role("heading", name="What the article says", exact=True).wait_for()
-    await activate(page, dialog.get_by_text("Reference IDs for temporary context", exact=True))
-    batch_text = await dialog.get_by_text(re.compile(r"^Observation batch ID: ")).inner_text()
-    evidence_text = await dialog.get_by_text(re.compile(r"evidence ID: ")).first.inner_text()
+    await activate(page, dialog.get_by_text("IDs to compare this article with another", exact=True))
+    batch_text = await dialog.get_by_text(re.compile(r"^Article ID: ")).inner_text()
+    evidence_text = await dialog.get_by_text(re.compile(r"text ID: ")).first.inner_text()
     identifier = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
     source = re.search(identifier, batch_text)
     evidence = re.search(identifier, evidence_text)
@@ -127,8 +127,10 @@ async def transient_context_journey(page: Page) -> None:
     for index in range(1, await openers.count()):
         await activate(page, openers.nth(index))
         await dialog.get_by_role("heading", name="What the article says", exact=True).wait_for()
-        await activate(page, dialog.get_by_text("Reference IDs for temporary context", exact=True))
-        current = await dialog.get_by_text(re.compile(r"^Observation batch ID: ")).inner_text()
+        await activate(
+            page, dialog.get_by_text("IDs to compare this article with another", exact=True)
+        )
+        current = await dialog.get_by_text(re.compile(r"^Article ID: ")).inner_text()
         if source.group() not in current:
             found = True
             break
@@ -136,15 +138,15 @@ async def transient_context_journey(page: Page) -> None:
         await dialog.wait_for(state="hidden")
     if not found:
         raise RuntimeError("A second retained observation is required for context acceptance")
-    section = dialog.get_by_role("region", name="Temporary source context")
-    await expect(section).to_contain_text("not attached or saved")
-    await type_text(page, section.get_by_label("Other observation batch ID"), source.group())
-    await type_text(page, section.get_by_label("Other observation evidence ID"), evidence.group())
-    await activate(page, section.get_by_role("button", name="View temporary context", exact=True))
-    await expect(section).to_contain_text("Source digest:")
-    await expect(section).to_contain_text("does not establish the same person")
-    await activate(page, section.get_by_role("button", name="Clear context", exact=True))
-    await expect(section).not_to_contain_text("Source digest:")
+    section = dialog.get_by_role("region", name="Compare with another article")
+    await expect(section).to_contain_text("It is not saved")
+    await type_text(page, section.get_by_label("ID of the other article"), source.group())
+    await type_text(page, section.get_by_label("ID of the text in it"), evidence.group())
+    await activate(page, section.get_by_role("button", name="Show the text", exact=True))
+    await expect(section).to_contain_text("Fingerprint of the article: ")
+    await expect(section).to_contain_text("does not prove that it is the same person")
+    await activate(page, section.get_by_role("button", name="Clear", exact=True))
+    await expect(section).not_to_contain_text("Fingerprint of the article: ")
     await activate(page, dialog.get_by_role("button", name="Close proof", exact=True))
     await dialog.wait_for(state="hidden")
 
@@ -645,7 +647,7 @@ async def main() -> None:
                 # status. Repeated global refreshes would overlap seven resource
                 # requests while their previous relay calls are still outstanding.
                 async with asyncio.timeout(55):
-                    await page.get_by_text("completed partial", exact=True).wait_for(
+                    await page.get_by_text("partly completed", exact=True).wait_for(
                         state="visible", timeout=55000
                     )
                 await channel.request({"kind": "control", "action": "wait_jobs"})
@@ -773,7 +775,7 @@ async def main() -> None:
                         )
                     checkpoint("reuse_results")
                     target_outcomes = page.get_by_role("table", name="Articles in this search")
-                    await target_outcomes.get_by_text("Reused observation", exact=False).wait_for()
+                    await target_outcomes.get_by_text("We read it earlier", exact=False).wait_for()
                     await expect(
                         target_outcomes.get_by_role("row").nth(1).locator("td:nth-child(2)")
                     ).to_have_text("needs review")

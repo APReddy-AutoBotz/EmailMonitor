@@ -58,11 +58,11 @@ describe('job-scoped article outcomes', () => {
     expect(render(success([{ ...row, inherited_job_id: 'prior-synthetic-job' }]))).toContain('Yes, from search prior-synthetic-job')
   })
   it('identifies a reused observation and its original time without inventing lineage', () => {
-    expect(render(success())).not.toContain('Reused observation')
+    expect(render(success())).not.toContain('We read it earlier')
     const html = render(success([{ ...row, observation_origin: 'reused', observed_at: '2026-10-01T13:00:00Z' }]))
-    expect(html).toContain('Reused observation')
+    expect(html).toContain('We read it earlier')
     const table = html.match(/<table><caption>Articles in this search<\/caption>.*?<\/table>/s)?.[0]
-    expect(table).toContain('Reused observation')
+    expect(table).toContain('We read it earlier')
     expect(html).toContain('2026-10-01T13:00:00Z')
   })
   it('escapes source content rather than rendering or navigating to it', () => {

@@ -131,7 +131,12 @@ def test_dashboard_reconciles_with_send_log_and_store(scenario: Scenario) -> Non
         ).json()
         assert kolkata["time_zone"] == "Asia/Kolkata"
         assert kolkata["trend"] == [{"start": "2026-12-09T18:30:00Z", "sent": 2, "replies": 3}]
-        assert kolkata["totals"] == data["totals"]
+        # Waiting time runs on between the two requests, so only it may grow.
+        waited = kolkata["totals"].pop("oldest_waiting_seconds")
+        assert waited >= totals["oldest_waiting_seconds"]
+        assert kolkata["totals"] == {
+            k: v for k, v in totals.items() if k != "oldest_waiting_seconds"
+        }
         for zone in ("Mars/Olympus", "UTC'; SELECT 1; --", "../etc/localtime"):
             assert (
                 viewer.get(_p(a, "/reply-dashboard"), params={**DAY, "zone": zone}).status_code

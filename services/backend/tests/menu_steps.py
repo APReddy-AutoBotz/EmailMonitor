@@ -154,6 +154,48 @@ WORDING = (
     ("stage job deletion", "delete search for good"),
     ("source: synthetic-publisher", "Source: synthetic-publisher"),
     ("Accepted contacts", "Confirmed contacts."),
+    ("Article observation quality", "How well the article was read"),
+    ("article observation quality", "how well the article was read"),
+    ("Retained parser outcome:", "Result of reading:"),
+    ("does not resolve affiliation uncertainty", "does not change this"),
+    (
+        "Parser-specific reasons are not recorded for this route",
+        "For this kind of article we do not note problems",
+    ),
+    ("reasons are not recorded for this route", "article we do not note problems"),
+    (
+        "Missing affiliations remain unobserved",
+        "A missing university or institute means we did not find it",
+    ),
+    ("Loading current article quality", "Loading how well the article was read…"),
+    ("Current article quality is unavailable", "We could not load how well the article was read."),
+    ("Retained article metadata", "About the article"),
+    ("Content digest:", "Fingerprint of the article:"),
+    ("no inferred calendar date", "We do not guess a missing day or month."),
+    (
+        "Individual metadata citations were not recorded",
+        "We did not save where each detail came from.",
+    ),
+    ("Inspect all retained metadata values and citations", "See where each detail comes from"),
+    ("Recorded date type:", "Kind of date:"),
+    ("Publication-date text", "Publication date"),
+    ("Recorded review history", "Earlier decisions"),
+    ("earliest 100 records", "first 100 decisions"),
+    ("Recorded action: accept", "Decision: accept"),
+    ("Expected association revision:", "made on version"),
+    ("Reference IDs for temporary context", "IDs to compare this article with another"),
+    ("Observation batch ID: ", "Article ID: "),
+    ("evidence ID: ", "text ID: "),
+    ("Temporary source context", "Compare with another article"),
+    ("not attached or saved", "It is not saved"),
+    ("Other observation batch ID", "ID of the other article"),
+    ("Other observation evidence ID", "ID of the text in it"),
+    ("View temporary context", "Show the text"),
+    ("Source digest:", "Fingerprint of the article: "),
+    ("does not establish the same person", "does not prove that it is the same person"),
+    ("route pdf", "read as pdf"),
+    ("Reused observation", "We read it earlier"),
+    ("completed partial", "partly completed"),
     ("=== 'Exports')", "=== 'Downloads')"),
     ("querySelectorAll('h4')].some(", "querySelectorAll('h5')].some("),
     ("=== 'Job ' + scope.job", "=== 'Search ' + scope.job"),
@@ -164,6 +206,7 @@ WHOLE_WORDING = {
     "Open search ": "Open job ",
     "Article link": "URL",
     "Topic": "Keyword",
+    "Clear": "Clear context",
 }
 _LONGEST_FIRST = sorted(WORDING, key=lambda pair: -len(pair[1]))
 
@@ -184,6 +227,11 @@ class _BeforeRedesign(ast.NodeTransformer):
 
     def visit_Call(self, node: ast.Call) -> ast.AST:
         self.generic_visit(node)
+        if ast.unparse(node) == "status_words(state)":
+            before = ast.parse("state.replace('_', ' ')", mode="eval").body
+            for child in ast.walk(before):
+                ast.copy_location(child, node)
+            return before
         if not (isinstance(node.func, ast.Name) and node.func.id == "open_screen"):
             return node
         page, screen = node.args

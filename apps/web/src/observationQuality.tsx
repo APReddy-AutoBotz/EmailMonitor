@@ -3,25 +3,25 @@ import { useResource, uid, type Resource } from './ui'
 import type { ApiScope } from './client'
 
 const descriptions: Record<string, string> = {
-  page_cap: 'The PDF page limit was reached. Uninspected pages remain unresolved.',
-  encrypted: 'The PDF is encrypted; no contact facts were retained.',
-  corrupt: 'The PDF could not be parsed safely.',
-  image_only_or_no_extractable_text: 'No supported machine-readable PDF text was available. OCR was not attempted.',
-  unsupported_geometry: 'The PDF page geometry is unsupported.',
-  unsupported_font_or_structure: 'The PDF font or document structure is unsupported.',
-  resource_limit: 'The PDF parser resource limit was reached.',
-  deadline: 'The PDF parser deadline was reached.',
-  authors_truncated: 'The article lists more authors than the parser retains. Authors beyond the limit, and their addresses, were not reviewed.',
+  page_cap: 'The PDF page limit was reached. Later pages were not read.',
+  encrypted: 'The PDF is encrypted; nothing could be read.',
+  corrupt: 'The PDF is damaged and could not be read.',
+  image_only_or_no_extractable_text: 'The PDF has no text we can read; it may be scanned pages. We did not try to read pictures.',
+  unsupported_geometry: 'We cannot read this page layout.',
+  unsupported_font_or_structure: 'We cannot read the fonts or structure of this PDF.',
+  resource_limit: 'The PDF is too large or complex to read.',
+  deadline: 'Reading the PDF took too long, so we stopped.',
+  authors_truncated: 'The article has more authors than we keep. The authors after that limit, and their addresses, were not read.',
 
-  unsupported_affiliation: 'The parser recorded unsupported affiliation structure or mapping for this article. Some affiliations may be missing; this does not identify which author.',
-  unsupported_email: 'Some email material could not be interpreted by this parser.',
-  unstructured_contact: 'Unstructured contact material remains unresolved.',
-  missing_full_text: 'Full text was unavailable in the retained observation.',
-  unsupported_structure: 'The retained document structure was unsupported.',
-  missing_article_identity: 'The required article identity was unavailable.',
-  missing_authors: 'Supported author records were unavailable.',
-  unsupported_author: 'Some author structure was unsupported.',
-  ambiguous_reference: 'A structural reference was ambiguous or unsupported.',
+  unsupported_affiliation: 'We could not read some universities or institutes in this article, so some may be missing. We cannot say for which author.',
+  unsupported_email: 'We could not read some of the email addresses.',
+  unstructured_contact: 'Some contact text has no clear form, so we did not use it.',
+  missing_full_text: 'We could not get the full article.',
+  unsupported_structure: 'We cannot read the structure of this article.',
+  missing_article_identity: 'We could not tell which article this is.',
+  missing_authors: 'We found no author list that we can read.',
+  unsupported_author: 'We could not read some of the authors.',
+  ambiguous_reference: 'A link between an author and a note was not clear.',
 }
 
 export function ObservationQualityPanel({ resource, organization, batch }: { resource: Resource<ObservationQuality>; organization: string; batch: string }) {
@@ -31,15 +31,15 @@ export function ObservationQualityPanel({ resource, organization, batch }: { res
     data.organization_id !== organization || data.batch_id !== batch ||
     data.view_version !== 'observation-quality-v1' || data.scope !== 'article' ||
     data.review_scope !== 'author_email_association'
-  return <section aria-label="Article observation quality" className="notice">
-    <h4>Article observation quality</h4>
-    {unavailable ? <p role="status">{resource.loading ? 'Loading current article quality…' : 'Current article quality is unavailable. Do not assume extraction is complete.'}</p> : <>
-      <p>Retained parser outcome: {data.observation_status.replaceAll('_', ' ')}. This describes the article, not an individual author.</p>
+  return <section aria-label="How well the article was read" className="notice">
+    <h4>How well the article was read</h4>
+    {unavailable ? <p role="status">{resource.loading ? 'Loading how well the article was read…' : 'We could not load how well the article was read. Do not assume that everything was read.'}</p> : <>
+      <p>Result of reading: {data.observation_status.replaceAll('_', ' ')}. This is about the article, not about one author.</p>
       {data.reason_availability === 'recorded' ? <>
-        {data.reasons.length > 0 ? <ul>{data.reasons.map((reason, index) => <li key={index}>{descriptions[reason] ?? 'An unsupported parser reason was reported. Refresh before relying on this view.'}</li>)}</ul> : <p>No parser-specific reason was recorded. This does not establish complete coverage or accuracy.</p>}
-      </> : <p>Parser-specific reasons are not recorded for this route.</p>}
+        {data.reasons.length > 0 ? <ul>{data.reasons.map((reason, index) => <li key={index}>{descriptions[reason] ?? 'There was a problem that this page cannot name.'}</li>)}</ul> : <p>No problems were noted. That does not prove that everything was found.</p>}
+      </> : <p>For this kind of article we do not note problems.</p>}
     </>}
-    <p>Missing affiliations remain unobserved, not confirmed absent. Accepting or correcting an author-email association does not resolve affiliation uncertainty or change the retained parser outcome.</p>
+    <p>A missing university or institute means we did not find it, not that there is none. Your decision about the contact does not change this.</p>
   </section>
 }
 
