@@ -1014,7 +1014,7 @@ def suppression_reason(page: Page) -> Locator:
 def suppression_address_cells(table: Locator, address: str) -> Locator:
     # Keep the exact retained-address boundary; the cell also shows normalization.
     return table.locator("tbody tr td:nth-child(3)").filter(
-        has_text=re.compile(r"^" + re.escape(address) + r"\s*Normalized:")
+        has_text=re.compile(r"^" + re.escape(address) + r"\s*Compared as:")
     )
 
 
@@ -1663,7 +1663,7 @@ async def check_lifecycle_unlink_export(page: Page, checkpoint: Callable[[str], 
                     """() => {
                       const main = document.querySelector('main');
                       if (!main || !Array.from(main.querySelectorAll('h3')).some(
-                          node => node.textContent.trim() === 'Exports')) return 'not_exports';
+                          node => node.textContent.trim() === 'Downloads')) return 'not_exports';
                       const download = Array.from(main.querySelectorAll('button')).find(
                           node => node.textContent.trim() === 'Download');
                       if (download) return download.disabled ? 'disabled' : 'enabled';
@@ -1672,7 +1672,7 @@ async def check_lifecycle_unlink_export(page: Page, checkpoint: Callable[[str], 
                           return 'loading_present';
                       if (main.querySelector('[role=alert]')) return 'alert_present';
                       if (Array.from(main.querySelectorAll('p.empty')).some(
-                          node => node.textContent.trim() === 'No exports in this organization.'))
+                          node => node.textContent.trim() === 'No files yet.'))
                           return 'empty';
                       return 'missing';
                     }"""

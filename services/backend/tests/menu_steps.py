@@ -109,6 +109,9 @@ WORDING = (
     ("includes waiting and pauses", "Waiting and pauses are included"),
     ("not worker CPU time", "not what you are billed for"),
     ("Item: ", "Article ID: "),
+    ("Normalized:", "Compared as:"),
+    ("No exports in this organization.", "No files yet."),
+    ("=== 'Exports')", "=== 'Downloads')"),
     ("querySelectorAll('h4')].some(", "querySelectorAll('h5')].some("),
     ("=== 'Job ' + scope.job", "=== 'Search ' + scope.job"),
 )
