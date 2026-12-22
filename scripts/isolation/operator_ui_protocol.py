@@ -867,6 +867,30 @@ def cgroup_limits(root: Path = PRESSURE_ROOT) -> dict[str, int]:
     return {**cgroup_pressure(root), **cgroup_pids(root)}
 
 
+TASK_SETTLE_QUIET_S = 0.25
+TASK_SETTLE_LIMIT_S = 1.5
+
+
+async def settle_tasks(root: Path = PRESSURE_ROOT) -> None:
+    """Wait, bounded, until the container's task count stops changing.
+
+    Each navigation to another site starts a new renderer (about 11 tasks) before the
+    old one has ended. Sign-in makes three such navigations at once, which on a slow
+    runner can pass the container's limit of 128 tasks; the refused thread then ends or
+    stalls the browser. Starting each one from a settled count keeps the overlap to one.
+    """
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + TASK_SETTLE_LIMIT_S
+    last, since = cgroup_pids(root).get("pids_current"), loop.time()
+    while last is not None and loop.time() < deadline:
+        await asyncio.sleep(0.05)
+        current = cgroup_pids(root).get("pids_current")
+        if current != last:
+            last, since = current, loop.time()
+        elif loop.time() - since >= TASK_SETTLE_QUIET_S:
+            return
+
+
 async def sample_loop_lag(timing: "LoginTiming", tick: float = LAG_TICK_S) -> None:
     """Record how late each tick runs; cancel the task to stop."""
     loop = asyncio.get_running_loop()

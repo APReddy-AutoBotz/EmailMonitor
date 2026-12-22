@@ -33,6 +33,7 @@ from operator_ui_protocol import (
     cgroup_limits,
     failure_reason,
     sample_loop_lag,
+    settle_tasks,
 )
 from playwright.async_api import Error, Page, Request, Route, async_playwright, expect
 
@@ -510,6 +511,7 @@ async def main() -> None:
                     authorization = await observer.next_target()
                     login_phase = "authorize_navigation"
                     login_timing.phase()
+                    await settle_tasks()
                     try:
                         await page.goto(authorization, wait_until="domcontentloaded")
                     except Error:
@@ -524,6 +526,7 @@ async def main() -> None:
                     login_phase = "callback_document"
                     login_timing.phase()
                     callback_target = callback
+                    await settle_tasks()
                     await page.goto(callback, wait_until="commit")
                 session_started = loop.time()
                 async with asyncio.timeout(CALLBACK_SESSION_TIMEOUT_S):
