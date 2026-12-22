@@ -290,3 +290,10 @@ The owner answered every open approval with a yes in the project conversation, a
 * **Go-live for sending.** Approved. Real sends still need the sender mailbox, its credentials and the legal footer details, which only the owner has.
 * **Backup, restore and upgrade on the owner's PC (document 99).** Approved. It runs on the owner's PC.
 * **Still waiting:** the IMAP host of the owner's test mailbox (document 108).
+
+### 2026-12-22 — Trial of the PMC Cloud Service (owner)
+
+Asked what to build first for company-wide outreach, the owner chose "Faster collection": "I first test the free PubMed Central download service, a new live source, and measure how many contacts a day it gives."
+
+* **Approved:** full text from `pmc-oa-opendata.s3.amazonaws.com` for a measured trial, on the egress proxy as source `pmc-cloud` in `approved-sources.json` ([document 111](111-pmc-cloud-service-trial.md)).
+* **Not approved by this:** use in app jobs, PubMed E-utilities, OpenAlex, Unpaywall, a higher monthly article limit, automatic acceptance of contacts, or automatic sending.

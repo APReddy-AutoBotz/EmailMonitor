@@ -34,7 +34,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Literal, Protocol
+from typing import ClassVar, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -63,7 +63,11 @@ MAX_BACKOFF_SECONDS = 3600.0
 MAX_BACKOFF_WAIT_SECONDS = 300.0
 # Source-level refusals: the run cannot continue with this source.
 SOURCE_STOP_REASONS = frozenset(
-    {"europe_pmc_backoff_active", "europe_pmc_source_stopped", "europe_pmc_access_refused"}
+    {
+        f"{prefix}_{reason}"
+        for prefix in ("europe_pmc", "pmc_cloud")
+        for reason in ("backoff_active", "source_stopped", "access_refused")
+    }
 )
 # Owner-delegated decision 2026-11-21 (document 19): Europe PMC publishes no
 # per-second figure; third-party guides cite about 10 requests/s (unverified).
@@ -98,7 +102,7 @@ class LiveSourceApproval(BaseModel):
 
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
 
-    source: Literal["europe_pmc"]
+    source: Literal["europe_pmc", "pmc_cloud"]
     purpose: Literal["academic_contact_research"]
     permission_reference: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,100}$")
     valid_until: datetime
@@ -268,6 +272,11 @@ def _median(values: list[int]) -> float:
 class EuropePmcLiveGateway:
     """Search and full-text gateway with the same interface as the fixture gateways."""
 
+    # The source this gateway's approval must name, its reason-code prefix and hosts.
+    # ``pmc_cloud.PmcCloudGateway`` applies the same rules to another approved source.
+    source: ClassVar[Literal["europe_pmc", "pmc_cloud"]] = "europe_pmc"
+    hosts: ClassVar[frozenset[str]] = HOSTS
+
     def __init__(
         self,
         approval: LiveSourceApproval,
@@ -280,7 +289,7 @@ class EuropePmcLiveGateway:
         backoff_wait_seconds: float = 0.0,
         min_backoff_seconds: float = 0.0,
     ) -> None:
-        if type(approval) is not LiveSourceApproval:
+        if type(approval) is not LiveSourceApproval or approval.source != self.source:
             raise FetchDenied("live_source_approval_invalid")
         approval.require_valid(now())
         if transport is None:
@@ -347,34 +356,34 @@ class EuropePmcLiveGateway:
 
     def _get(self, url: str, operation: Operation, max_bytes: int) -> TransportReply:
         if self._stopped:
-            raise FetchDenied("europe_pmc_source_stopped")
+            raise FetchDenied(f"{self.source}_source_stopped")
         self._wait_for_backoff()
         self._approval.require_valid(self._now())
-        safe = classify_url(url, HOSTS)
+        safe = classify_url(url, self.hosts)
         with self._throttle.slot():
             # Re-checked inside the slot: another request may have stopped the
             # source or started a back-off while this one waited.
             if self._stopped:
-                raise FetchDenied("europe_pmc_source_stopped")
+                raise FetchDenied(f"{self.source}_source_stopped")
             if self._backoff_until is not None and self._clock() < self._backoff_until:
-                raise FetchDenied("europe_pmc_backoff_active")
+                raise FetchDenied(f"{self.source}_backoff_active")
             with self._state:
                 self.requests_made += 1
             reply = self._transport.get(safe, operation, max_bytes)
         if type(reply) is not TransportReply:
             raise FetchDenied("transport_reply_invalid")
         if len(reply.body) > max_bytes:
-            raise FetchDenied("europe_pmc_payload_too_large")
+            raise FetchDenied(f"{self.source}_payload_too_large")
         if reply.status_code in (429, 503):
             self._fall_back(f"http_{reply.status_code}")
             with self._state:
                 self._backoff_until = self._clock() + self._backoff_seconds(
                     reply.retry_after_seconds
                 )
-            raise FetchDenied("europe_pmc_rate_limited")
+            raise FetchDenied(f"{self.source}_rate_limited")
         if reply.status_code in (401, 403):
             self._stopped = True
-            raise FetchDenied("europe_pmc_access_refused")
+            raise FetchDenied(f"{self.source}_access_refused")
         ttfb = reply.ttfb_ms if reply.ttfb_ms is not None else reply.elapsed_ms
         if reply.status_code == 200 and self._ttfb.observe(ttfb):
             self._fall_back("ttfb_median_rise")
@@ -390,13 +399,13 @@ class EuropePmcLiveGateway:
             if left <= 0:
                 return
             if left > self._backoff_wait:
-                raise FetchDenied("europe_pmc_backoff_active")
+                raise FetchDenied(f"{self.source}_backoff_active")
             with self._state:
                 self.backoff_waits += 1
                 self.backoff_waited_seconds += left
             self._sleep(left)
             if self._stopped:
-                raise FetchDenied("europe_pmc_source_stopped")
+                raise FetchDenied(f"{self.source}_source_stopped")
 
     def _backoff_seconds(self, retry_after: float | None) -> float:
         floor = max(self._throttle.interval, self._min_backoff)

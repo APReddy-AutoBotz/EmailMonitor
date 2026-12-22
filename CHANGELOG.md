@@ -1,3 +1,8 @@
+## Trial: articles from the PubMed Central download service
+
+- The command-line search run can now read articles from PubMed Central's free download service instead of Europe PMC (`--full-text pmc-cloud`). This is a trial to measure how many contacts a day it gives. Searches started in the app don't use it.
+- The run report now shows where articles were read from and how many contacts came from each licence.
+
 ## Microsoft 365 inboxes can be read
 
 - With mail reading and Microsoft 365 both switched on, "Check now" and the 10-minute schedule now read the Inbox of each connected Microsoft 365 mailbox. Only messages from the last 7 days are read the first time, and nothing in the mailbox is marked as read, moved or deleted.

@@ -32,11 +32,13 @@ from emailmonitor.fetching.api_grammar import CROSSREF_HOST  # noqa: E402
 from emailmonitor.fetching.europepmc import HOSTS as EUROPE_PMC_HOSTS  # noqa: E402
 from emailmonitor.monitor.jev_transport import JEV_HOST  # noqa: E402
 from emailmonitor.reach.provider_hosts import GOOGLE_HOSTS, MICROSOFT_HOSTS  # noqa: E402
+from emailmonitor.sources.pmc_cloud import PMC_CLOUD_HOSTS  # noqa: E402
 
 # Source id -> host set defined by that connector's code.
 SOURCE_HOSTS: dict[str, frozenset[str]] = {
     "europe-pmc": EUROPE_PMC_HOSTS,
     "crossref": frozenset({CROSSREF_HOST}),
+    "pmc-cloud": PMC_CLOUD_HOSTS,
 }
 
 # Service id -> host set defined by that service's code (approved-services.json).

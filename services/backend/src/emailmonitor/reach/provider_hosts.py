@@ -18,4 +18,9 @@ GOOGLE_HOSTS = frozenset({GOOGLE_TOKEN_HOST, GOOGLE_USERINFO_HOST, GOOGLE_GMAIL_
 # Owner-approved service hosts on the proxy allowlist that are not publisher hosts: no
 # tenant may approve one for page fetching. The Jev host is checked against
 # emailmonitor.monitor.jev_transport.JEV_HOST in the tests.
-SERVICE_ONLY_HOSTS = MICROSOFT_HOSTS | GOOGLE_HOSTS | frozenset({"openrouter.ai"})
+SERVICE_ONLY_HOSTS = (
+    MICROSOFT_HOSTS
+    | GOOGLE_HOSTS
+    # Jev, and the PMC Cloud Service (document 111), which has its own gateway.
+    | frozenset({"openrouter.ai", "pmc-oa-opendata.s3.amazonaws.com"})
+)
