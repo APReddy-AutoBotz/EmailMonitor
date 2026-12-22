@@ -38,10 +38,24 @@ from playwright.async_api import Error, Page, Request, Route, async_playwright, 
 
 if TYPE_CHECKING:
     import operator_ui_acceptance as keyboard_helpers
-    from operator_ui_acceptance import Channel, activate, focus, select_index, type_text
+    from operator_ui_acceptance import (
+        Channel,
+        activate,
+        focus,
+        open_screen,
+        select_index,
+        type_text,
+    )
 else:
     import operator_ui_helpers as keyboard_helpers
-    from operator_ui_helpers import Channel, activate, focus, select_index, type_text
+    from operator_ui_helpers import (
+        Channel,
+        activate,
+        focus,
+        open_screen,
+        select_index,
+        type_text,
+    )
 
 
 # WP-CI part 2 (owner decision 2026-12-06). The callback response is fulfilled in
@@ -570,7 +584,7 @@ async def main() -> None:
                 )
             else:
                 checkpoint("source_review")
-                await activate(page, page.get_by_role("button", name="Sources", exact=True))
+                await open_screen(page, "Sources")
                 await expect(
                     page.get_by_role("combobox", name="Synthetic policy profile", exact=True)
                 ).to_have_value("html")
@@ -588,7 +602,7 @@ async def main() -> None:
                 await page.get_by_role("dialog").wait_for(state="hidden")
                 await page.get_by_text("Current synthetic policy", exact=True).wait_for()
                 checkpoint("keyword_plan")
-                await activate(page, page.get_by_role("button", name="New extraction", exact=True))
+                await open_screen(page, "New extraction")
                 await assert_refused_preflight(page, api, setup["initial_organization"])
                 await type_text(
                     page, page.get_by_label("Keyword", exact=True), "Myocardial Infarction"
@@ -618,7 +632,7 @@ async def main() -> None:
                     "link", name="Sign in with configured identity", exact=True
                 ).wait_for()
                 await login()
-                await activate(page, page.get_by_role("button", name="Jobs", exact=True))
+                await open_screen(page, "Jobs")
                 await activate(page, page.get_by_role("button", name="Open job " + job, exact=True))
                 # Initial progress fetch and real scoped SSE update this rendered
                 # status. Repeated global refreshes would overlap seven resource
@@ -629,7 +643,7 @@ async def main() -> None:
                     )
                 await channel.request({"kind": "control", "action": "wait_jobs"})
                 checkpoint("evidence_review")
-                await activate(page, page.get_by_role("button", name="Contacts", exact=True))
+                await open_screen(page, "Contacts")
                 await inspect_contact_article_details(page)
                 await transient_context_journey(page)
                 await activate(
@@ -647,7 +661,7 @@ async def main() -> None:
                 await page.get_by_role("dialog").wait_for(state="hidden")
                 checkpoint("export_preview")
                 export_checkpoint("navigate", None)
-                await activate(page, page.get_by_role("button", name="Exports", exact=True))
+                await open_screen(page, "Exports")
                 for index, format_name in enumerate(("xlsx", "csv")):
                     export_checkpoint("format", format_name)
                     await select_index(page, page.get_by_label(re.compile(r"^Format")), index)
@@ -696,7 +710,7 @@ async def main() -> None:
                 export_checkpoint("verify", None)
                 await channel.request({"kind": "control", "action": "wait_exports"})
                 checkpoint("url_plan")
-                await activate(page, page.get_by_role("button", name="New extraction", exact=True))
+                await open_screen(page, "New extraction")
                 await activate(page, page.get_by_role("button", name="URL", exact=True))
                 await type_text(
                     page,
@@ -725,9 +739,7 @@ async def main() -> None:
                 ).to_have_text(["no contact", "no contact"])
                 if setup.get("retained_reuse") is True:
                     checkpoint("reuse_plan")
-                    await activate(
-                        page, page.get_by_role("button", name="New extraction", exact=True)
-                    )
+                    await open_screen(page, "New extraction")
                     await activate(page, page.get_by_role("button", name="URL", exact=True))
                     await type_text(
                         page,
@@ -802,7 +814,7 @@ async def main() -> None:
             await select_index(page, organization, values.index(setup["other_organization"]))
             await page.get_by_role("heading", name="Synthetic tenant 1", exact=True).wait_for()
             await page.get_by_text(
-                "No jobs yet. Create a bounded extraction plan.", exact=True
+                "No searches yet. Start one to find your first authors.", exact=True
             ).wait_for()
             if controlled_xml:
                 tenant_body = await page.locator("body").inner_text()
@@ -824,7 +836,7 @@ async def main() -> None:
             )
             if denied != 404:
                 raise RuntimeError("Foreign tenant job disclosure was not refused")
-            await activate(page, page.get_by_role("button", name="Sources", exact=True))
+            await open_screen(page, "Sources")
             await page.get_by_text(
                 "Source management unavailable for this role.", exact=True
             ).wait_for()
@@ -832,7 +844,7 @@ async def main() -> None:
                 "button", name="Request synthetic source review", exact=True
             ).count():
                 raise RuntimeError("Viewer source mutation control leaked")
-            await activate(page, page.get_by_role("button", name="Exports", exact=True))
+            await open_screen(page, "Exports")
             await page.get_by_text(
                 "Export capability is not available for this role.", exact=False
             ).wait_for()

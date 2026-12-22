@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 import test_installed_xml_acceptance as harness
+from menu_steps import direct_buttons
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -116,7 +117,7 @@ def test_installed_xml_browser_refuses_ambiguous_input_before_ui(
 
 def test_installed_html_steps_remain_identical_under_separate_branch() -> None:
     source = (ROOT / "scripts/isolation/installed_operator_browser.py").read_text()
-    tree = ast.parse(source)
+    tree = direct_buttons(ast.parse(source))
     branch = next(
         node
         for node in ast.walk(tree)

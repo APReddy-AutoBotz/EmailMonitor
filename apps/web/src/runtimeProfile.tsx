@@ -27,13 +27,13 @@ export async function optionalRuntimeProfile(signal: AbortSignal): Promise<Runti
 }
 
 export function RuntimeProfileNotice({ profile, preflight = false }: { profile?: RuntimeProfile; preflight?: boolean }) {
-  if (!profile) return preflight ? <p role="note">Installed runtime capabilities are unverified. Existing fixture planning remains available; the server must validate the source policy and execution route.</p> : null
-  return <section className="notice" aria-label={preflight ? 'Runtime preflight' : 'Installed runtime capabilities'}>
-    <h4>{preflight ? 'Runtime preflight' : 'Installed runtime capabilities'}</h4>
+  if (!profile) return preflight ? <p role="note">We could not confirm what this version can read. You can still plan a search with the sample pages; the source is checked before anything starts.</p> : null
+  return <section className="notice" aria-label={preflight ? 'Before you start' : 'What this version can read'}>
+    <h4>{preflight ? 'Before you start' : 'What this version can read'}</h4>
     <p>{profile.xml_available
-      ? 'Controlled XML is available in this installed runtime only with a separate, explicitly approved synthetic XML source policy. Runtime availability does not grant source permission.'
-      : 'This installed runtime supports authored HTML fixtures. Controlled XML is unavailable; approving an XML policy does not enable XML execution in this runtime.'}</p>
-    <p>PDF, dynamic browser and live sources are unavailable in this installed runtime. This reference profile is not production-ready.</p>
-    {preflight && <p>Check the current policy in Sources before launch. Server planning and launch checks remain authoritative; review and export permissions are unchanged.</p>}
+      ? 'Built-in sample pages, and sample XML articles once someone approves the sample XML source. That approval is separate: being able to read them does not mean you may.'
+      : 'Built-in sample pages only. It cannot read XML articles, and approving an XML source does not change that.'}</p>
+    <p>It cannot read live PDFs, pages that need a browser, or live websites. It is not ready for real work yet.</p>
+    {preflight && <p>Nothing starts until the source is approved and the plan is checked. What you may review or download stays the same.</p>}
   </section>
 }

@@ -6,6 +6,7 @@ from pathlib import Path
 from uuid import UUID
 
 import pytest
+from menu_steps import direct_buttons
 from operator_ui_protocol import (
     OPERATOR_CORE_FLAGS,
     UI_REQUEST_CAP,
@@ -156,7 +157,7 @@ def test_privacy_bootstrap_is_a_closed_uuid_bound_fixture() -> None:
 
 def test_moved_privacy_sequence_preserves_every_original_statement() -> None:
     source = Path("scripts/isolation/operator_ui_acceptance.py").read_text()
-    tree = ast.parse(source)
+    tree = direct_buttons(ast.parse(source))
     main = next(
         node for node in tree.body if isinstance(node, ast.AsyncFunctionDef) and node.name == "main"
     )
