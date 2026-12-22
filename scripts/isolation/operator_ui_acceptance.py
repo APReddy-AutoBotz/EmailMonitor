@@ -310,7 +310,11 @@ RPC_DEADLINE = 10.0
 # The whole container has 512 MiB. The journey keeps one page and one driver alive for
 # minutes, so each phase first collects unused page memory (a leak would remain) and the
 # driver's own heap is capped. Neither changes a container limit or a browser argument.
-DRIVER_NODE_OPTIONS = "--max-old-space-size=96 --max-semi-space-size=2"
+# The container also has a limit of 128 tasks, and a browser with several renderers comes
+# close to it. A refused thread can end the browser, so the driver keeps one helper thread
+# in each pool instead of four (5 tasks instead of 11).
+DRIVER_NODE_OPTIONS = "--max-old-space-size=96 --max-semi-space-size=2 --v8-pool-size=1"
+DRIVER_THREAD_POOL = "1"
 # While a replay is held, the page loads the outcomes (up to two relayed requests)
 # and is tabbed by keyboard. If this expires, the replay is never delivered and the
 # page can never re-render. Stay below the web client's own 30 s stream abort.
@@ -1909,6 +1913,7 @@ async def main() -> None:
     if manifest != setup.get("assets") or "index.html" not in manifest:
         raise RuntimeError("Immutable built asset manifest mismatch")
     os.environ["NODE_OPTIONS"] = DRIVER_NODE_OPTIONS
+    os.environ["UV_THREADPOOL_SIZE"] = DRIVER_THREAD_POOL
     channel = Channel()
     receiver = asyncio.create_task(channel.read())
     browser_failure_capture = BrowserFailureCapture(receiver, channel)
