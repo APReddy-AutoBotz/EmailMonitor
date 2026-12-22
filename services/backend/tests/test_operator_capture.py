@@ -1230,9 +1230,9 @@ function setup(kind) {
       new E('P','counts'),new E('UL'),new E('P','notice'),
       new E('BUTTON','Create file')]);
   } else {
-    const title=kind === 'suppression' ? 'Suppress observed contact' : 'Stage job deletion';
-    const confirm=kind === 'suppression' ? 'Confirm suppress observed contact' :
-      'Confirm stage job deletion';
+    const title=kind === 'suppression' ? 'Do not contact this person' : 'Delete search for good';
+    const confirm=kind === 'suppression' ? 'Confirm do not contact this person' :
+      'Confirm delete search for good';
     root=new E('DIALOG','',[new E('H2',title),new E('P','synthetic identifier'),
       new E('P','synthetic detail'),new E('DIV','',[new E('BUTTON','Keep unchanged'),
       new E('BUTTON',confirm)])]);

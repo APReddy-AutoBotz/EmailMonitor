@@ -1,6 +1,6 @@
 # 114 — Clearer app: menu, Home and wording
 
-**Status:** Part 1 merged in #188, part 2 merged in #190, part 3 in review, 2026-12-22. Work package WP-3.2, parts 7 to 9 (screens, and one field in the list of searches).
+**Status:** Part 1 merged in #188, part 2 merged in #190, part 3 merged in #193, part 4 in review, 2026-12-22. Work package WP-3.2, parts 7 to 10 (screens, and one field in the list of searches).
 
 The owner found the app confusing and asked what the flow is. A mockup was agreed first, with navy kept as the main colour and deep orange or amber as the second one.
 
@@ -25,6 +25,12 @@ The owner found the app confusing and asked what the flow is. A mockup was agree
 - **Limits that stay on the screen.** An owner or admin approves a campaign before anything is sent; only your own test addresses get email until go-live; "Send one message" sends one message and the rest are not sent by themselves; the app never follows what a message says and does not answer anyone.
 - **Demo.** The demo server returns made-up messages, campaigns and replies, so these pages can be looked at. It cannot send or save.
 
+## Part 4
+
+- **Settings.** Organization and mailboxes, Where we can search, Usage and Activity log are in plain words. The limits sit in a grid. The full source rules moved behind "All rules (technical)"; the text that someone approves still names the version, the allowed steps and how long data is kept.
+- **Where we can search.** Two fields that could never be filled in were removed.
+- **Deleting a search and do not contact.** Both say what happens at once and what cannot be undone. Deleting still says that all files made so far in the organization stop working, and that the data is erased from the server and its backups later, in separate steps.
+
 ## What people still see
 
 - The demo notice and the name of the active organization are on every screen.
@@ -40,7 +46,6 @@ The isolated browser tests open pages with `open_screen`, which uses the keyboar
 
 ## Not done yet
 
-- The inside of Settings and Open access articles.
-- Inside Find authors: the facts about a source, and the panel that deletes a search.
-- Inside the proof dialog: the do-not-contact panel and the other panels below the quoted text.
-- Status words that come from the server, such as "completed partial".
+- The inside of Open access articles.
+- Inside the proof dialog: the panels below the do-not-contact panel, and the technical lines under the quoted text.
+- Status words that come from the server, such as "completed partial", and names of steps in the activity log.

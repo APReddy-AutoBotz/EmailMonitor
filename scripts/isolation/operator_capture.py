@@ -151,9 +151,9 @@ SHAPE = r"""(root, config) => {
         !leaf(root.children[0]) || !leaf(root.children[1]) || !leaf(root.children[2]) ||
         !cleanText(root.children[3]) || !same(child(root.children[3]), ['BUTTON','BUTTON']) ||
         !Array.from(root.children[3].children).every(leaf)) return false;
-    const title = name === 'suppression' ? 'Suppress observed contact' : 'Stage job deletion';
+    const title = name === 'suppression' ? 'Do not contact this person' : 'Delete search for good';
     const confirm = name === 'suppression' ?
-      'Confirm suppress observed contact' : 'Confirm stage job deletion';
+      'Confirm do not contact this person' : 'Confirm delete search for good';
     if (root.children[0].textContent !== title ||
         root.children[3].children[0].textContent !== 'Keep unchanged' ||
         root.children[3].children[1].textContent !== confirm) return false;

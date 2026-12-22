@@ -574,6 +574,17 @@ def get_reply_dashboard(org_id: str, start: str, end: str) -> dict[str, Any]:
     }
 
 
+@app.get("/api/v1/organizations/{org_id}/sending-profile")
+def get_sending_profile(org_id: str) -> dict[str, Any]:
+    return {
+        "legal_name": "Sample Publisher Ltd",
+        "postal_address": "1 Example Street\nSample City",
+        "revision": 1,
+        "live": False,
+        "live_at": None,
+    }
+
+
 @app.get("/api/v1/organizations/{org_id}/digest-settings")
 def get_digest_settings(org_id: str) -> dict[str, Any]:
     return {

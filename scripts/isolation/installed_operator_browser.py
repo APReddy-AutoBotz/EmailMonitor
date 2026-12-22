@@ -587,21 +587,25 @@ async def main() -> None:
                 checkpoint("source_review")
                 await open_screen(page, "Sources")
                 await expect(
-                    page.get_by_role("combobox", name="Synthetic policy profile", exact=True)
+                    page.get_by_role("combobox", name="What the sample source may read", exact=True)
                 ).to_have_value("html")
                 await activate(
                     page,
-                    page.get_by_role("button", name="Request synthetic source review", exact=True),
+                    page.get_by_role(
+                        "button", name="Ask for approval of the sample source", exact=True
+                    ),
                 )
                 await activate(
-                    page, page.get_by_role("button", name="Approve synthetic policy", exact=True)
+                    page, page.get_by_role("button", name="Approve the sample source", exact=True)
                 )
                 await activate(
                     page,
-                    page.get_by_role("button", name="Confirm approve synthetic policy", exact=True),
+                    page.get_by_role(
+                        "button", name="Confirm approve the sample source", exact=True
+                    ),
                 )
                 await page.get_by_role("dialog").wait_for(state="hidden")
-                await page.get_by_text("Current synthetic policy", exact=True).wait_for()
+                await page.get_by_text("Rules for the sample source", exact=True).wait_for()
                 checkpoint("keyword_plan")
                 await open_screen(page, "New extraction")
                 await assert_refused_preflight(page, api, setup["initial_organization"])
@@ -830,11 +834,9 @@ async def main() -> None:
             if denied != 404:
                 raise RuntimeError("Foreign tenant job disclosure was not refused")
             await open_screen(page, "Sources")
-            await page.get_by_text(
-                "Source management unavailable for this role.", exact=True
-            ).wait_for()
+            await page.get_by_text("Your role cannot change sources.", exact=True).wait_for()
             if await page.get_by_role(
-                "button", name="Request synthetic source review", exact=True
+                "button", name="Ask for approval of the sample source", exact=True
             ).count():
                 raise RuntimeError("Viewer source mutation control leaked")
             await open_screen(page, "Exports")

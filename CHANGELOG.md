@@ -7,6 +7,11 @@
 
 - Since images carry a release version, the isolated part that reads live articles refused to start, so live searches could not work on an updated installation. It now accepts the version and still refuses every other application setting.
 
+## Plain words in Settings (WP-3.2)
+
+- Organization and mailboxes, Where we can search, Usage and Activity log use plain words, and so do deleting a search and "Do not contact".
+- What each button does, who may use it and what cannot be undone did not change.
+
 ## Clearer Email and Replies pages (WP-3.2)
 
 - Email has two steps: write a message, then send it to contacts. Choose a search by its topic and tick the people; no more typing IDs.

@@ -9,8 +9,8 @@ export type Mailbox = {
   state: 'needs_secret' | 'needs_check' | 'ready' | 'disabled'; last_check_at: string | null
   last_check: { login?: string; domain?: string; warnings?: string[] } | null; row_version: number; secret_stored: boolean
 }
-const connectors = { imap_smtp: 'IMAP and SMTP (password or app password)', microsoft_graph: 'Microsoft 365 (sign in with Microsoft)', gmail: 'Google Workspace or Gmail (sign in with Google, sending only)' } as const
-const states = { needs_secret: 'Needs password', needs_check: 'Needs check', ready: 'Ready', disabled: 'Disabled' } as const
+const connectors = { imap_smtp: 'Other mail server (with a password)', microsoft_graph: 'Microsoft 365', gmail: 'Google Workspace or Gmail (can only send)' } as const
+const states = { needs_secret: 'Needs password', needs_check: 'Needs check', ready: 'Ready', disabled: 'Switched off' } as const
 const warnings: Record<string, string> = {
   spf_missing: 'No SPF record for the domain.', spf_multiple_records: 'More than one SPF record.', spf_allows_any_sender: 'SPF allows any sender.',
   dmarc_missing: 'No DMARC record.', dmarc_policy_none: 'DMARC policy is "none".', dkim_missing: 'No DKIM key for that selector.',
@@ -109,7 +109,7 @@ function GoogleApp({ c }: { c: Context }) {
   const clients = useResource<OAuthClient[]>(c.scope, '/oauth-clients', c.revision)
   const [form, setForm] = useState({ client_id: '', client_secret: '' }), [problem, setProblem] = useState('')
   return <Load resource={clients}>{list => { const current = list.find(item => item.provider === 'gmail'); return <form aria-label="Google app" onSubmit={event => { event.preventDefault(); setProblem(''); try { const body = googleClientInput(form, current?.revision ?? 0); setForm({ ...form, client_secret: '' }); void c.act('Save Google app', () => c.scope.write('/oauth-clients', body), 'Google app saved. The secret is stored encrypted and will not be shown again.') } catch (error) { setProblem(error instanceof Error ? error.message : String(error)) } }}>
-    <p>{current ? <>Google app: client ID {current.client_id}{current.secret_stored ? ', secret stored' : ''}.</> : 'No Google app yet. Create an OAuth client in your own Google Cloud project with the redirect URI shown in the install guide, then enter it here. Gmail mailboxes only send; they are never read.'}</p>
+    <p>{current ? <>Google app: client ID {current.client_id}{current.secret_stored ? ', secret stored' : ''}.</> : 'No Google app yet. To use Gmail, create an OAuth client in your own Google Cloud project, as the install guide shows, and enter it here. Gmail mailboxes only send; they are never read.'}</p>
     {problem && <p role="alert" className="error">{problem}</p>}
     <label>OAuth client ID<input value={form.client_id} maxLength={200} onChange={event => setForm({ ...form, client_id: event.target.value })} /></label>
     <label>Client secret<input type="password" autoComplete="new-password" value={form.client_secret} maxLength={1000} onChange={event => setForm({ ...form, client_secret: event.target.value })} /></label>
@@ -120,7 +120,7 @@ function MicrosoftApp({ c }: { c: Context }) {
   const clients = useResource<OAuthClient[]>(c.scope, '/oauth-clients', c.revision)
   const [form, setForm] = useState<OAuthClientForm>({ client_id: '', directory: '', client_secret: '' }), [problem, setProblem] = useState('')
   return <Load resource={clients}>{list => { const current = list.find(item => item.provider === 'microsoft_graph'); return <form aria-label="Microsoft 365 app" onSubmit={event => { event.preventDefault(); setProblem(''); try { const body = oauthClientInput(form, current?.revision ?? 0); setForm({ ...form, client_secret: '' }); void c.act('Save Microsoft 365 app', () => c.scope.write('/oauth-clients', body), 'Microsoft 365 app saved. The secret is stored encrypted and will not be shown again.') } catch (error) { setProblem(error instanceof Error ? error.message : String(error)) } }}>
-    <p>{current ? <>Microsoft 365 app: client ID {current.client_id}, directory {current.directory}{current.secret_stored ? ', secret stored' : ''}.</> : 'No Microsoft 365 app yet. Register one in Microsoft Entra with the redirect URI shown in the install guide, then enter it here.'}</p>
+    <p>{current ? <>Microsoft 365 app: client ID {current.client_id}, directory {current.directory}{current.secret_stored ? ', secret stored' : ''}.</> : 'No Microsoft 365 app yet. To use Microsoft 365, register an app in Microsoft Entra, as the install guide shows, and enter it here.'}</p>
     {problem && <p role="alert" className="error">{problem}</p>}
     <label>Application (client) ID<input value={form.client_id} maxLength={200} onChange={event => setForm({ ...form, client_id: event.target.value })} /></label>
     <label>Directory (tenant) ID or domain<input value={form.directory} maxLength={64} placeholder="organizations" onChange={event => setForm({ ...form, directory: event.target.value })} /></label>
@@ -134,15 +134,15 @@ function Row({ c, row, manager, schedule, scheduler }: { c: Context; row: Mailbo
   const guarded = (work: () => unknown) => { setProblem(''); try { void work() } catch (error) { setProblem(error instanceof Error ? error.message : String(error)) } }
   return <tr>
     <td>{row.address}</td><td>{connectors[row.connector]}</td><td>{states[row.state]}</td>
-    <td>{row.last_check_at ? <><Time value={row.last_check_at} zone={c.zone} />: login {row.last_check?.login ?? 'not run'}{row.last_check?.warnings?.length ? <ul>{row.last_check.warnings.map(code => <li key={code} className="warning">{warnings[code] ?? code}</li>)}</ul> : ' and no DNS warnings'}</> : 'Not checked'}</td>
+    <td>{row.last_check_at ? <><Time value={row.last_check_at} zone={c.zone} />: sign-in {row.last_check?.login ?? 'not tested'}{row.last_check?.warnings?.length ? <ul>{row.last_check.warnings.map(code => <li key={code} className="warning">{warnings[code] ?? code}</li>)}</ul> : ', no warnings'}</> : 'Not checked yet'}</td>
     <td><Automatic c={c} row={row} schedule={schedule} manager={scheduler} /></td>
     <td>{problem && <p role="alert" className="error">{problem}</p>}{manager && row.state !== 'disabled' && <>
       {row.connector === 'imap_smtp' && <label>Password or app password<input type="password" autoComplete="new-password" value={secret} onChange={event => setSecret(event.target.value)} /><button type="button" onClick={() => guarded(() => { const typed = secret; setSecret(''); return storeSecret(c, row, typed) })}>Store</button></label>}
       {row.connector === 'microsoft_graph' && <button type="button" onClick={() => { setProblem(''); startMicrosoftSignIn(c, row).catch(error => setProblem(error instanceof Error ? error.message : String(error))) }}>Sign in with Microsoft</button>}
       {row.connector === 'gmail' && <button type="button" onClick={() => { setProblem(''); startGoogleSignIn(c, row).catch(error => setProblem(error instanceof Error ? error.message : String(error))) }}>Sign in with Google</button>}
-      <label>DKIM selector<input value={selector} maxLength={63} onChange={event => setSelector(event.target.value)} /></label>
-      <button type="button" onClick={() => guarded(() => checkMailbox(c, row, selector))}>Run check</button>
-      <button type="button" className="danger" onClick={() => c.confirm('Disable mailbox', `Disable ${row.address}. It cannot be used again; add it again to reconnect.`, () => c.scope.write(`/mailboxes/${uid(row.id)}/disable`, { expected_revision: row.row_version }))}>Disable</button>
+      <label>DKIM selector (from your mail provider)<input value={selector} maxLength={63} onChange={event => setSelector(event.target.value)} /></label>
+      <button type="button" onClick={() => guarded(() => checkMailbox(c, row, selector))}>Check mailbox</button>
+      <button type="button" className="danger" onClick={() => c.confirm('Switch off mailbox', `Switch off ${row.address}. To use it again, you must add it again.`, () => c.scope.write(`/mailboxes/${uid(row.id)}/disable`, { expected_revision: row.row_version }))}>Switch off</button>
     </>}</td>
   </tr>
 }
@@ -157,9 +157,9 @@ export function Mailboxes({ context: c }: { context: Context }) {
   const guarded = (work: () => unknown) => { setProblem(''); try { void work() } catch (error) { setProblem(error instanceof Error ? error.message : String(error)) } }
   const set = (key: keyof MailboxForm) => (event: { target: { value: string } }) => setForm(previous => ({ ...previous, [key]: event.target.value }))
   return <section className="mailboxes" aria-labelledby="mailboxes-title"><h4 id="mailboxes-title">Journals and mailboxes</h4>
-    <p>Each journal sends from and monitors its own mailboxes. Passwords are stored encrypted for this organization and are never shown again. The check logs in without sending anything and looks up SPF, DKIM and DMARC for the sending domain. Automatic checks read and sort new mail on a timer; they are off until an owner or admin turns them on.</p>
+    <p>Each journal sends from its own mailboxes and reads the replies there. Passwords are stored encrypted and never shown again. “Check mailbox” signs in and looks at the settings that keep your email out of spam (SPF, DKIM and DMARC). It sends nothing. Automatic checks read new mail on a timer. They are off until an owner or admin turns them on.</p>
     {problem && <p role="alert" className="error">{problem}</p>}
-    <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide mailboxes' : 'Show mailboxes'}</button>
+    <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Close mailboxes' : 'Show mailboxes'}</button>
     {open && <>
       {manager && <MicrosoftApp c={c} />}
       {manager && <GoogleApp c={c} />}
@@ -174,7 +174,7 @@ export function Mailboxes({ context: c }: { context: Context }) {
         </div>}
         {!list.length && <Empty>No journals yet.</Empty>}
       </>}</Load>
-      <Load resource={schedules}>{plans => <Load resource={rows}>{data => data.length ? <table><caption>Mailboxes for this organization</caption><thead><tr><th>Address</th><th>Connection</th><th>State</th><th>Last check</th><th>Automatic checks</th><th>Action</th></tr></thead><tbody>{data.map(row => { const schedule = plans.find(p => p.mailbox_id === row.id); return <Row key={row.id + row.row_version + '/' + (schedule?.revision ?? 0)} c={c} row={row} manager={manager} schedule={schedule} scheduler={scheduler} /> })}</tbody></table> : <Empty>No mailboxes yet.</Empty>}</Load>}</Load>
+      <Load resource={schedules}>{plans => <Load resource={rows}>{data => data.length ? <table><caption>Mailboxes for this organization</caption><thead><tr><th>Address</th><th>Connection</th><th>Status</th><th>Last check</th><th>Automatic checks</th><th>Action</th></tr></thead><tbody>{data.map(row => { const schedule = plans.find(p => p.mailbox_id === row.id); return <Row key={row.id + row.row_version + '/' + (schedule?.revision ?? 0)} c={c} row={row} manager={manager} schedule={schedule} scheduler={scheduler} /> })}</tbody></table> : <Empty>No mailboxes yet.</Empty>}</Load>}</Load>
     </>}
   </section>
 }

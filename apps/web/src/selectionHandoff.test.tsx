@@ -29,8 +29,8 @@ describe('accepted selection handoff', () => {
     expect(options).toMatchObject({ job_id: job, item_id: item, paper_doi: selection.paper, query: selection.query, author_target: 'corresponding', article_outcome_presence: 'observed_candidate', include_unresolved: false })
     expect(options).not.toHaveProperty('cursor')
     expect(options).not.toHaveProperty('preview')
-    expect(selectionSummary(options)).toContain('Accepted contacts')
-    expect(selectionSummary(options)).toContain('Outcome-only')
+    expect(selectionSummary(options)).toContain('Confirmed contacts')
+    expect(selectionSummary(options)).toContain('does not change the contacts')
   })
   it.each(['needs_review', 'unmatched', 'rejected', ''])('refuses direct export of state %s', state => {
     expect(selectionExport({ ...selection, state })).toBeUndefined()
@@ -43,7 +43,7 @@ describe('accepted selection handoff', () => {
     const options = selectionExport({ job: '', state: 'accepted', query: '', target: 'all' })!
     expect(options.job_id).toBeNull()
     expect(options.include_unresolved).toBe(false)
-    expect(selectionSummary(options)).toContain('all authorized jobs')
+    expect(selectionSummary(options)).toContain('Search: all')
   })
   it.each(['all', 'first', 'corresponding'])('preserves author selector %s', target => {
     expect(selectionExport({ ...selection, state: 'accepted', target })!.author_target).toBe(target)

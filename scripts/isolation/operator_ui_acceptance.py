@@ -606,9 +606,9 @@ async def deletion_open_confirmation(
             pass  # Observation cannot replace the original assertion failure.
         raise
     mark(phases[3])
-    await expect(confirmation).to_contain_text("all existing exports in this organization")
+    await expect(confirmation).to_contain_text("files made so far in this organization")
     mark(phases[4])
-    await expect(confirmation).to_contain_text("Physical purge")
+    await expect(confirmation).to_contain_text("erased from the server")
     if os.environ.get("EM_OPERATOR_CAPTURE") == "1" and not commit:
         await capture_business(page, "deletion")
     return confirmation
@@ -638,12 +638,12 @@ async def deletion_receipt_snapshot(page: Page) -> JobDeletionReceiptState:
     try:
         result = await asyncio.wait_for(
             page.evaluate("""() => {
-                const region = document.querySelector('section[aria-label="Job deletion"]');
+                const region = document.querySelector('section[aria-label="Delete search"]');
                 if (!region) return 'region_absent';
                 const text = region.textContent || '';
-                if (text.includes('Verified deletion receipt:'))
-                    return text.includes(' is fenced.') ? 'verified_fenced' : 'verified_other';
-                if (text.includes('A deletion request was submitted. Its outcome is unverified'))
+                if (text.includes('Deletion recorded. Receipt:'))
+                    return text.includes(' is blocked.') ? 'verified_fenced' : 'verified_other';
+                if (text.includes('The request was sent, but we do not know yet whether it worked'))
                     return 'submitted_unverified';
                 if (region.querySelector('select')) return 'awaiting_submission';
                 return 'other';
@@ -673,11 +673,11 @@ async def deletion_receipt_checks(
     """Keep the original assertions and observe only after their failure."""
     try:
         mark("receipt_verified")
-        await expect(deletion).to_contain_text("Verified deletion receipt:")
+        await expect(deletion).to_contain_text("Deletion recorded. Receipt:")
         mark("receipt_fenced")
-        await expect(deletion).to_contain_text("is fenced")
+        await expect(deletion).to_contain_text("is blocked")
         mark("receipt_no_purge")
-        await expect(deletion).to_contain_text("No physical purge was requested")
+        await expect(deletion).to_contain_text("Nothing is erased from the server")
     except Exception:
         try:
             observe(await deletion_receipt_snapshot(page))
@@ -1012,7 +1012,7 @@ async def select_index(page: Page, target: Locator, index: int) -> None:
 
 def suppression_reason(page: Page) -> Locator:
     # A wrapping select label includes its option text in Playwright's label matcher.
-    return page.get_by_label(re.compile(r"^Suppression reason"))
+    return page.get_by_label(re.compile(r"^Reason for blocking"))
 
 
 def suppression_address_cells(table: Locator, address: str) -> Locator:
@@ -2209,9 +2209,7 @@ async def main() -> None:
                         page,
                         page.get_by_role("button", name="Check the proof", exact=True).first,
                     )
-                    action = page.get_by_role(
-                        "button", name="Review contact suppression", exact=True
-                    )
+                    action = page.get_by_role("button", name="Block this address", exact=True)
                     suppression_phase = (
                         "choose_reason_confirm" if commit else "choose_reason_cancel"
                     )
@@ -2231,7 +2229,7 @@ async def main() -> None:
                         page,
                         page.get_by_role(
                             "button",
-                            name="Confirm suppress observed contact"
+                            name="Confirm do not contact this person"
                             if commit
                             else "Keep unchanged",
                             exact=True,
@@ -2262,14 +2260,14 @@ async def main() -> None:
                     page.get_by_role("button", name="Open search " + actual_job, exact=True),
                     mark_deletion,
                 )
-                deletion = page.get_by_role("region", name="Job deletion", exact=True)
+                deletion = page.get_by_role("region", name="Delete search", exact=True)
                 for commit in (False, True):
-                    action = deletion.get_by_role("button", name="Review job deletion", exact=True)
+                    action = deletion.get_by_role("button", name="Delete this search", exact=True)
                     if not commit:
                         deletion_phase = "choose_reason"
                         await expect(action).to_be_disabled()
                         await select_index(
-                            page, page.get_by_label(re.compile(r"^Deletion reason")), 2
+                            page, page.get_by_label(re.compile(r"^Reason for deleting")), 2
                         )
                     confirmation = await deletion_open_confirmation(
                         page, action, actual_job, commit, mark_deletion, observe_deletion_dialog
@@ -2277,7 +2275,7 @@ async def main() -> None:
                     deletion_phase = "confirm_focus" if commit else "cancel_confirmation"
                     deletion_target = confirmation.get_by_role(
                         "button",
-                        name="Confirm stage job deletion" if commit else "Keep unchanged",
+                        name="Confirm delete search for good" if commit else "Keep unchanged",
                         exact=True,
                     )
                     await focus(page, deletion_target)
@@ -2376,16 +2374,20 @@ async def main() -> None:
                 )
                 checkpoint("source_review")
                 await open_screen(page, "Sources")
-                profile = page.get_by_role("combobox", name="Synthetic policy profile", exact=True)
+                profile = page.get_by_role(
+                    "combobox", name="What the sample source may read", exact=True
+                )
                 await expect(profile).to_have_value("html")
                 await select_index(page, profile, 2)
                 await expect(profile).to_have_value("html_browser")
                 await activate(
                     page,
-                    page.get_by_role("button", name="Request synthetic source review", exact=True),
+                    page.get_by_role(
+                        "button", name="Ask for approval of the sample source", exact=True
+                    ),
                 )
                 await page.get_by_role(
-                    "button", name="Approve synthetic policy", exact=True
+                    "button", name="Approve the sample source", exact=True
                 ).wait_for()
                 # Changing an unsubmitted proposal must not alter the pending record
                 # that the separate approval dialog actually authorizes.
@@ -2393,7 +2395,7 @@ async def main() -> None:
                 await expect(profile).to_have_value("html")
                 await activate(
                     page,
-                    page.get_by_role("button", name="Approve synthetic policy", exact=True),
+                    page.get_by_role("button", name="Approve the sample source", exact=True),
                 )
                 dialog = page.get_by_role("dialog")
                 await expect(dialog).to_contain_text("version 1, revision 1")
@@ -2403,7 +2405,9 @@ async def main() -> None:
                 )
                 await activate(
                     page,
-                    page.get_by_role("button", name="Confirm approve synthetic policy", exact=True),
+                    page.get_by_role(
+                        "button", name="Confirm approve the sample source", exact=True
+                    ),
                 )
                 await dialog.wait_for(state="hidden")
                 checkpoint("url_plan")
@@ -2534,20 +2538,20 @@ async def main() -> None:
                 if any(address in body for address in browser_expected_addresses):
                     raise RuntimeError("Browser contacts survived tenant switch")
                 await open_screen(page, "Sources")
+                await page.get_by_text("Your role cannot change sources.", exact=True).wait_for()
                 await page.get_by_text(
-                    "Source management unavailable for this role.", exact=True
-                ).wait_for()
-                await page.get_by_text(
-                    "Approval needed. No current source policy.", exact=True
+                    "Not approved yet. Someone must ask for approval first.", exact=True
                 ).wait_for()
                 await expect(
-                    page.get_by_role("combobox", name="Synthetic policy profile", exact=True)
+                    page.get_by_role("combobox", name="What the sample source may read", exact=True)
                 ).to_have_count(0)
                 await expect(
-                    page.get_by_role("button", name="Request synthetic source review", exact=True)
+                    page.get_by_role(
+                        "button", name="Ask for approval of the sample source", exact=True
+                    )
                 ).to_have_count(0)
                 await expect(
-                    page.get_by_role("button", name="Approve synthetic policy", exact=True)
+                    page.get_by_role("button", name="Approve the sample source", exact=True)
                 ).to_have_count(0)
                 await open_screen(page, "Exports")
                 await page.get_by_text(
@@ -2600,23 +2604,27 @@ async def main() -> None:
                 )
                 checkpoint("source_review")
                 await open_screen(page, "Sources")
-                profile = page.get_by_role("combobox", name="Synthetic policy profile", exact=True)
+                profile = page.get_by_role(
+                    "combobox", name="What the sample source may read", exact=True
+                )
                 await expect(profile).to_have_value("html")
                 await select_index(page, profile, 1)
                 await expect(profile).to_have_value("xml")
                 await activate(
                     page,
-                    page.get_by_role("button", name="Request synthetic source review", exact=True),
+                    page.get_by_role(
+                        "button", name="Ask for approval of the sample source", exact=True
+                    ),
                 )
                 await page.get_by_role(
-                    "button", name="Approve synthetic policy", exact=True
+                    "button", name="Approve the sample source", exact=True
                 ).wait_for()
                 # Changing an unsubmitted proposal must not alter the pending record
                 # that the separate approval dialog actually authorizes.
                 await select_index(page, profile, 0)
                 await expect(profile).to_have_value("html")
                 await activate(
-                    page, page.get_by_role("button", name="Approve synthetic policy", exact=True)
+                    page, page.get_by_role("button", name="Approve the sample source", exact=True)
                 )
                 dialog = page.get_by_role("dialog")
                 await expect(dialog).to_contain_text("version 1, revision 1")
@@ -2626,7 +2634,9 @@ async def main() -> None:
                 )
                 await activate(
                     page,
-                    page.get_by_role("button", name="Confirm approve synthetic policy", exact=True),
+                    page.get_by_role(
+                        "button", name="Confirm approve the sample source", exact=True
+                    ),
                 )
                 await dialog.wait_for(state="hidden")
                 checkpoint("url_plan" if direct_url else "keyword_plan")
@@ -2744,20 +2754,20 @@ async def main() -> None:
                 if any(address in body for address in ("Second@example.org", "beta@example.org")):
                     raise RuntimeError("Provider contacts survived tenant switch")
                 await open_screen(page, "Sources")
+                await page.get_by_text("Your role cannot change sources.", exact=True).wait_for()
                 await page.get_by_text(
-                    "Source management unavailable for this role.", exact=True
-                ).wait_for()
-                await page.get_by_text(
-                    "Approval needed. No current source policy.", exact=True
+                    "Not approved yet. Someone must ask for approval first.", exact=True
                 ).wait_for()
                 await expect(
-                    page.get_by_role("combobox", name="Synthetic policy profile", exact=True)
+                    page.get_by_role("combobox", name="What the sample source may read", exact=True)
                 ).to_have_count(0)
                 await expect(
-                    page.get_by_role("button", name="Request synthetic source review", exact=True)
+                    page.get_by_role(
+                        "button", name="Ask for approval of the sample source", exact=True
+                    )
                 ).to_have_count(0)
                 await expect(
-                    page.get_by_role("button", name="Approve synthetic policy", exact=True)
+                    page.get_by_role("button", name="Approve the sample source", exact=True)
                 ).to_have_count(0)
                 await open_screen(page, "Exports")
                 await page.get_by_text(
@@ -2803,20 +2813,25 @@ async def main() -> None:
             # Every action below is activated or entered through keyboard events.
             await open_screen(page, "Sources")
             await expect(
-                page.get_by_role("combobox", name="Synthetic policy profile", exact=True)
+                page.get_by_role("combobox", name="What the sample source may read", exact=True)
             ).to_have_value("html")
             await activate(
-                page, page.get_by_role("button", name="Request synthetic source review", exact=True)
+                page,
+                page.get_by_role(
+                    "button", name="Ask for approval of the sample source", exact=True
+                ),
             )
-            await page.get_by_role("button", name="Approve synthetic policy", exact=True).wait_for()
+            await page.get_by_role(
+                "button", name="Approve the sample source", exact=True
+            ).wait_for()
             await activate(
-                page, page.get_by_role("button", name="Approve synthetic policy", exact=True)
+                page, page.get_by_role("button", name="Approve the sample source", exact=True)
             )
             await activate(
                 page,
-                page.get_by_role("button", name="Confirm approve synthetic policy", exact=True),
+                page.get_by_role("button", name="Confirm approve the sample source", exact=True),
             )
-            await page.get_by_text("Current synthetic policy", exact=True).wait_for()
+            await page.get_by_text("Rules for the sample source", exact=True).wait_for()
             checkpoint("keyword_plan")
             await open_screen(page, "New extraction")
             source_select = page.get_by_label(re.compile(r"^SourceChoose a source"))
@@ -3106,29 +3121,27 @@ async def main() -> None:
             checkpoint("metadata_screens")
             await page.request_gc()
             await open_screen(page, "Usage")
-            await page.get_by_role("heading", name="Observed usage metadata", exact=True).wait_for()
-            await page.get_by_text(
-                "Fixture-probe quota has not been initialized.", exact=True
-            ).wait_for()
+            await page.get_by_role("heading", name="Work done so far", exact=True).wait_for()
+            await page.get_by_text("No connection tests yet.", exact=True).wait_for()
             await open_screen(page, "Audit")
-            await page.get_by_role("table", name="Authorized audit metadata").wait_for()
+            await page.get_by_role("table", name="Who did what").wait_for()
             await open_screen(page, "Settings")
-            await page.get_by_role("table", name="Current organization members").wait_for()
-            await page.get_by_role(
-                "heading", name="Synthetic allowances and branding", exact=True
-            ).wait_for()
+            await page.get_by_role("table", name="People in this organization").wait_for()
+            await page.get_by_role("heading", name="Limits and look", exact=True).wait_for()
             await type_text(
                 page,
-                page.get_by_label("Workspace label", exact=True),
+                page.get_by_label("Label shown on every page", exact=True),
                 "Keyboard authored workspace",
             )
-            await type_text(page, page.get_by_label("Literal accent color", exact=True), "#123456")
+            await type_text(
+                page, page.get_by_label("Label colour (such as #c2410c)", exact=True), "#123456"
+            )
             await activate(
-                page, page.get_by_role("button", name="Save synthetic configuration", exact=True)
+                page, page.get_by_role("button", name="Save limits and look", exact=True)
             )
             await activate(
                 page,
-                page.get_by_role("button", name="Confirm save synthetic configuration", exact=True),
+                page.get_by_role("button", name="Confirm save limits and look", exact=True),
             )
             await page.get_by_role("dialog").wait_for(state="hidden")
             await page.get_by_text("Keyboard authored workspace", exact=True).wait_for()
@@ -3343,10 +3356,10 @@ async def main() -> None:
                 raise RuntimeError("Late previous-tenant response survived switch")
             await open_screen(page, "Settings")
             await page.get_by_text(
-                "Current owner authority is required to change configuration.", exact=True
+                "Only an owner can change these settings.", exact=True
             ).wait_for()
             if await page.get_by_role(
-                "button", name="Save synthetic configuration", exact=True
+                "button", name="Save limits and look", exact=True
             ).is_enabled():
                 raise RuntimeError("Read-only tenant configuration edit was enabled")
             if "Keyboard authored workspace" in await page.locator("body").inner_text():

@@ -21,7 +21,7 @@ export function selectionExport(value: ContactFilters): ExportOptions | undefine
   return { ...initialExport, ...(value.source ? { source_id: value.source as ResultSource } : {}), ...(value.journal ? { journal_id: value.journal } : {}), job_id: value.job || null, item_id: value.item || undefined, paper_doi: value.paper || undefined, author_target: value.target as ExportOptions['author_target'], query: value.query, article_outcome_presence: value.presence === 'all' ? undefined : value.presence }
 }
 export function selectionSummary(value: ExportOptions): string {
-  return `Accepted contacts; source: ${value.source_id || 'all currently authorized sources'}; ${value.journal_id ? 'searches for one journal; ' : ''}job: ${value.job_id || 'all authorized jobs'}; article: ${value.item_id || 'all matching articles'}; paper: ${value.paper_doi || 'all observed papers'}; author role: ${value.author_target}; literal text: ${value.query || '(none)'}. Outcome-only candidate presence: ${value.article_outcome_presence || 'all'}.`
+  return `Confirmed contacts. Source: ${value.source_id || 'all'}. ${value.journal_id ? 'Searches for one journal only. ' : ''}Search: ${value.job_id || 'all'}. Article: ${value.item_id || 'all'}. DOI: ${value.paper_doi || 'any'}. Author role: ${value.author_target}. With this text: ${value.query || 'any'}. Articles to show: ${(value.article_outcome_presence || 'all').replaceAll('_', ' ')} (this does not change the contacts).`
 }
 // Monotonic ownership prevents a late A response after edits A → B → A.
 export class PreviewGeneration {

@@ -22,12 +22,12 @@ describe('usage alert', () => {
     expect(renderToStaticMarkup(<UsageAlertBanner usage={counts(100, 0, 5000)} />)).toBe('')
     const near = renderToStaticMarkup(<UsageAlertBanner usage={counts(4100, 150, 5000)} />)
     expect(near).toContain('role="status"')
-    expect(near).toContain('85% of the monthly article-resolution allowance is used (4,250 of 5,000 units)')
+    expect(near).toContain('85% of the articles for this month are used (4,250 of 5,000 articles)')
     expect(near).toContain('2027-01-01')
     const used = renderToStaticMarkup(<UsageAlertBanner usage={counts(5000, 0, 5000)} />)
     expect(used).toContain('role="alert"')
-    expect(used).toContain('used up (5,000 of 5,000 units)')
-    expect(renderToStaticMarkup(<UsageAlertBanner usage={counts(0, 0, 0)} />)).toContain('no monthly article-resolution allowance')
+    expect(used).toContain('reached its limit of articles for this month (5,000 of 5,000 articles)')
+    expect(renderToStaticMarkup(<UsageAlertBanner usage={counts(0, 0, 0)} />)).toContain('monthly limit is 0')
   })
   it('shows nothing while the counts load', () => {
     const c = { scope: new ApiScope('00000000-0000-4000-8000-000000000001', 'synthetic-only'), can: () => true, revision: 0 } as unknown as Context

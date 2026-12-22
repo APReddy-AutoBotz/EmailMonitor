@@ -5,6 +5,7 @@ import { Time, uid, type Context, type Resource } from './ui'
 
 type Reason = 'privacy_request' | 'owner_request'
 export type DeletionReceipt = { organization_id: string; id: string; job_id: string; reason: Reason | 'retention_expired'; stage: 'fenced' | 'purged'; created_at: string; purged_at: string | null; backup_replay_required: true }
+const reasons = { privacy_request: 'Someone asked us to delete their data', owner_request: 'We no longer want this search', retention_expired: 'Kept as long as allowed' } as const
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export function deletionJob(context: Context, resource: Resource<Job>, id: string): Job | undefined {
   const job = resource.data
@@ -18,20 +19,20 @@ export function deletionReceipt(value: unknown, organization: string, job: strin
 }
 export function confirmJobDeletion(context: Context, resource: Resource<Job>, id: string, reason: string, attempted: () => void, received: (receipt: DeletionReceipt) => void) {
   const job = deletionJob(context, resource, id)
-  if (!job) throw new ApiError(409, 'Refresh the selected job and current owner permission before staging deletion.')
-  if (!['privacy_request', 'owner_request'].includes(reason)) throw new ApiError(422, 'Choose an explicit deletion reason.')
+  if (!job) throw new ApiError(409, 'Only an owner can delete a search. Load the search again first.')
+  if (!['privacy_request', 'owner_request'].includes(reason)) throw new ApiError(422, 'Choose a reason.')
   const captured = { ...job }, organization = context.scope.organization, selectedReason = reason as Reason
   let submitted = false
-  context.confirm('Stage job deletion', `Stage deletion for job ${id} only. Reason: ${selectedReason.replaceAll('_', ' ')}. The server fences its work and retained data immediately and invalidates all existing exports in this organization, including exports from other jobs. This is not cancellation or an undoable review action. Physical purge and backup tombstone replay are separate operations; this screen does not perform them.`, async () => {
-    if (submitted) throw new ApiError(409, 'This confirmation has already submitted a request. Verify its outcome before retrying.')
-    if (context.scope.closed || !context.can('organization.lifecycle')) throw new ApiError(403, 'Current owner permission is unavailable.')
+  context.confirm('Delete search for good', `Delete search ${id}. Reason: ${reasons[selectedReason].toLowerCase()}. This cannot be undone. The search and its contacts are blocked at once. All files made so far in this organization stop working, also files from other searches. The data is erased from the server and from backups later, in separate steps that this page does not do.`, async () => {
+    if (submitted) throw new ApiError(409, 'The request was already sent. Check what happened before you try again.')
+    if (context.scope.closed || !context.can('organization.lifecycle')) throw new ApiError(403, 'Only an owner can delete a search.')
     const current = await context.scope.request<Job>('/jobs/' + uid(id))
-    if (context.scope.closed || context.scope.organization !== organization || !context.can('organization.lifecycle') || !current || current.id !== id || current.kind !== captured.kind || current.row_version !== captured.row_version || current.generation !== captured.generation || current.state !== captured.state) throw new ApiError(409, 'The selected job changed. Refresh and confirm again.')
-    if (submitted) throw new ApiError(409, 'This confirmation has already submitted a request.')
+    if (context.scope.closed || context.scope.organization !== organization || !context.can('organization.lifecycle') || !current || current.id !== id || current.kind !== captured.kind || current.row_version !== captured.row_version || current.generation !== captured.generation || current.state !== captured.state) throw new ApiError(409, 'The search changed. Load it again, then confirm again.')
+    if (submitted) throw new ApiError(409, 'The request was already sent.')
     submitted = true; attempted()
     const value = await context.scope.write<unknown>('/privacy/deletions', { job_id: id, reason: selectedReason })
     const receipt = deletionReceipt(value, organization, id)
-    if (context.scope.closed || !receipt) throw new ApiError(0, 'Deletion outcome could not be verified. Do not resubmit without checking current state.')
+    if (context.scope.closed || !receipt) throw new ApiError(0, 'We could not confirm the deletion. Check the search before you try again.')
     received(receipt)
   })
 }
@@ -41,12 +42,12 @@ export function JobDeletion({ context, resource, id }: { context: Context; resou
   const reason = selection?.owner === owner ? selection.reason : '', error = failure?.owner === owner ? failure.error : undefined, attempted = submission?.owner === owner, receipt = attempted ? submission.receipt : undefined
   if (!context.can('organization.lifecycle') || context.scope.closed) return null
   const current = deletionJob(context, resource, id)
-  return <section aria-label="Job deletion"><h4>Stage deletion of this job</h4>
-    <p>Owner-only staging immediately fences this job and invalidates all existing exports in this organization. Physical purge and backup tombstone replay remain separate; this screen does not perform physical purge or erase backups.</p>
-    {receipt ? <div role="status"><p>Verified deletion receipt: {receipt.id}. Job {receipt.job_id} is {receipt.stage}. Reason: {receipt.reason.replaceAll('_', ' ')}.</p><p>Recorded <Time value={receipt.created_at} zone={context.zone} />. Backup tombstone replay remains required. No physical purge was requested by this screen.</p></div> : attempted ? <p role="status">A deletion request was submitted. Its outcome is unverified here; do not automatically retry. Verify current state using the supported lifecycle runbook.</p> : <>
-      {!current && <p role="status">A current readable extraction job is required.</p>}
-      <label>Deletion reason<select value={reason} onChange={event => { setSelection({ owner, reason: event.target.value }); setFailure(undefined) }}><option value="">Choose a reason</option><option value="privacy_request">Privacy request</option><option value="owner_request">Owner request</option></select></label>
-      <button disabled={!current || !reason} onClick={() => { try { confirmJobDeletion(context, resource, id, reason, () => setSubmission({ owner }), receipt => setSubmission({ owner, receipt })) } catch (failure) { setFailure({ owner, error: errorMessage(failure) }) } }}>Review job deletion</button>
+  return <section aria-label="Delete search"><h4>Delete this search</h4>
+    <p>Only an owner can do this. The search and its contacts are blocked at once, and all files made so far in this organization stop working. The data is erased from the server and from backups later, in separate steps.</p>
+    {receipt ? <div role="status"><p>Deletion recorded. Receipt: {receipt.id}. Search {receipt.job_id} is {receipt.stage === 'purged' ? 'erased' : 'blocked'}. Reason: {reasons[receipt.reason].toLowerCase()}.</p><p>Recorded <Time value={receipt.created_at} zone={context.zone} />. Nothing is erased from the server or its backups yet.</p></div> : attempted ? <p role="status">The request was sent, but we do not know yet whether it worked. Do not send it again. Load the search again, or ask the person who runs this server.</p> : <>
+      {!current && <p role="status">We cannot delete this search until it is fully loaded.</p>}
+      <label>Reason for deleting<select value={reason} onChange={event => { setSelection({ owner, reason: event.target.value }); setFailure(undefined) }}><option value="">Choose a reason</option><option value="privacy_request">{reasons.privacy_request}</option><option value="owner_request">{reasons.owner_request}</option></select></label>
+      <button disabled={!current || !reason} onClick={() => { try { confirmJobDeletion(context, resource, id, reason, () => setSubmission({ owner }), receipt => setSubmission({ owner, receipt })) } catch (failure) { setFailure({ owner, error: errorMessage(failure) }) } }}>Delete this search</button>
     </>}{error && <p role="alert">{error}</p>}
   </section>
 }

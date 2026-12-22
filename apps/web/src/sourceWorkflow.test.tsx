@@ -34,7 +34,7 @@ describe('connected source selector requests', () => {
   })
   it('shows explicit source in export summary without carrying preview authorization', () => {
     const html = renderToStaticMarkup(<Exports context={context()} selection={filters} />)
-    expect(html).toContain('source: synthetic-publisher')
+    expect(html).toContain('Source: synthetic-publisher')
     expect(html).toContain('value="synthetic-publisher" selected=""')
     expect(html).toContain('Count contacts for this file')
     expect(html).not.toContain('Create file')
@@ -50,7 +50,7 @@ describe('connected source selector requests', () => {
     expect(html).toContain('Source<select required=""')
     expect(html).toContain('Synthetic Publisher · authored fixtures')
     expect(html).toContain('disabled="">Check this search')
-    expect(html).toContain('Availability')
-    expect(html).toContain('Unknown; no live certification')
+    expect(html).toContain('Can it be used?')
+    expect(html).toContain('We do not test it all the time')
   })
 })

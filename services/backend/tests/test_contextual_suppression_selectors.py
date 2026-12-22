@@ -66,7 +66,7 @@ function element(children) {
  e.firstChild=children[0]||null;return e;
 }
 const text=s=>({nodeType:3,nodeValue:s});
-const label=element([text('Suppression reason'),element([
+const label=element([text('Reason for blocking'),element([
  element([text('Choose a reason')]),element([text('Privacy request')]),
  element([text('Source restriction')])])]);
 const cell = address => element([text(address),element([]),
@@ -77,7 +77,7 @@ const other=elementText(new Map(),cell('prefix'+input.address));
 const longer=elementText(new Map(),cell(input.address+'.invalid'));
 const match=createTextMatcher('/'+input.pattern+'/',true).matcher;
 console.log(JSON.stringify({
- oldLabel:createTextMatcher(JSON.stringify('Suppression reason')+'s',true).matcher(l),
+ oldLabel:createTextMatcher(JSON.stringify('Reason for blocking')+'s',true).matcher(l),
  newLabel:createTextMatcher(input.selector,true).matcher(l),
  oldAddress:createTextMatcher(JSON.stringify(input.address)+'s',true).matcher(c),
  newAddress:match(c), other:match(other), longer:match(longer)

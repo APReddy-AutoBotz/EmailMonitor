@@ -1,10 +1,10 @@
 import type { Policy } from './models'
 
 export const syntheticPolicyProfiles = Object.freeze([
-  Object.freeze({ id: 'html', label: 'Static HTML fixtures' }),
-  Object.freeze({ id: 'xml', label: 'Controlled provider XML' }),
-  Object.freeze({ id: 'html_browser', label: 'HTML + synthetic tooltip browser' }),
-  Object.freeze({ id: 'pdf', label: 'Authored local PDF fixtures (no downloads)' }),
+  Object.freeze({ id: 'html', label: 'Sample web pages' }),
+  Object.freeze({ id: 'xml', label: 'Sample XML articles' }),
+  Object.freeze({ id: 'html_browser', label: 'Sample web pages, also those that need a browser' }),
+  Object.freeze({ id: 'pdf', label: 'Sample PDF files (no downloads)' }),
 ] as const)
 export type SyntheticPolicyProfile = typeof syntheticPolicyProfiles[number]['id']
 export const defaultSyntheticPolicyProfile: SyntheticPolicyProfile = 'html'
@@ -30,5 +30,5 @@ export function syntheticPolicy(profile: SyntheticPolicyProfile = defaultSynthet
 }
 
 export function pendingPolicyConfirmation(current: Policy): string {
-  return `Approve current pending policy version ${current.version}, revision ${current.row_version}. Operations: ${current.allowed_operations.join(', ')}. Retention (raw_hours, excerpt_days, contact_days): ${JSON.stringify(current.retention)}. Expiry: ${current.valid_until}. Synthetic use only; no real publisher rights are granted. Controlled provider XML requires a separately composed trusted controlled worker; the default worker refuses it. Synthetic tooltip browser work requires explicit job opt-in and a separately composed trusted browser worker; the default worker does not execute browser work.`
+  return `This approves the rules in version ${current.version}, revision ${current.row_version}. It is for sample data only and gives no right to read a real publisher. XML articles and pages that need a browser also need a server that is set up for them. Allowed steps: ${current.allowed_operations.join(', ')}. How long data is kept: ${JSON.stringify(current.retention)}. The approval ends at ${current.valid_until}.`
 }
