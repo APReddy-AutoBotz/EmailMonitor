@@ -20,6 +20,7 @@ from emailmonitor.sources.europepmc_live import (
     ProtectedTransport,
     SourceThrottle,
 )
+from emailmonitor.sources.pmc_cloud import PmcCloudGateway
 
 
 def live_europe_pmc_orchestrator(
@@ -30,9 +31,11 @@ def live_europe_pmc_orchestrator(
     throttle: SourceThrottle | None = None,
     backoff_wait_seconds: float = 0.0,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
+    full_text: PmcCloudGateway | None = None,
 ) -> tuple[OpenAccessOrchestrator, EuropePmcLiveGateway]:
     """One gateway instance serves search and full text, so they share one throttle,
-    one back-off state and one stop switch."""
+    one back-off state and one stop switch. With ``full_text`` the articles are read
+    from the PMC Cloud Service instead, under that gateway's own rules."""
     sleep = throttle.sleep if throttle is not None else time.sleep
     gateway = EuropePmcLiveGateway(
         approval,
@@ -43,7 +46,7 @@ def live_europe_pmc_orchestrator(
         now=now,
     )
     orchestrator = OpenAccessOrchestrator(
-        europe_pmc_gateway=gateway,
+        europe_pmc_gateway=full_text or gateway,
         europe_pmc_search_gateway=gateway,
         reference_year=reference_year,
         enabled_sources=frozenset({"europe-pmc"}),

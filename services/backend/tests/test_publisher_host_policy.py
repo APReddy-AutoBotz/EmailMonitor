@@ -305,8 +305,10 @@ def test_service_hosts_can_never_be_approved_as_publisher_hosts() -> None:
     from emailmonitor.fetching.publisher_policy import HostPolicyError, normalise_host
     from emailmonitor.monitor.jev_transport import JEV_HOST
     from emailmonitor.reach.provider_hosts import MICROSOFT_HOSTS, SERVICE_ONLY_HOSTS
+    from emailmonitor.sources.pmc_cloud import PMC_CLOUD_HOST
 
     assert JEV_HOST in SERVICE_ONLY_HOSTS and MICROSOFT_HOSTS <= SERVICE_ONLY_HOSTS
+    assert PMC_CLOUD_HOST in SERVICE_ONLY_HOSTS
     for host in sorted(SERVICE_ONLY_HOSTS):
         with pytest.raises(HostPolicyError):
             normalise_host(host.upper() + ".")

@@ -9,6 +9,7 @@ login.microsoftonline.com
 oauth2.googleapis.com
 openidconnect.googleapis.com
 openrouter.ai
+pmc-oa-opendata.s3.amazonaws.com
 www.beilstein-journals.org
 www.ebi.ac.uk
 www.scielo.br

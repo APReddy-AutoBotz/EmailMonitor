@@ -30,7 +30,7 @@ import socket
 import ssl
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
@@ -160,6 +160,7 @@ class EgressProxyTransport:
     max_idle_seconds: float = MAX_IDLE_SECONDS
     on_timing: Callable[[RequestTiming], None] | None = None
     max_connections_per_host: int = 1
+    media_types: Mapping[Operation, frozenset[str]] = field(default_factory=lambda: MEDIA_TYPES)
     _idle: dict[str, list[tuple[ssl.SSLSocket, float]]] = field(
         default_factory=dict, init=False, repr=False
     )
@@ -193,7 +194,7 @@ class EgressProxyTransport:
             raise FetchDenied("egress_host_denied")
         if not url.normalized.startswith(f"https://{url.host}/") or not url.path.startswith("/"):
             raise FetchDenied("egress_url_denied")
-        if operation not in MEDIA_TYPES:
+        if operation not in self.media_types:
             raise FetchDenied("egress_operation_denied")
         if type(max_bytes) is not int or not 0 < max_bytes <= 16 * 1024 * 1024:
             raise FetchDenied("egress_limit_denied")
@@ -247,7 +248,7 @@ class EgressProxyTransport:
             if 300 <= status < 400:
                 raise FetchDenied("egress_redirect_refused")
             media_type = headers.get("content-type", "").split(";", 1)[0].strip().lower()
-            accepted = MEDIA_TYPES[operation]
+            accepted = self.media_types[operation]
             if operation is Operation.HTML and url.path == ROBOTS_PATH:
                 accepted = frozenset({"text/plain"})
             if status == 200 and media_type not in accepted:
@@ -696,6 +697,30 @@ def europe_pmc_transport(
         on_timing=on_timing,
         max_connections_per_host=max_connections,
         deadline_seconds=deadline_seconds,
+    )
+
+
+def pmc_cloud_transport(
+    proxy_url: str | None,
+    on_timing: Callable[[RequestTiming], None] | None = None,
+    *,
+    max_connections: int = 1,
+) -> EgressProxyTransport:
+    """PMC Cloud Service full text through the egress proxy (document 113).
+
+    XML only; the bucket's generic ``binary/octet-stream`` label is accepted for this
+    host alone, and ``PmcCloudGateway`` checks the content.
+    """
+    from emailmonitor.sources.pmc_cloud import PMC_CLOUD_HOSTS, PMC_CLOUD_MEDIA_TYPES
+
+    if not proxy_url:
+        raise FetchDenied("egress_proxy_unconfigured")
+    return EgressProxyTransport(
+        EgressProxy.from_url(proxy_url),
+        PMC_CLOUD_HOSTS,
+        on_timing=on_timing,
+        max_connections_per_host=max_connections,
+        media_types={Operation.XML: PMC_CLOUD_MEDIA_TYPES},
     )
 
 

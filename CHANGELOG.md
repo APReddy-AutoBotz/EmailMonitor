@@ -1,3 +1,8 @@
+## Trial: articles from the PubMed Central download service
+
+- The command-line search run can now read articles from PubMed Central's free download service instead of Europe PMC (`--full-text pmc-cloud`). This is a trial to measure how many contacts a day it gives. Searches started in the app don't use it.
+- The run report now shows where articles were read from and how many contacts came from each licence.
+
 ## Contacts and files per journal (WP-3.2)
 
 - When you start a search you can choose which of your own journals it is for. Retries, saved searches and scheduled runs keep the journal.

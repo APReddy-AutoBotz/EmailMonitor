@@ -15,6 +15,9 @@ Controls, all checked before any network request:
   1 on 429/503 or a time-to-first-byte rise, raw retention 0 hours).
 * **Egress only through the proxy** ``EM_EGRESS_PROXY`` via the production transport
   (WP-1.2); only ``www.ebi.ac.uk`` is reachable.
+* **PMC Cloud Service trial** (document 113): ``--full-text pmc-cloud`` reads the same
+  articles from ``pmc-oa-opendata.s3.amazonaws.com`` instead, and needs its own
+  approval reference ``EM_LIVE_PMC_CLOUD_APPROVAL``.
 
 Pipeline: Europe PMC search pages (cursorMark; open-access articles first published
 in the window) until the target number of contacts or the end of the results
@@ -34,7 +37,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 from uuid import UUID
 
 from emailmonitor.discovery.openaccess_live import live_europe_pmc_orchestrator
@@ -42,7 +45,7 @@ from emailmonitor.discovery.openaccess_orchestrator import (
     DiscoveryResult,
     ExtractedAcademicContact,
 )
-from emailmonitor.fetching.egress import RequestTiming, europe_pmc_transport
+from emailmonitor.fetching.egress import RequestTiming, europe_pmc_transport, pmc_cloud_transport
 from emailmonitor.fetching.safety import FetchDenied
 from emailmonitor.results.render import RenderDenied, safe_csv, xlsx_bytes
 from emailmonitor.sources.europepmc_live import (
@@ -53,7 +56,10 @@ from emailmonitor.sources.europepmc_live import (
     ProtectedTransport,
     SourceThrottle,
 )
+from emailmonitor.sources.pmc_cloud import PmcCloudGateway
 
+# Where article full text is read; search is always Europe PMC (document 113).
+FullTextSource = Literal["europe-pmc", "pmc-cloud"]
 APPROVAL_VALIDITY = timedelta(days=1)
 MAX_TARGET_CONTACTS = 1000
 # The connector approval caps articles per job at 500 (LiveApiLimits).
@@ -121,6 +127,8 @@ class LiveRunConfig:
     proxy_url: str
     enabled_tenants: frozenset[UUID]
     approval_reference: str
+    # Document 113: the owner decision for the PMC Cloud Service trial.
+    cloud_approval_reference: str = ""
 
     @classmethod
     def from_environment(cls, env: Mapping[str, str]) -> LiveRunConfig:
@@ -135,6 +143,7 @@ class LiveRunConfig:
             proxy_url=env.get("EM_EGRESS_PROXY", ""),
             enabled_tenants=frozenset(tenants),
             approval_reference=env.get("EM_LIVE_EUROPE_PMC_APPROVAL", ""),
+            cloud_approval_reference=env.get("EM_LIVE_PMC_CLOUD_APPROVAL", ""),
         )
 
     def require_tenant(self, tenant: UUID) -> None:
@@ -142,14 +151,21 @@ class LiveRunConfig:
             raise FetchDenied("live_source_not_enabled_for_tenant")
 
     def approval(
-        self, now: datetime, max_articles: int, concurrency: int = 1
+        self,
+        now: datetime,
+        max_articles: int,
+        concurrency: int = 1,
+        source: Literal["europe_pmc", "pmc_cloud"] = "europe_pmc",
     ) -> LiveSourceApproval:
-        if not self.approval_reference:
+        reference = (
+            self.approval_reference if source == "europe_pmc" else self.cloud_approval_reference
+        )
+        if not reference:
             raise FetchDenied("live_source_approval_missing")
         return LiveSourceApproval(
-            source="europe_pmc",
+            source=source,
             purpose="academic_contact_research",
-            permission_reference=self.approval_reference,
+            permission_reference=reference,
             valid_until=now + APPROVAL_VALIDITY,
             limits=LiveApiLimits(
                 max_concurrent_requests=concurrency,
@@ -361,6 +377,9 @@ def execute(
     throttle: SourceThrottle | None = None,
     monotonic: Callable[[], float] = time.monotonic,
     concurrency: int = DEFAULT_CONCURRENCY,
+    full_text: FullTextSource = "europe-pmc",
+    cloud_transport_factory: TransportFactory = pmc_cloud_transport,
+    cloud_throttle: SourceThrottle | None = None,
 ) -> LiveRunOutput:
     """Run one live Europe PMC search for a flagged tenant; nothing is written."""
     config = LiveRunConfig.from_environment(env)
@@ -374,7 +393,25 @@ def execute(
     started_at = now()
     query = window_query(keyword, started_at.date(), months)
     approval = config.approval(started_at, max_articles, concurrency)
+    cloud_approval = (
+        config.approval(started_at, max_articles, concurrency, "pmc_cloud")
+        if full_text == "pmc-cloud"
+        else None
+    )
     timings: list[RequestTiming] = []
+    cloud_transport: ProtectedTransport | None = None
+    cloud: PmcCloudGateway | None = None
+    if cloud_approval is not None:
+        cloud_transport = cloud_transport_factory(
+            config.proxy_url, timings.append, max_connections=concurrency
+        )
+        cloud = PmcCloudGateway(
+            cloud_approval,
+            cloud_transport,
+            throttle=cloud_throttle,
+            backoff_wait_seconds=BACKOFF_WAIT_SECONDS,
+            now=now,
+        )
     transport = transport_factory(config.proxy_url, timings.append, max_connections=concurrency)
     orchestrator, gateway = live_europe_pmc_orchestrator(
         approval,
@@ -383,6 +420,7 @@ def execute(
         throttle=throttle,
         backoff_wait_seconds=BACKOFF_WAIT_SECONDS,
         now=now,  # the approval is checked against the same clock that dated it
+        full_text=cloud,
     )
     clock = monotonic()
     milestones: dict[str, float] = {}
@@ -403,9 +441,10 @@ def execute(
             concurrency=concurrency,
         )
     finally:
-        close = getattr(transport, "close", None)
-        if callable(close):
-            close()
+        for opened in (transport, cloud_transport):
+            close = getattr(opened, "close", None)
+            if callable(close):
+                close()
     elapsed = round(monotonic() - clock, 1)
     statuses: dict[str, int] = {}
     for article in result.articles:
@@ -413,6 +452,10 @@ def execute(
     review: dict[str, int] = {}
     for contact in result.contacts_extracted:
         review[contact.outreach_eligibility] = review.get(contact.outreach_eligibility, 0) + 1
+    licences: dict[str, int] = {}
+    for contact in result.contacts_extracted:
+        licences[contact.license_category] = licences.get(contact.license_category, 0) + 1
+    reader = cloud or gateway  # the gateway that fetched the articles
     years: dict[str, int] = {}
     for article in result.articles:
         year = str(article.publication_year or "unknown")
@@ -420,6 +463,7 @@ def execute(
     summary: dict[str, object] = {
         "tenant": str(tenant),
         "source": "europe-pmc (live)",
+        "full_text_source": full_text,
         "keyword": keyword,
         "europe_pmc_query": query,
         "window_months": months,
@@ -432,11 +476,11 @@ def execute(
         "seconds_to_contacts": milestones,
         "stop_reason": stop_reason,
         "search_pages": pages,
-        "requests_made": gateway.requests_made,
-        "concurrency": gateway.concurrency,
+        "requests_made": gateway.requests_made + (cloud.requests_made if cloud else 0),
+        "concurrency": reader.concurrency,
         "backoff": {
-            "waits": gateway.backoff_waits,
-            "waited_seconds": round(gateway.backoff_waited_seconds, 1),
+            "waits": reader.backoff_waits,
+            "waited_seconds": round(reader.backoff_waited_seconds, 1),
             "wait_limit_seconds": BACKOFF_WAIT_SECONDS,
         },
         "hit_count_reported": result.hit_count_reported,
@@ -446,6 +490,7 @@ def execute(
         "articles_by_year": years,
         "contacts": len(result.contacts_extracted),
         "contacts_by_review_status": review,
+        "contacts_by_licence": licences,
         "timings": timing_summary(timings),
     }
     data, withheld = workbook(
@@ -475,6 +520,7 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
     parser.add_argument("--target-contacts", type=int, default=100)
     parser.add_argument("--max-articles", type=int, default=MAX_ARTICLES)
     parser.add_argument("--concurrency", type=int, default=DEFAULT_CONCURRENCY)
+    parser.add_argument("--full-text", choices=["europe-pmc", "pmc-cloud"], default="europe-pmc")
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args(argv)
     try:
@@ -485,6 +531,7 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
             target_contacts=args.target_contacts,
             max_articles=args.max_articles,
             concurrency=args.concurrency,
+            full_text=args.full_text,
             out=args.out,
             env=os.environ if env is None else env,
         )
