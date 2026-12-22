@@ -220,6 +220,17 @@ def test_waits_are_bounded(root: Path) -> None:
             SpoolParser(root, timeout_seconds=timeout, poll_seconds=poll)
 
 
+def test_only_the_image_version_may_be_an_application_variable() -> None:
+    ready = jats_spool.environment_ready
+    assert ready({"PATH": "/usr/bin"})
+    for version in ("local", "1.2.0", "1.2.0-rc.1"):
+        assert ready({"PATH": "/usr/bin", "EM_VERSION": version})
+    for value in ("", "a b", "1.0.0\n", "postgresql://u:p@postgres/db", "x" * 65):
+        assert not ready({"EM_VERSION": value})
+    for name in ("EM_WORKER_CONFIG", "EM_DATABASE_URL", "EM_VERSION_URL", "EM_"):
+        assert not ready({"EM_VERSION": "local", name: "x"})
+
+
 def test_daemon_refuses_to_start_outside_its_container(monkeypatch: pytest.MonkeyPatch) -> None:
     # This test process has a network interface other than lo, or capabilities,
     # or EM_ variables; any one is enough to refuse.

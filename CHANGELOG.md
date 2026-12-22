@@ -1,3 +1,7 @@
+## The article reader starts again after an update
+
+- Since images carry a release version, the isolated part that reads live articles refused to start, so live searches could not work on an updated installation. It now accepts the version and still refuses every other application setting.
+
 ## Plain words in Find authors and Contacts (WP-3.2)
 
 - Searches are listed by their topic or link instead of a long ID.
