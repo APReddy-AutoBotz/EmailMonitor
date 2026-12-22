@@ -78,6 +78,12 @@
       "title": "Contacts",
       "type": "integer"
     },
+    "more_contacts": {
+      "default": false,
+      "description": "More than 2,000 new contacts match; the rest stay new for the next file.",
+      "title": "More Contacts",
+      "type": "boolean"
+    },
     "article_outcomes": {
       "maximum": 2000,
       "minimum": 0,

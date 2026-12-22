@@ -9,6 +9,7 @@ export const errorMessage = (error: unknown): string => {
 const messageFor = (status: number): string => status === 401 ? 'Your session ended. Sign in again.'
   : status === 403 ? 'This action is not permitted.' : status === 404 ? 'Resource unavailable. Permissions or retention may have changed.'
   : status === 409 ? 'The data changed or a dependency is unavailable. Refresh before retrying.'
+  : status === 413 ? 'More than 2,000 contacts or articles match. Choose dates or only new contacts, and leave out the article list.'
   : status === 422 ? 'Check the supplied fields. This fixture may not support that input.' : 'The request could not be completed.'
 
 export async function readBounded(response: Response, maximum = 2 * 1024 * 1024): Promise<Uint8Array> {
@@ -66,7 +67,7 @@ export class ApiScope {
     this.controller.signal.addEventListener('abort', abort, { once: true })
     init.signal?.addEventListener('abort', abort, { once: true })
     if (init.signal?.aborted) abort()
-    const timer = setTimeout(abort, stream ? 30000 : 20000)
+    const timer = setTimeout(abort, stream ? 30000 : suffix.startsWith('/exports') ? 60000 : 20000)
     try {
       const headers = new Headers(init.headers)
       if (init.method && init.method !== 'GET') {

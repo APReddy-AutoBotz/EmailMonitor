@@ -34,6 +34,13 @@ from emailmonitor.results.render import Artifact, RenderDenied, render
 from emailmonitor.runtime.access import WorkAuthority, WorkDatabase
 from emailmonitor.runtime.delegation import ServiceBindings
 
+# A full file checks 2,000 contacts against current permissions; pages stay at 5 seconds.
+EXPORT_TIMEOUT_MS = "30000"
+
+
+class ExportTooLarge(ValueError):
+    """More than one file's contacts or articles match; nothing was left out silently."""
+
 
 def translate(error: DBAPIError) -> NoReturn:
     original = error.orig
@@ -54,6 +61,8 @@ def translate(error: DBAPIError) -> NoReturn:
         raise AuthorizationDenied() from error
     if code == "EM409" and reason in {"EXPORT_KEY_CONFLICT", "EXPORT_REVISION"}:
         raise RevisionConflict() from error
+    if reason == "EXPORT_REFINE_FILTERS":
+        raise ExportTooLarge("More than 2,000 contacts or articles match") from error
     raise error
 
 
@@ -84,7 +93,10 @@ class Results:
         capability = Capability.EXPORT_RESULTS if exporting else Capability.READ_ORGANIZATION
         try:
             with self.database.tenant(self.token, org, capability) as (connection, _):
-                connection.execute(text("SELECT set_config('statement_timeout','5000',true)"))
+                connection.execute(
+                    text("SELECT set_config('statement_timeout',:limit,true)"),
+                    {"limit": EXPORT_TIMEOUT_MS if exporting else "5000"},
+                )
                 yield connection
         except DBAPIError as error:
             translate(error)
