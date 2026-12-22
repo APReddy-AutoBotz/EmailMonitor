@@ -129,11 +129,11 @@ def test_keyword_plan_has_no_implicit_dispatch_and_no_live_policy(scenario: Scen
             )
         ).all()
         # OA-030 adds the fixture-only europe-pmc row; no fixture source has a live host.
-        # WP-1.5d (0029) adds the one live row, Europe PMC on www.ebi.ac.uk only, which
-        # admits nothing without a tenant_live_sources row; this tenant has none.
+        # WP-1.5d (0029) adds the one live row, Europe PMC, which admits nothing without a
+        # tenant_live_sources row; this tenant has none. 0066 adds the PMC Cloud host.
         assert sources == [
             ("europe-pmc", "fixture", ["synthetic.publisher.example"]),
-            ("europe-pmc-live", "live", ["www.ebi.ac.uk"]),
+            ("europe-pmc-live", "live", ["www.ebi.ac.uk", "pmc-oa-opendata.s3.amazonaws.com"]),
             (catalog.SOURCE, "fixture", ["synthetic.publisher.example"]),
         ]
         assert (

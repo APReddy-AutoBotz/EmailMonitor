@@ -323,14 +323,14 @@ def without_open_access_delta(
             }
             continue
         if value.get("source_id") == "europe-pmc-live":
-            # 0029 (WP-1.5d): exactly one live row, Europe PMC on www.ebi.ac.uk only.
+            # 0029 (WP-1.5d): exactly one live row; 0066 adds the PMC Cloud Service host.
             live += 1
             assert value == {
                 "source_id": "europe-pmc-live",
                 "manifest_version": "1.0.0",
                 "enabled": True,
                 "execution_mode": "live",
-                "allowed_hosts": ["www.ebi.ac.uk"],
+                "allowed_hosts": ["www.ebi.ac.uk", "pmc-oa-opendata.s3.amazonaws.com"],
                 "allowed_operations": [
                     "search",
                     "fetch_xml",
@@ -341,9 +341,11 @@ def without_open_access_delta(
                 "support": {
                     "input_types": ["keyword"],
                     "known_limits": [
-                        "Live Europe PMC REST API through the egress proxy only",
+                        "Live Europe PMC search, and full text from Europe PMC or the PMC "
+                        "Cloud Service, through the egress proxy only",
                         "Per-tenant enablement (tenant_live_sources) and an approved live "
                         "source policy required",
+                        "PMC Cloud Service full text: article version 1 only",
                         "Raw full text kept 0 hours",
                     ],
                     "pdf_supported": False,

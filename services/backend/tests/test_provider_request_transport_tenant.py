@@ -231,6 +231,29 @@ def installed_leaf_body(source: str) -> str:
     return body
 
 
+# Migration 0066 (document 113) edits the installed text in place: the catalog hosts and
+# the two policy host lists a live delegation may have.
+CLOUD_HOSTS_EDITS = (
+    (
+        "ARRAY['www.ebi.ac.uk']",
+        "ARRAY['www.ebi.ac.uk','pmc-oa-opendata.s3.amazonaws.com']",
+    ),
+    (
+        "p.policy->'allowed_hosts'='[\"www.ebi.ac.uk\"]'::jsonb",
+        "p.policy->'allowed_hosts' IN ('[\"www.ebi.ac.uk\"]'::jsonb,"
+        '\'["www.ebi.ac.uk","pmc-oa-opendata.s3.amazonaws.com"]\'::jsonb)',
+    ),
+)
+
+
+def cloud_hosts_body(body: str) -> str:
+    for before, after in CLOUD_HOSTS_EDITS:
+        if body.count(before) != 1:
+            raise AssertionError("Fixed diagnostic function source required")
+        body = body.replace(before, after)
+    return body
+
+
 def leaf_query(body: str) -> str:
     return re.sub(r"\bp_(org|id)\b", lambda m: ":org" if m[1] == "org" else ":grant", body)
 
@@ -401,10 +424,12 @@ def test_provider_current_fixed_plans(
     assert work.kind == route
     deadline = time.monotonic() + 20
     samples: list[dict[str, object]] = []
-    body = installed_leaf_body(
-        (
-            Path(__file__).parents[1] / "migrations/versions/0030_live_service_delegation.sql"
-        ).read_text()
+    body = cloud_hosts_body(
+        installed_leaf_body(
+            (
+                Path(__file__).parents[1] / "migrations/versions/0030_live_service_delegation.sql"
+            ).read_text()
+        )
     )
     with bound(work.lease):
         journey = ProviderJourney(Progress(case.database, case.scope, SETTINGS), NoDispatch())
