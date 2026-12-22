@@ -104,3 +104,4 @@ Versioning: documents use Git history; public API uses `/api/v1`; event/schema r
 - [109 — The Manager role: design and decisions](109-manager-role.md)
 - [110 — Per-country send rules: options for the owner](110-per-country-send-rules.md)
 - [111 — Large contact downloads](111-large-contact-downloads.md)
+- [112 — Searches, contacts and files per journal](112-searches-per-journal.md)

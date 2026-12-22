@@ -34,6 +34,12 @@
       ]
     },
     "purpose": {"type": "string", "minLength": 1, "maxLength": 200},
+    "journal_id": {
+      "description": "The company's own journal this search collects authors for; not the journal that published the articles.",
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
     "reuse": {
       "type": "object",
       "additionalProperties": false,

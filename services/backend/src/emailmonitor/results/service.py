@@ -145,6 +145,7 @@ class Results:
         paper_doi: str | None = None,
         source_id: ResultSource | None = None,
         article_outcome_presence: ArticleOutcomePresence = "all",
+        journal_id: UUID | None = None,
     ) -> OutcomePage:
         if not 1 <= limit <= 200:
             raise ValueError("Bounded page required")
@@ -154,6 +155,7 @@ class Results:
             paper_doi=paper_doi,
             source_id=source_id,
             article_outcome_presence=article_outcome_presence,
+            journal_id=journal_id,
         )
         after = decode(org, "outcomes", filters, cursor)
         with self._tenant(org) as c:

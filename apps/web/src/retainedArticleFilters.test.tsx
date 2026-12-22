@@ -10,7 +10,7 @@ const mock = vi.hoisted(() => ({ paths: [] as (string | null)[], pendingPaper: f
 vi.mock('./ui', async importOriginal => ({
   ...await importOriginal<typeof import('./ui')>(),
   useSettledSearch: (_scope: unknown, value: string) => mock.pendingPaper && value ? null : value,
-  useResource: (_scope: unknown, path: string | null) => { mock.paths.push(path); return { loading: false, data: { items: [], next_cursor: null } } },
+  useResource: (_scope: unknown, path: string | null) => { if (path !== '/journals') mock.paths.push(path); return { loading: false, data: { items: [], next_cursor: null } } },
 }))
 const job = '00000000-0000-4000-8000-000000000001'
 const item = '00000000-0000-4000-8000-000000000002'

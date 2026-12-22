@@ -309,6 +309,12 @@ def list_jobs(org_id: str) -> list[dict[str, Any]]:
     return SAMPLE_JOBS
 
 
+@app.get("/api/v1/organizations/{org_id}/journals")
+def list_journals(org_id: str) -> list[dict[str, Any]]:
+    # The sample contacts belong to no journal, so the demo offers none to choose.
+    return []
+
+
 @app.get("/api/v1/organizations/{org_id}/jobs/{job_id}")
 def get_job(org_id: str, job_id: str) -> dict[str, Any]:
     for j in SAMPLE_JOBS:
