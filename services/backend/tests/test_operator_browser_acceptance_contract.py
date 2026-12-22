@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from menu_steps import direct_buttons
 from operator_ui_protocol import validate_journey
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -162,7 +163,8 @@ def test_tooltip_review_navigation_matches_observed_association_and_ui_filter() 
     assert association.state == "accepted"
     assert association.reason == "explicit_observed_correspondence"
 
-    module = ast.parse((ROOT / "scripts/isolation/operator_ui_acceptance.py").read_text())
+    source = (ROOT / "scripts/isolation/operator_ui_acceptance.py").read_text()
+    module = direct_buttons(ast.parse(source))
     branch = next(
         node
         for node in ast.walk(module)

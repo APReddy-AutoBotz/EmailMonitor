@@ -521,6 +521,29 @@ async def activate(page: Page, target: Locator) -> None:
     await page.keyboard.press("Enter")
 
 
+SCREENS: dict[str, tuple[str, str]] = {
+    "New extraction": ("Find authors", "New search"),
+    "Jobs": ("Find authors", "Searches"),
+    "Contacts": ("Contacts", "All contacts"),
+    "Review queue": ("Contacts", "To check"),
+    "Exports": ("Contacts", "Downloads"),
+    "Settings": ("Settings", "Organization and mailboxes"),
+    "Sources": ("Settings", "Where we can search"),
+    "Usage": ("Settings", "Usage"),
+    "Audit": ("Settings", "Activity log"),
+}
+
+
+async def open_screen(page: Page, screen: str) -> None:
+    """Open a screen with the keyboard, the way a person does: menu entry, then tab."""
+    entry, title = SCREENS[screen]
+    tabs = page.get_by_role("navigation", name=entry + " pages", exact=True)
+    if not await tabs.count():
+        menu = page.get_by_role("navigation", name="Workspace", exact=True)
+        await activate(page, menu.get_by_role("button", name=entry, exact=True))
+    await activate(page, tabs.get_by_role("button", name=title, exact=True))
+
+
 async def deletion_open_job(
     page: Page, target: Locator, mark: Callable[[JobDeletionPhase], None]
 ) -> None:
@@ -1407,7 +1430,7 @@ async def authored_outcome_paging(
             page.get_by_label("Article item UUID (optional; requires job)", exact=True)
         ).to_have_value("00000000-0000-4000-8000-000000000001")
         await expect(page.get_by_label(re.compile(r"^Association state"))).to_have_value("accepted")
-        await activate(page, page.get_by_role("button", name="Jobs", exact=True))
+        await open_screen(page, "Jobs")
         await activate(
             page,
             region.get_by_role("button", name="Review queue for this article", exact=True).first,
@@ -1425,7 +1448,7 @@ async def authored_outcome_paging(
         await expect(
             page.get_by_label("Article item UUID (optional; requires job)", exact=True)
         ).to_be_disabled()
-        await activate(page, page.get_by_role("button", name="Jobs", exact=True))
+        await open_screen(page, "Jobs")
         checkpoint("outcomes_scoped_contacts")
         await page.request_gc()
         await activate(page, page.get_by_role("button", name="Contacts for this job", exact=True))
@@ -1434,7 +1457,7 @@ async def authored_outcome_paging(
         await expect(page.get_by_label("Search loaded scope", exact=True)).to_have_value("")
         # Return filters to the existing actual contact journey's all-job scope.
         await type_text(page, page.get_by_label("Job UUID (optional)", exact=True), "")
-        await activate(page, page.get_by_role("button", name="Jobs", exact=True))
+        await open_screen(page, "Jobs")
         checkpoint("outcomes_scoped_review")
         await page.request_gc()
         await activate(
@@ -1447,7 +1470,7 @@ async def authored_outcome_paging(
         )
         readiness = AuthoredOutcomeReplayReadiness(organization, job)
         observe(readiness, None, None)
-        await activate(page, page.get_by_role("button", name="Jobs", exact=True))
+        await open_screen(page, "Jobs")
         # Returning from Review creates a new job workspace/stream. The earlier
         # presence-phase proof cannot authorize this mount's keyboard traversal.
         async with asyncio.timeout(5):
@@ -1681,7 +1704,7 @@ async def lifecycle_journey(
     """Existing fixture controls only; every mutation goes through the real UI/API."""
 
     async def open_job(identifier: str) -> None:
-        await activate(page, page.get_by_role("button", name="Jobs", exact=True))
+        await open_screen(page, "Jobs")
         back = page.get_by_role("button", name="Back to recent jobs", exact=True)
         if await back.count():
             await activate(page, back)
@@ -1822,7 +1845,7 @@ async def lifecycle_journey(
     ).to_be_visible()
     await activate(page, page.get_by_role("button", name="Close evidence", exact=True))
     checkpoint("lifecycle_unlink_export_navigation")
-    await activate(page, page.get_by_role("button", name="Exports", exact=True))
+    await open_screen(page, "Exports")
     await check_lifecycle_unlink_export(page, checkpoint)
 
 
@@ -2154,7 +2177,7 @@ async def main() -> None:
                 )
                 await select_index(page, organization, values.index(setup["initial_organization"]))
                 suppression_phase = "open_contacts"
-                await activate(page, page.get_by_role("button", name="Contacts", exact=True))
+                await open_screen(page, "Contacts")
                 table = page.get_by_role("table", name="Current-authorized observed contacts")
                 await expect(table).to_be_visible()
                 suppression_phase = "read_contact"
@@ -2217,7 +2240,7 @@ async def main() -> None:
                 await expect(suppression_address_cells(table, selected_address)).to_have_count(0)
                 checkpoint("job_deletion")
                 deletion_phase = "navigate_jobs"
-                await activate(page, page.get_by_role("button", name="Jobs", exact=True))
+                await open_screen(page, "Jobs")
                 deletion_phase = "open_job"
                 await deletion_open_job(
                     page,
@@ -2297,7 +2320,7 @@ async def main() -> None:
                 await lifecycle_journey(page, channel, setup, checkpoint)
                 # Leave the live job subscription through the ordinary keyboard UI.
                 checkpoint("lifecycle_cleanup")
-                await activate(page, page.get_by_role("button", name="Jobs", exact=True))
+                await open_screen(page, "Jobs")
                 await activate(
                     page, page.get_by_role("button", name="Back to recent jobs", exact=True)
                 )
@@ -2337,7 +2360,7 @@ async def main() -> None:
                     else ("elena.park@example.org",)
                 )
                 checkpoint("source_review")
-                await activate(page, page.get_by_role("button", name="Sources", exact=True))
+                await open_screen(page, "Sources")
                 profile = page.get_by_role("combobox", name="Synthetic policy profile", exact=True)
                 await expect(profile).to_have_value("html")
                 await select_index(page, profile, 2)
@@ -2369,12 +2392,7 @@ async def main() -> None:
                 )
                 await dialog.wait_for(state="hidden")
                 checkpoint("url_plan")
-                await activate(
-                    page,
-                    page.get_by_role("navigation", name="Workspace", exact=True).get_by_role(
-                        "button", name="New extraction", exact=True
-                    ),
-                )
+                await open_screen(page, "New extraction")
                 if keyword_browser:
                     await type_text(
                         page, page.get_by_label("Keyword", exact=True), "Myocardial Infarction"
@@ -2416,7 +2434,7 @@ async def main() -> None:
                 checkpoint("evidence_review")
                 # Explicit tooltip correspondence is already accepted; still save a human review.
                 evidence_checkpoint("contacts")
-                await activate(page, page.get_by_role("button", name="Contacts", exact=True))
+                await open_screen(page, "Contacts")
                 for address in browser_expected_addresses:
                     row = page.get_by_role("row").filter(has_text=address)
                     await expect(row).to_have_count(1)
@@ -2444,11 +2462,11 @@ async def main() -> None:
                     evidence_checkpoint("closed")
                     await page.get_by_role("dialog").wait_for(state="hidden")
                 evidence_checkpoint("returned")
-                await activate(page, page.get_by_role("button", name="Contacts", exact=True))
+                await open_screen(page, "Contacts")
                 for address in browser_expected_addresses:
                     await expect(page.get_by_role("row").filter(has_text=address)).to_have_count(1)
                 checkpoint("export_preview")
-                await activate(page, page.get_by_role("button", name="Exports", exact=True))
+                await open_screen(page, "Exports")
                 for index in (0, 1):
                     await select_index(page, page.get_by_label(re.compile(r"^Format")), index)
                     await activate(
@@ -2498,7 +2516,7 @@ async def main() -> None:
                 body = await page.locator("body").inner_text()
                 if any(address in body for address in browser_expected_addresses):
                     raise RuntimeError("Browser contacts survived tenant switch")
-                await activate(page, page.get_by_role("button", name="Sources", exact=True))
+                await open_screen(page, "Sources")
                 await page.get_by_text(
                     "Source management unavailable for this role.", exact=True
                 ).wait_for()
@@ -2514,7 +2532,7 @@ async def main() -> None:
                 await expect(
                     page.get_by_role("button", name="Approve synthetic policy", exact=True)
                 ).to_have_count(0)
-                await activate(page, page.get_by_role("button", name="Exports", exact=True))
+                await open_screen(page, "Exports")
                 await page.get_by_text(
                     "Export capability is not available for this role.", exact=False
                 ).wait_for()
@@ -2564,7 +2582,7 @@ async def main() -> None:
                     else ("Second@example.org", "beta@example.org")
                 )
                 checkpoint("source_review")
-                await activate(page, page.get_by_role("button", name="Sources", exact=True))
+                await open_screen(page, "Sources")
                 profile = page.get_by_role("combobox", name="Synthetic policy profile", exact=True)
                 await expect(profile).to_have_value("html")
                 await select_index(page, profile, 1)
@@ -2595,12 +2613,7 @@ async def main() -> None:
                 )
                 await dialog.wait_for(state="hidden")
                 checkpoint("url_plan" if direct_url else "keyword_plan")
-                await activate(
-                    page,
-                    page.get_by_role("navigation", name="Workspace", exact=True).get_by_role(
-                        "button", name="New extraction", exact=True
-                    ),
-                )
+                await open_screen(page, "New extraction")
                 if direct_url:
                     await activate(page, page.get_by_role("button", name="URL", exact=True))
                     await type_text(
@@ -2630,7 +2643,7 @@ async def main() -> None:
                 # source spacing plus HTTPS/parser work. The static wait remains 8s.
                 await page.get_by_text("completed", exact=True).first.wait_for(timeout=75000)
                 checkpoint("evidence_review")
-                await activate(page, page.get_by_role("button", name="Review queue", exact=True))
+                await open_screen(page, "Review queue")
                 for address in expected_addresses:
                     row = page.get_by_role("row").filter(has_text=address)
                     await expect(row).to_have_count(1)
@@ -2657,7 +2670,7 @@ async def main() -> None:
                     )
                     await activate(page, page.get_by_role("button", name="Save review", exact=True))
                     await page.get_by_role("dialog").wait_for(state="hidden")
-                await activate(page, page.get_by_role("button", name="Contacts", exact=True))
+                await open_screen(page, "Contacts")
                 for address in expected_addresses:
                     await expect(page.get_by_role("row").filter(has_text=address)).to_have_count(1)
                 if direct_url:
@@ -2665,7 +2678,7 @@ async def main() -> None:
                         page.get_by_role("row").filter(has_text="beta@example.org")
                     ).to_have_count(0)
                 checkpoint("export_preview")
-                await activate(page, page.get_by_role("button", name="Exports", exact=True))
+                await open_screen(page, "Exports")
                 for index in (0, 1):
                     await select_index(page, page.get_by_label(re.compile(r"^Format")), index)
                     await activate(
@@ -2713,7 +2726,7 @@ async def main() -> None:
                 body = await page.locator("body").inner_text()
                 if any(address in body for address in ("Second@example.org", "beta@example.org")):
                     raise RuntimeError("Provider contacts survived tenant switch")
-                await activate(page, page.get_by_role("button", name="Sources", exact=True))
+                await open_screen(page, "Sources")
                 await page.get_by_text(
                     "Source management unavailable for this role.", exact=True
                 ).wait_for()
@@ -2729,7 +2742,7 @@ async def main() -> None:
                 await expect(
                     page.get_by_role("button", name="Approve synthetic policy", exact=True)
                 ).to_have_count(0)
-                await activate(page, page.get_by_role("button", name="Exports", exact=True))
+                await open_screen(page, "Exports")
                 await page.get_by_text(
                     "Export capability is not available for this role.", exact=False
                 ).wait_for()
@@ -2771,7 +2784,7 @@ async def main() -> None:
                 return
             checkpoint("source_review")
             # Every action below is activated or entered through keyboard events.
-            await activate(page, page.get_by_role("button", name="Sources", exact=True))
+            await open_screen(page, "Sources")
             await expect(
                 page.get_by_role("combobox", name="Synthetic policy profile", exact=True)
             ).to_have_value("html")
@@ -2788,7 +2801,7 @@ async def main() -> None:
             )
             await page.get_by_text("Current synthetic policy", exact=True).wait_for()
             checkpoint("keyword_plan")
-            await activate(page, page.get_by_role("button", name="New extraction", exact=True))
+            await open_screen(page, "New extraction")
             source_select = page.get_by_label(re.compile(r"^SourceSelect an existing source"))
             await select_index(page, source_select, 0)
             await expect(
@@ -2863,7 +2876,7 @@ async def main() -> None:
                 ).index(setup["initial_organization"]),
             )
             await page.get_by_role("heading", name="Synthetic tenant 0", exact=True).wait_for()
-            await activate(page, page.get_by_role("button", name="Jobs", exact=True))
+            await open_screen(page, "Jobs")
             await activate(
                 page, page.get_by_role("button", name="Open job " + keyword_job, exact=True)
             )
@@ -2874,7 +2887,7 @@ async def main() -> None:
                 page, page.get_by_role("button", name="Refresh current view", exact=True)
             )
             await page.get_by_text("completed partial", exact=True).first.wait_for()
-            await activate(page, page.get_by_role("button", name="Contacts", exact=True))
+            await open_screen(page, "Contacts")
             await page.get_by_role("table", name="Current-authorized observed contacts").wait_for()
             checkpoint("contacts_retry")
             await page.request_gc()
@@ -3010,7 +3023,7 @@ async def main() -> None:
             checkpoint("export_preview")
             await page.request_gc()
             # Explicit Review → accepted Contacts → Export; no cursor or preview travels.
-            await activate(page, page.get_by_role("button", name="Review queue", exact=True))
+            await open_screen(page, "Review queue")
             await type_text(page, paper_input, "10.9999/synthetic.article-a")
             retained_source = page.get_by_label(re.compile(r"^Retained source"))
             await select_index(page, retained_source, 1)
@@ -3079,14 +3092,14 @@ async def main() -> None:
             await asyncio.wait_for(download_seen.wait(), timeout=5)
             checkpoint("metadata_screens")
             await page.request_gc()
-            await activate(page, page.get_by_role("button", name="Usage", exact=True))
+            await open_screen(page, "Usage")
             await page.get_by_role("heading", name="Observed usage metadata", exact=True).wait_for()
             await page.get_by_text(
                 "Fixture-probe quota has not been initialized.", exact=True
             ).wait_for()
-            await activate(page, page.get_by_role("button", name="Audit", exact=True))
+            await open_screen(page, "Audit")
             await page.get_by_role("table", name="Authorized audit metadata").wait_for()
-            await activate(page, page.get_by_role("button", name="Settings", exact=True))
+            await open_screen(page, "Settings")
             await page.get_by_role("table", name="Current organization members").wait_for()
             await page.get_by_role(
                 "heading", name="Synthetic allowances and branding", exact=True
@@ -3111,7 +3124,7 @@ async def main() -> None:
             replay_readiness = OutcomeReplayReadiness(setup["initial_organization"])
             observe_replay(replay_readiness)
             # A separate article URL takes the same real create/plan/worker path.
-            await activate(page, page.get_by_role("button", name="New extraction", exact=True))
+            await open_screen(page, "New extraction")
             await activate(page, page.get_by_role("button", name="URL", exact=True))
             await type_text(
                 page,
@@ -3246,7 +3259,7 @@ async def main() -> None:
                 page.get_by_label("Article item UUID (optional; requires job)", exact=True)
             ).to_have_value("")
             await expect(filtered_preview).not_to_be_visible()
-            await activate(page, page.get_by_role("button", name="Jobs", exact=True))
+            await open_screen(page, "Jobs")
             await select_index(
                 page,
                 outcome_region.get_by_role(
@@ -3269,7 +3282,7 @@ async def main() -> None:
                 replay_changed,
                 outcome_checkpoint,
             )
-            await activate(page, page.get_by_role("button", name="Contacts", exact=True))
+            await open_screen(page, "Contacts")
             await authored_contact_request_ownership(page, outcome_checkpoint)
             await type_text(
                 page,
@@ -3310,7 +3323,7 @@ async def main() -> None:
             ).wait_for()
             if old_address in await page.locator("body").inner_text():
                 raise RuntimeError("Previous organization results survived switch")
-            await activate(page, page.get_by_role("button", name="Exports", exact=True))
+            await open_screen(page, "Exports")
             checkpoint("readonly_role")
             await page.get_by_text(
                 "Export capability is not available for this role.", exact=False
@@ -3323,7 +3336,7 @@ async def main() -> None:
             await asyncio.wait_for(settled_requests(), timeout=10)
             if old_address in await page.locator("body").inner_text():
                 raise RuntimeError("Late previous-tenant response survived switch")
-            await activate(page, page.get_by_role("button", name="Settings", exact=True))
+            await open_screen(page, "Settings")
             await page.get_by_text(
                 "Current owner authority is required to change configuration.", exact=True
             ).wait_for()

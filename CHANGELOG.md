@@ -1,3 +1,10 @@
+## A shorter menu and a new Home page (WP-3.2)
+
+- The menu has six entries instead of thirteen: Home, Find authors, Contacts, Email, Replies and Settings. Related pages are tabs at the top of the page.
+- Home shows what is waiting for you, the four steps of the work and your latest searches.
+- Navy stays the main colour. Deep orange marks the main button and the open tab.
+- The menu, page titles and safety notices use plain words. The pages themselves still have the old wording and are next.
+
 ## Contacts and files per journal (WP-3.2)
 
 - When you start a search you can choose which of your own journals it is for. Retries, saved searches and scheduled runs keep the journal.

@@ -4,6 +4,7 @@ import json
 from unittest.mock import Mock
 
 import pytest
+from menu_steps import direct_buttons
 from operator_ui_protocol import validate_journey
 from run_operator_ui_acceptance import request_reply
 
@@ -361,7 +362,7 @@ def test_lifecycle_returns_to_jobs_before_leaving_selected_job() -> None:
         for i, node in enumerate(branch.body)
         if "await settle_lifecycle_requests" in ast.unparse(node)
     )
-    statements = branch.body[start + 1 : end]
+    statements = [direct_buttons(node) for node in branch.body[start + 1 : end]]
     function = ast.AsyncFunctionDef(
         name="cleanup",
         args=ast.arguments(posonlyargs=[], args=[], kwonlyargs=[], kw_defaults=[], defaults=[]),

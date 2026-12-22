@@ -315,6 +315,15 @@ def list_journals(org_id: str) -> list[dict[str, Any]]:
     return []
 
 
+@app.get("/api/v1/organizations/{org_id}/attention")
+@app.get("/api/v1/organizations/{org_id}/campaigns")
+@app.get("/api/v1/organizations/{org_id}/mailboxes")
+@app.get("/api/v1/organizations/{org_id}/templates")
+def nothing_yet(org_id: str) -> list[dict[str, Any]]:
+    # The demo has no email side: no mailbox, message, campaign or reply.
+    return []
+
+
 @app.get("/api/v1/organizations/{org_id}/jobs/{job_id}")
 def get_job(org_id: str, job_id: str) -> dict[str, Any]:
     for j in SAMPLE_JOBS:

@@ -141,8 +141,11 @@ def test_worker_and_ui_keep_separate_bounded_controls_and_isolation() -> None:
     assert "journey.process(" not in actual and "claim(progress" not in actual
 
 
-def test_provider_start_uses_unique_workspace_button_with_dashboard_shortcut() -> None:
+def test_provider_start_uses_the_menu_and_never_a_shortcut_on_home() -> None:
     import ast
+    import re
+
+    from operator_ui_acceptance import SCREENS
 
     source = (ROOT / "scripts/isolation/operator_ui_acceptance.py").read_text()
     module = ast.parse(source)
@@ -152,47 +155,26 @@ def test_provider_start_uses_unique_workspace_button_with_dashboard_shortcut() -
         if isinstance(node, ast.If)
         and ast.unparse(node.test) == "setup.get('journey') == 'controlled_provider'"
     )
-    actions = [
+    opened = [ast.unparse(node) for node in ast.walk(branch) if isinstance(node, ast.Call)]
+    assert opened.count("open_screen(page, 'New extraction')") == 1
+    # Both presses are looked up inside a named navigation, so a button with the same
+    # name elsewhere on the page can never be pressed instead.
+    helper = next(
         node
-        for node in ast.walk(branch)
-        if isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Name)
-        and node.func.id == "activate"
-        and len(node.args) == 2
-        and any(
-            isinstance(child, ast.keyword)
-            and child.arg == "name"
-            and isinstance(child.value, ast.Constant)
-            and child.value.value == "New extraction"
-            for child in ast.walk(node.args[1])
-        )
-    ]
-    assert len(actions) == 1
-    action = actions[0]
-    # Two actual authored UI controls share this exact accessible name: the
-    # Workspace navigation and Dashboard shortcut. Exercise the source selector
-    # against that bounded structure, rather than accepting an unscoped .first().
-    assert '<nav aria-label="Workspace">' in (ROOT / "apps/web/src/App.tsx").read_text()
-    dashboard = (ROOT / "apps/web/src/views.tsx").read_text().split("const defaultOptions")[0]
-    assert ">New extraction</button>" in dashboard
-
-    class Locator:
-        def __init__(self, nodes: tuple[str, ...]) -> None:
-            self.nodes = nodes
-
-        def get_by_role(self, role: str, *, name: str, exact: bool) -> "Locator":
-            assert exact is True
-            if role == "navigation" and name == "Workspace":
-                return Locator(tuple(n for n in self.nodes if n == "navigation"))
-            assert role == "button" and name == "New extraction"
-            return self
-
-    page = Locator(("navigation", "dashboard"))
-    assert len(page.get_by_role("button", name="New extraction", exact=True).nodes) == 2
-    target = eval(
-        compile(ast.Expression(action.args[1]), "<owned-selector>", "eval"), {"page": page}
+        for node in module.body
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "open_screen"
     )
-    assert isinstance(target, Locator) and target.nodes == ("navigation",)
+    text = ast.unparse(helper)
+    assert "menu = page.get_by_role('navigation', name='Workspace', exact=True)" in text
+    assert "tabs = page.get_by_role('navigation', name=entry + ' pages', exact=True)" in text
+    presses = re.findall(r"activate\(page, (\w+)\.get_by_role\('button', name=(\w+), exact", text)
+    assert presses == [("menu", "entry"), ("tabs", "title")]
+    # The map is the one the app shows.
+    app = (ROOT / "apps/web/src/navigation.tsx").read_text()
+    for screen, (entry, title) in SCREENS.items():
+        assert re.search(rf"^  '?{screen}'?: \{{ title: '{title}'", app, re.M), screen
+        group = re.search(rf"label: '{entry}', screens: \[([^\]]+)\]", app)
+        assert group is not None and f"'{screen}'" in group[1]
 
 
 @pytest.mark.parametrize(

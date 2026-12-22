@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 from fastapi import FastAPI
+from menu_steps import direct_buttons
 from operator_ui_asgi import collect_replay, relay
 from operator_ui_protocol import ORIGIN, UI_REQUEST_CAP, RequestFrame, encoded_reply
 from pydantic import ValidationError
@@ -964,7 +965,7 @@ def test_late_organization_hold_follows_ready_first_page_and_targets_next_page()
     source = (root / "scripts/isolation/operator_ui_acceptance.py").read_text()
     helper = next(
         node
-        for node in ast.parse(source).body
+        for node in direct_buttons(ast.parse(source)).body
         if isinstance(node, ast.AsyncFunctionDef) and node.name == "authored_outcome_paging"
     )
     body = next(node for node in helper.body if isinstance(node, ast.Try)).body

@@ -9,6 +9,7 @@ from typing import Any, cast
 from unittest.mock import AsyncMock
 
 import pytest
+from menu_steps import direct_buttons
 from operator_ui_acceptance import (
     authored_outcome_paging,
     require_outcome_render,
@@ -315,7 +316,7 @@ def test_readiness_never_accepts_another_selection(suffix: str) -> None:
 
 
 def test_late_organization_requires_new_mount_readiness() -> None:
-    function = ast.parse(inspect.getsource(authored_outcome_paging)).body[0]
+    function = direct_buttons(ast.parse(inspect.getsource(authored_outcome_paging))).body[0]
     calls = [node for node in ast.walk(function) if isinstance(node, ast.Call)]
     marker = next(
         node for node in calls if ast.unparse(node) == "checkpoint('outcomes_late_organization')"
