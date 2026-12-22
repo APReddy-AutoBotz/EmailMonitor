@@ -41,11 +41,6 @@ RECORDS = {
     "evidence": "association_evidence",
     "associations": "author_email_associations",
 }
-LINKS = {
-    "authors": ("association_author_evidence", "author_id"),
-    "candidates": ("association_candidate_evidence", "candidate_id"),
-    "associations": ("association_evidence_links", "association_id"),
-}
 
 
 def initial_bundle(
@@ -232,76 +227,12 @@ CAST(:snapshot AS jsonb),:digest,:expiry)"""),
                     "expiry": source["expires_at"],
                 },
             )
-            document = bundle.model_dump(mode="json")
-            # Evidence first, then authors/candidates, then their association FKs.
-            for field in ("evidence", "authors", "candidates", "associations"):
-                table = RECORDS[field]
-                for record in document[field]:
-                    c.execute(
-                        text(
-                            f"""
-INSERT INTO emailmonitor.{table}(organization_id,batch_id,record)
-VALUES(:org,:batch,CAST(:record AS jsonb))
-                            """
-                        ),
-                        {"org": org, "batch": batch, "record": json.dumps(record)},
-                    )
-            for field, (table, column) in LINKS.items():
-                for record in document[field]:
-                    for evidence in record["evidence_ids"]:
-                        c.execute(
-                            text(
-                                f"""
-INSERT INTO emailmonitor.{table}(organization_id,batch_id,{column},evidence_id)
-VALUES(:org,:batch,:entity,:evidence)
-                                """
-                            ),
-                            {
-                                "org": org,
-                                "batch": batch,
-                                "entity": UUID(record["id"]),
-                                "evidence": UUID(evidence),
-                            },
-                        )
-            for author in bundle.authors:
-                for ordinal, institution in enumerate(author.affiliations, 1):
-                    c.execute(
-                        text(
-                            """
-INSERT INTO
-emailmonitor.association_affiliations(organization_id,batch_id,author_id,ordinal,institution_name)
-VALUES(:org,:batch,:author,:ordinal,:institution)
-                            """
-                        ),
-                        {
-                            "org": org,
-                            "batch": batch,
-                            "author": author.id,
-                            "ordinal": ordinal,
-                            "institution": institution,
-                        },
-                    )
-            for candidate in bundle.candidates:
-                for ordinal, raw in enumerate(candidate.raw_variants, 1):
-                    c.execute(
-                        text(
-                            """
-INSERT INTO
-emailmonitor.association_raw_variants(organization_id,batch_id,candidate_id,ordinal,raw_address)
-VALUES(:org,:batch,:candidate,:ordinal,:raw)
-                            """
-                        ),
-                        {
-                            "org": org,
-                            "batch": batch,
-                            "candidate": candidate.id,
-                            "ordinal": ordinal,
-                            "raw": raw,
-                        },
-                    )
+            # The database copies the stored snapshot into its record and link tables and
+            # seals it, with the full authority check before the first row and at the seal
+            # (migration 0067). Checking every row again took most of an article's time.
             try:
                 c.execute(
-                    text("SELECT emailmonitor.seal_association_batch(:org,:batch)"),
+                    text("SELECT emailmonitor.fill_association_batch(:org,:batch)"),
                     {"org": org, "batch": batch},
                 )
             except DBAPIError as error:
