@@ -13,7 +13,7 @@ The owner found the app confusing and asked what the flow is. A mockup was agree
 
 ## Part 2
 
-- **Searches by topic.** The list of searches and the page of one search show the topic or the link. The ID is small text on the search's own page. `GET /jobs` returns a new field `topic`; it needs the same permission as before, and the full request was already readable per search.
+- **Searches by topic.** The list of searches and the page of one search show the topic or the link. The ID is small text on the search's own page, and each "Open" button still names it for screen readers. `GET /jobs` returns a new field `topic`; it needs the same permission as before, and the full request was already readable per search.
 - **Find authors.** New search, Searches, the page of one search and saved searches are in plain words.
 - **Contacts.** All contacts, To check, the proof dialog and Downloads are in plain words. Limits stay on the screen, for example that a mailbox was not tested and that finding an address does not mean you may email it.
 - **Loading.** The goal and time panels say that they are loading. Before, they said the data could not be read.

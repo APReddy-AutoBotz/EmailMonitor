@@ -129,7 +129,7 @@ export function searchTopic(job: Job): string {
 }
 export function JobTable({ jobs, context: c, caption = 'Latest searches' }: { jobs: Job[]; context: Context; caption?: string }) {
   const anyJournal = jobs.some(job => job.journal_id), journals = useOwnJournals(c, anyJournal)
-  return <div className="tablewrap" tabIndex={0} aria-label="Scrollable jobs"><table><caption>{caption}</caption><thead><tr><th>Topic or link</th><th>Status</th>{anyJournal && <th>Your journal</th>}<th>Created</th><th>Action</th></tr></thead><tbody>{jobs.map(job => <tr key={job.id}><td>{searchTopic(job)}</td><td><Status value={job.state} /></td>{anyJournal && <td>{journals.loading ? 'Loading…' : journalName(journals.data, job.journal_id)}</td>}<td><Time value={job.created_at} zone={c.zone} /></td><td><button aria-label={'Open search ' + job.id} onClick={() => c.openJob(job.id)}>Open</button></td></tr>)}</tbody></table></div>
+  return <div className="tablewrap" tabIndex={0} aria-label="Scrollable jobs"><table><caption>{caption}</caption><thead><tr><th>Topic or link</th><th>Status</th>{anyJournal && <th>Your journal</th>}<th>Created</th><th>Action</th></tr></thead><tbody>{jobs.map(job => <tr key={job.id}><td>{searchTopic(job)}</td><td><Status value={job.state} /></td>{anyJournal && <td>{journals.loading ? 'Loading…' : journalName(journals.data, job.journal_id)}</td>}<td><Time value={job.created_at} zone={c.zone} /></td><td><button onClick={() => c.openJob(job.id)}>Open<span className="visually-hidden"> search {job.id}</span></button></td></tr>)}</tbody></table></div>
 }
 export function Jobs({ context: c, selected, select }: { context: Context; selected?: string; select: (id?: string) => void }) {
   const jobs = useResource<Job[]>(c.scope, '/jobs', c.revision)

@@ -1048,3 +1048,5 @@ footer {
 
 .formgrid > label.check { flex-direction: row; justify-content: flex-start; align-items: center; min-height: 40px; }
 .formgrid > label.check > input { width: auto; height: auto; flex: none; }
+/* Read aloud, not shown: tells equal buttons in a list apart. */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
