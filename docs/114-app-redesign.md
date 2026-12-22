@@ -1,4 +1,4 @@
-# 113 — Clearer app: menu, Home and wording
+# 114 — Clearer app: menu, Home and wording
 
 **Status:** Part 1 in review, 2026-12-22. Work package WP-3.2, part 7 (screens only).
 

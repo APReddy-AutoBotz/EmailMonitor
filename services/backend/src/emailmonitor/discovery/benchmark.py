@@ -206,6 +206,7 @@ def benchmark(
                 "stop_reason": output.summary.get("stop_reason"),
                 "elapsed_seconds": output.summary.get("elapsed_seconds"),
                 "requests_made": output.summary.get("requests_made"),
+                "full_text_source": output.summary.get("full_text_source"),
             }
         )
     (out_dir / "audit.xlsx").write_bytes(
@@ -241,6 +242,8 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
     parser.add_argument("--only", action="append", default=[], help="keyword text to run")
     parser.add_argument("--max-articles", type=int, default=500)
     parser.add_argument("--concurrency", type=int, default=1)
+    # Document 113: read the same articles from the PMC Cloud Service instead.
+    parser.add_argument("--full-text", choices=["europe-pmc", "pmc-cloud"], default="europe-pmc")
     args = parser.parse_args(argv)
     chosen = [k for k in KEYWORDS if not args.only or k.text in args.only]
     if args.only and len(chosen) != len(set(args.only)):
@@ -254,6 +257,7 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
             keywords=chosen,
             max_articles=args.max_articles,
             concurrency=args.concurrency,
+            full_text=args.full_text,
         )
     except FetchDenied as error:
         print(json.dumps({"refused": str(error)}))

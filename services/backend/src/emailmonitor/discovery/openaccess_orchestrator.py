@@ -319,7 +319,7 @@ def _domain_suppressed(domain: str, suppressed_domains: frozenset[str]) -> bool:
 
 def _source_stop(reason: str, *, search: bool) -> str:
     """Closed stop reason for a source-level refusal (counts-only run reports)."""
-    if reason == "europe_pmc_backoff_active":
+    if reason in ("europe_pmc_backoff_active", "pmc_cloud_backoff_active"):
         return "source_backoff"
     if reason in ("europe_pmc_source_stopped", "europe_pmc_access_refused"):
         return "source_stopped"
@@ -1031,7 +1031,7 @@ class OpenAccessOrchestrator:
             obs = parse_jats_xml(body, identifier)
             if obs.article_pmcid and obs.article_pmcid != identifier.value:
                 raise FetchDenied("full_text_identifier_mismatch")
-            return obs, request.url
+            return obs, response.request.url
         if work.preprint_doi is not None and "biorxiv" in self._enabled:
             data = self._biorxiv_jats.fetch_jats(work.preprint_doi)
             obs = parse_jats_xml(data, work.preprint_doi)
@@ -1056,6 +1056,7 @@ class OpenAccessOrchestrator:
                 "preprint_full_text_unavailable",
                 "missing_fixture_file",
                 "europe_pmc_full_text_not_found",
+                "pmc_cloud_full_text_not_found",
             )
             status: OutcomeStatus = "full_text_unavailable" if unavailable else "failed"
             return self._outcome(work, status, reason[:200]), []

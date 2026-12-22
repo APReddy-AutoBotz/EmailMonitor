@@ -1,0 +1,30 @@
+{
+  "work_package": "PMC Cloud Service trial (document 113)",
+  "date": "2026-12-22",
+  "result": "Measured. About 1 second per article against about 12 on Europe PMC. Author-email match accuracy not checked by a person.",
+  "code": "pull request 186 at fecb81c",
+  "where": "owner's PC, separate Compose project through its own egress proxy with the generated allowlist",
+  "local_setup_change": "Trial copy only: network 172.30.54.0/24 instead of 172.30.53.0/24 in compose.yaml and squid.conf, because the installed network holds that range. Not committed.",
+  "settings": {"months": 24, "target_contacts": 1000, "max_articles": 500, "full_text": "pmc-cloud"},
+  "runs": [
+    {"keyword": "myocardial infarction", "concurrency": 1, "articles_examined": 500, "contacts": 615, "elapsed_seconds": 515.3, "requests": 503, "contacts_observed": 486, "no_contact": 9, "full_text_unavailable": 2, "failed": 3, "eligible": 614, "needs_review": 1, "rows_withheld": 4, "workbook_rows": 612, "distinct_addresses": 606, "addresses_with_more_than_one_name": 1, "no_shared_name_part": 150, "licences": {"cc-by": 452, "cc-by-nc": 92, "cc-by-nc-nd": 67, "cc-by-nc-sa": 1, "cc-by-nd": 1, "cc0": 2}},
+    {"keyword": "lithium-ion battery", "concurrency": 1, "articles_examined": 500, "contacts": 676, "elapsed_seconds": 524.7, "requests": 505, "contacts_observed": 408, "no_contact": 91, "full_text_unavailable": 0, "failed": 1, "eligible": 676, "needs_review": 0, "rows_withheld": 0, "workbook_rows": 676, "distinct_addresses": 651, "addresses_with_more_than_one_name": 4, "no_shared_name_part": 118, "licences": {"cc-by": 533, "cc-by-nc": 33, "cc-by-nc-nd": 109, "cc-by-nc-sa": 1}},
+    {"keyword": "soil microbiome", "concurrency": 1, "articles_examined": 500, "contacts": 696, "elapsed_seconds": 512.9, "requests": 505, "contacts_observed": 489, "no_contact": 10, "full_text_unavailable": 0, "failed": 1, "eligible": 696, "needs_review": 0, "rows_withheld": 0, "workbook_rows": 696, "distinct_addresses": 690, "addresses_with_more_than_one_name": 1, "no_shared_name_part": 148, "licences": {"cc-by": 642, "cc-by-nc": 31, "cc-by-nc-nd": 20, "cc0": 2, "unknown": 1}},
+    {"keyword": "myocardial infarction", "concurrency": 3, "articles_examined": 500, "contacts": 615, "elapsed_seconds": 503.8, "requests": 503, "contacts_observed": 486, "no_contact": 8, "full_text_unavailable": 3, "failed": 3, "eligible": 614, "needs_review": 1, "rows_withheld": 4, "workbook_rows": 612, "distinct_addresses": 606}
+  ],
+  "all_runs": {"stop_reason": "max_articles_reached", "backoff_waits": 0, "median_request_ms": "304 to 308", "address_in_its_own_evidence": "every workbook row"},
+  "runs_1_to_3": {"distinct_addresses": 1943, "workbook_rows": 1984, "addresses_in_more_than_one_run": 4},
+  "same_40_articles": {
+    "europe_pmc": {"elapsed_seconds": 531, "contacts": 17, "contacts_observed": 15, "no_contact": 16, "failed": 9, "failures": "8 HTTP 500, 1 truncated reply"},
+    "pmc_cloud": {"elapsed_seconds": 41, "contacts": 51, "contacts_observed": 39, "no_contact": 1, "failed": 0},
+    "same_address_and_author_in_both": 17,
+    "only_in_europe_pmc": 0,
+    "only_in_pmc_cloud": 34
+  },
+  "not_shown": [
+    "Why 15 of the 40 articles show no address in the Europe PMC copy and one in the PMC Cloud copy: the two files were not compared.",
+    "Whether each address is matched to the right author. No shared name part is a rough signal, not an error rate.",
+    "A sustained full-day run."
+  ],
+  "real_data_in_git": "none; counts only"
+}
