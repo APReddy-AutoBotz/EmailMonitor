@@ -705,6 +705,7 @@ def pmc_cloud_transport(
     on_timing: Callable[[RequestTiming], None] | None = None,
     *,
     max_connections: int = 1,
+    deadline_seconds: float = DEFAULT_DEADLINE_SECONDS,
 ) -> EgressProxyTransport:
     """PMC Cloud Service full text through the egress proxy (document 113).
 
@@ -721,6 +722,7 @@ def pmc_cloud_transport(
         on_timing=on_timing,
         max_connections_per_host=max_connections,
         media_types={Operation.XML: PMC_CLOUD_MEDIA_TYPES},
+        deadline_seconds=deadline_seconds,
     )
 
 

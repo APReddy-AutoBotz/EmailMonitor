@@ -12,6 +12,7 @@ import sys
 from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
@@ -26,7 +27,7 @@ from sqlalchemy.exc import DBAPIError
 from test_source_foundation import policy_body
 
 ROOT = Path(__file__).resolve().parents[3]
-HEAD = "0065_journal_searches"
+HEAD = "0066_pmc_cloud_and_monthly_limit"
 FILTER_PREVIOUS = "0015_service_plan_cache"
 SERVICE_PREVIOUS = "0014_service_authority"
 PREVIOUS = "0013_provider_journey"
@@ -225,6 +226,66 @@ PDF_MIGRATION_DIGESTS = {
 }
 
 
+def without_monthly_limit_delta(
+    before: dict[str, list[tuple[object, ...]]],
+    after: dict[str, list[tuple[object, ...]]],
+) -> dict[str, list[tuple[object, ...]]]:
+    """Put back exactly what 0066 changed: the old 5,000 maximum became 50,000.
+
+    A row that differs in any other way stays different and fails the history check.
+    """
+    table = "tenant_configuration"
+    old = {json.loads(str(row[0]))["organization_id"]: row for row in before[table]}
+    rows: list[tuple[object, ...]] = []
+    for row in after[table]:
+        upgraded = json.loads(str(row[0]))
+        original = old.get(upgraded["organization_id"], row)
+        expected = json.loads(str(original[0]))
+        if expected["configuration"]["entitlements"]["monthly_resolution_units"] == 5000:
+            expected["configuration"]["entitlements"]["monthly_resolution_units"] = 50_000
+            expected["revision"] += 1
+            assert datetime.fromisoformat(upgraded["updated_at"]) > datetime.fromisoformat(
+                expected["updated_at"]
+            )
+            expected["updated_at"] = upgraded["updated_at"]
+        rows.append(original if upgraded == expected else row)
+    return {**after, table: rows}
+
+
+def configuration_row(units: int, revision: int, updated: str, jobs: int = 2) -> tuple[str]:
+    value = {
+        "organization_id": "org",
+        "revision": revision,
+        "configuration": {
+            "entitlements": {"max_running_jobs": jobs, "monthly_resolution_units": units}
+        },
+        "updated_at": updated,
+    }
+    return (json.dumps(value),)
+
+
+def test_monthly_limit_delta_hides_only_the_documented_change() -> None:
+    early, late = "2026-12-22T14:35:34.52+00:00", "2026-12-22T14:35:34.522122+00:00"
+    before: dict[str, list[tuple[object, ...]]] = {
+        "tenant_configuration": [configuration_row(5000, 1, early)]
+    }
+    moved: dict[str, list[tuple[object, ...]]] = {
+        "tenant_configuration": [configuration_row(50_000, 2, late)]
+    }
+    assert without_monthly_limit_delta(before, moved) == before
+    other: dict[str, list[tuple[object, ...]]] = {
+        "tenant_configuration": [configuration_row(50_000, 2, late, jobs=3)]
+    }
+    assert without_monthly_limit_delta(before, other) == other
+    lower: dict[str, list[tuple[object, ...]]] = {
+        "tenant_configuration": [configuration_row(100, 1, early)]
+    }
+    raised: dict[str, list[tuple[object, ...]]] = {
+        "tenant_configuration": [configuration_row(50_000, 2, late)]
+    }
+    assert without_monthly_limit_delta(lower, raised) == raised
+
+
 def assert_pdf_upgrade_history(
     before: dict[str, list[tuple[object, ...]]],
     after: dict[str, list[tuple[object, ...]]],
@@ -323,14 +384,14 @@ def without_open_access_delta(
             }
             continue
         if value.get("source_id") == "europe-pmc-live":
-            # 0029 (WP-1.5d): exactly one live row, Europe PMC on www.ebi.ac.uk only.
+            # 0029 (WP-1.5d): exactly one live row; 0066 adds the PMC Cloud Service host.
             live += 1
             assert value == {
                 "source_id": "europe-pmc-live",
                 "manifest_version": "1.0.0",
                 "enabled": True,
                 "execution_mode": "live",
-                "allowed_hosts": ["www.ebi.ac.uk"],
+                "allowed_hosts": ["www.ebi.ac.uk", "pmc-oa-opendata.s3.amazonaws.com"],
                 "allowed_operations": [
                     "search",
                     "fetch_xml",
@@ -341,9 +402,11 @@ def without_open_access_delta(
                 "support": {
                     "input_types": ["keyword"],
                     "known_limits": [
-                        "Live Europe PMC REST API through the egress proxy only",
+                        "Live Europe PMC search, and full text from Europe PMC or the PMC "
+                        "Cloud Service, through the egress proxy only",
                         "Per-tenant enablement (tenant_live_sources) and an approved live "
                         "source policy required",
+                        "PMC Cloud Service full text: article version 1 only",
                         "Raw full text kept 0 hours",
                     ],
                     "pdf_supported": False,
@@ -690,7 +753,10 @@ def test_actual_fresh_and_populated_upgrade_schema_acl_rls_equivalence(
                 ).scalar_one()
                 if target is migration_pair.upgraded:
                     assert_pdf_upgrade_history(
-                        migration_pair.before, without_open_access_delta(history(c))
+                        migration_pair.before,
+                        without_monthly_limit_delta(
+                            migration_pair.before, without_open_access_delta(history(c))
+                        ),
                     )
                     for table in ("admission_requests", "source_resource_requests"):
                         assert (

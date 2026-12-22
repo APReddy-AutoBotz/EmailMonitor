@@ -37,7 +37,12 @@ from emailmonitor.runtime.database import ServiceDatabase
 from emailmonitor.sources import open_access_documents
 from emailmonitor.sources import provider_documents as provider
 from emailmonitor.sources.access import current_policy, policy_decision
-from emailmonitor.sources.policy import Evaluation, Operation, PolicyProposal
+from emailmonitor.sources.policy import (
+    PMC_CLOUD_POLICY_HOST,
+    Evaluation,
+    Operation,
+    PolicyProposal,
+)
 
 
 def policy_fence_denied(error: DBAPIError) -> bool:
@@ -525,12 +530,13 @@ WHERE organization_id=:org AND job_id=:job"""),
                 raise AuthorizationDenied()
             return dict(row)
 
-    def prepare_live_search(self, org: UUID, job: UUID, url: str) -> None:
+    def prepare_live_search(self, org: UUID, job: UUID, url: str) -> bool:
         """Live search authority for one leased page, committed before the request.
 
         WP-1.5d: the page must be this job's current execution work, under the
         server-chosen live source and the live gate (process configuration, current
-        approved live policy, ``live_source_admitted`` for the exact URL).
+        approved live policy, ``live_source_admitted`` for the exact URL). Returns
+        whether that policy also approves the PMC Cloud Service for full text.
         """
         with self._tenant(org, Capability.ACQUIRE_SOURCE) as (c, _):
             parent = Ledger._lock(c, org, job)
@@ -543,9 +549,11 @@ WHERE organization_id=:org AND job_id=:job"""),
                 or parent["deletion_generation"] != row["deletion_generation"]
             ):
                 raise AuthorizationDenied()
-            self._authorize_live(
+            policy = self._authorize_live(
                 c, org, job, int(str(row["policy_version"])), url, True, self.settings
             )
+            proposal = PolicyProposal.model_validate(policy["policy"])
+            return PMC_CLOUD_POLICY_HOST in proposal.allowed_hosts
 
     def read_for_work(self, org: UUID, job: UUID) -> tuple[dict[str, object], JobRequest]:
         """Read the immutable request with the existing current-authorized checkpoint."""

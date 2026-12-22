@@ -34,7 +34,7 @@ export function sourceLabel(source: Source): string {
 export function SourceFacts({ source }: { source: Source }) {
   return <dl><div><dt>Registered source</dt><dd>{source.source_id}</dd></div>
     <div><dt>Availability</dt><dd>{sourceState(source)}</dd></div>
-    <div><dt>Access mode</dt><dd>{source.execution_mode === 'fixture' ? 'Authored fixtures only; no live acquisition' : liveSource(source) ? 'Live: www.ebi.ac.uk only, through the egress proxy, one request at a time; open-access full text only' : 'Unverified'}</dd></div>
+    <div><dt>Access mode</dt><dd>{source.execution_mode === 'fixture' ? 'Authored fixtures only; no live acquisition' : liveSource(source) ? 'Live: www.ebi.ac.uk, plus the PMC Cloud Service (NLM) for articles when your approved policy names it, through the egress proxy, one request at a time; open-access full text only' : 'Unverified'}</dd></div>
     <div><dt>Health</dt><dd>Unknown; no live certification or canary is implied</dd></div>
     <div><dt>Capabilities</dt><dd>{source.source_id === syntheticSource ? 'Registered keyword and article inputs; HTML, controlled XML, tooltip and local PDF routes each require their existing policy and worker composition.' : liveSource(source) ? 'Keyword input only. Contacts found stay "needs review" until a person accepts them.' : 'Unsupported by this fixture workflow'}</dd></div>
     <div><dt>Limitations</dt><dd>Publication-date, journal and article-type filters are unavailable. A route or parser is not a separate registered source.</dd></div></dl>

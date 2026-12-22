@@ -35,7 +35,7 @@ def test_invalid_effective_bounds_refuse(source: object, requested: object) -> N
         {"max_parallel_export": 2},
         {"max_parallel_browser": 2},
         {"max_articles_per_job": 501},
-        {"monthly_resolution_units": 5001},
+        {"monthly_resolution_units": 50_001},
         {"max_export_bytes": 8388609},
         {"browser_enabled": "true"},
         {"tls_verification": False},

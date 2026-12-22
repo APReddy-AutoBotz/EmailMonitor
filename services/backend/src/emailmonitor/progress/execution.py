@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Protocol
 from emailmonitor.extraction.jats_service import JatsParser
 from emailmonitor.extraction.pdf_service import PdfParser
 from emailmonitor.extraction.provider_xml import XmlParser
-from emailmonitor.progress.live import LiveEuropePmcJourney, LiveGateway, is_live_url
+from emailmonitor.progress.live import CloudGateway, LiveEuropePmcJourney, LiveGateway, is_live_url
 from emailmonitor.progress.provider import ProviderDispatch, ProviderJourney
 from emailmonitor.progress.service import Progress, Work
 from emailmonitor.progress.tooltip import TOOLTIP_URL, TooltipDispatch, TooltipJourney
@@ -45,12 +45,13 @@ class ExecutionDispatcher:
         live: LiveGateway | None = None,
         live_parser: JatsParser | None = None,
         landing: LandingPages | None = None,
+        cloud: CloudGateway | None = None,
     ) -> None:
         self.progress = progress
         # WP-1.5d: a live gateway is Python composition only (production worker with
         # an approved live source); the journey itself refuses without that config.
         self.live = (
-            LiveEuropePmcJourney(progress, live, parser=live_parser, landing=landing)
+            LiveEuropePmcJourney(progress, live, parser=live_parser, landing=landing, cloud=cloud)
             if live is not None
             else None
         )

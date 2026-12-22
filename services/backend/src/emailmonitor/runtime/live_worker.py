@@ -19,9 +19,9 @@ from collections.abc import Callable
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
-from emailmonitor.fetching.egress import RequestTiming, europe_pmc_transport
+from emailmonitor.fetching.egress import RequestTiming, europe_pmc_transport, pmc_cloud_transport
 from emailmonitor.fetching.safety import FetchDenied
 from emailmonitor.parsing.jats_spool import SpoolParser
 from emailmonitor.runtime.production_config import ProductionServiceConfig
@@ -33,6 +33,7 @@ from emailmonitor.sources.europepmc_live import (
     ProtectedTransport,
     SourceThrottle,
 )
+from emailmonitor.sources.pmc_cloud import PmcCloudGateway
 
 if TYPE_CHECKING:
     from emailmonitor.config import Settings
@@ -111,6 +112,7 @@ class LiveWorkerComposition:
         config: ProductionServiceConfig,
         *,
         transport: ProtectedTransport | None = None,
+        cloud_transport: ProtectedTransport | None = None,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
@@ -134,16 +136,36 @@ class LiveWorkerComposition:
             EUROPE_PMC_MIN_INTERVAL_SECONDS, max_concurrent=1, clock=clock
         )
         self._gateway: EuropePmcLiveGateway | None = None
+        # Document 113: the PMC Cloud Service has its own approval, pace, back-off and
+        # stop switch, so trouble at one source never hides behind the other.
+        self._cloud_reference = config.pmc_cloud_approval_reference
+        self._cloud_transport = (
+            None
+            if self._cloud_reference is None
+            else cloud_transport
+            or pmc_cloud_transport(
+                config.egress_proxy, log_request, deadline_seconds=REQUEST_DEADLINE_SECONDS
+            )
+        )
+        self._cloud_throttle = SourceThrottle(
+            EUROPE_PMC_MIN_INTERVAL_SECONDS, max_concurrent=1, clock=clock
+        )
+        self._cloud: PmcCloudGateway | None = None
         self.parser = SpoolParser(Path(config.parser_spool), timeout_seconds=PARSER_WAIT_SECONDS)
         self.landing = (
             landing_pages(config, clock=clock) if config.operator_contact is not None else None
         )
 
-    def _approval(self, now: datetime) -> LiveSourceApproval:
+    def _approval(
+        self,
+        now: datetime,
+        reference: str,
+        source: Literal["europe_pmc", "pmc_cloud"] = "europe_pmc",
+    ) -> LiveSourceApproval:
         return LiveSourceApproval(
-            source="europe_pmc",
+            source=source,
             purpose="academic_contact_research",
-            permission_reference=self._reference,
+            permission_reference=reference,
             valid_until=now + APPROVAL_VALIDITY,
             limits=LiveApiLimits(
                 max_concurrent_requests=1,
@@ -161,7 +183,7 @@ class LiveWorkerComposition:
         now = self._now()
         if current is None or current.approval_valid_until - now <= RENEW_BEFORE:
             current = EuropePmcLiveGateway(
-                self._approval(now),
+                self._approval(now, self._reference),
                 self._transport,
                 throttle=self._throttle,
                 now=self._now,
@@ -170,6 +192,27 @@ class LiveWorkerComposition:
                 min_backoff_seconds=BACKOFF_SECONDS,
             )
             self._gateway = current
+        return current
+
+    def cloud(self) -> PmcCloudGateway | None:
+        """The PMC Cloud Service gateway, or None when its approval is not configured."""
+        if self._cloud_reference is None:
+            return None
+        current = self._cloud
+        if current is not None and current.stopped:
+            return current
+        now = self._now()
+        if current is None or current.approval_valid_until - now <= RENEW_BEFORE:
+            current = PmcCloudGateway(
+                self._approval(now, self._cloud_reference, "pmc_cloud"),
+                self._cloud_transport,
+                throttle=self._cloud_throttle,
+                now=self._now,
+                clock=self._clock,
+                backoff_wait_seconds=BACKOFF_SECONDS,
+                min_backoff_seconds=BACKOFF_SECONDS,
+            )
+            self._cloud = current
         return current
 
 

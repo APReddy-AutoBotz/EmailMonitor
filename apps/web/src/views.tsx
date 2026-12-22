@@ -300,7 +300,7 @@ const entitlementFields: { key: Exclude<keyof Entitlements, 'browser_enabled' | 
   { key: 'max_parallel_export', label: 'Parallel exports', maximum: 1 },
   { key: 'max_parallel_browser', label: 'Parallel browser resources', maximum: 1 },
   { key: 'max_articles_per_job', label: 'Articles per job', maximum: 500 },
-  { key: 'monthly_resolution_units', label: 'Monthly resolution units', maximum: 5000 },
+  { key: 'monthly_resolution_units', label: 'Monthly resolution units', maximum: 50000 },
   { key: 'max_export_bytes', label: 'Export byte cap', maximum: 8388608 },
 ]
 export function ConfigurationEditor({ context: c, configuration }: { context: Context; configuration: TenantConfiguration }) {

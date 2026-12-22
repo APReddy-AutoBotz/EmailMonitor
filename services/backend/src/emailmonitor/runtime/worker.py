@@ -267,6 +267,7 @@ class ServiceWorker:
                 live=self.live.gateway(),
                 live_parser=self.live.parser,
                 landing=self.live.landing,
+                cloud=self.live.cloud(),
             )
         if self.channel is None:
             return ExecutionDispatcher(progress)
