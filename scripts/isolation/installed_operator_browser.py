@@ -268,6 +268,7 @@ async def main() -> None:
                 raise RuntimeError("Fresh browser session required")
             page = await context.new_page()
             browser_failure_capture.page = page
+            page.on("crash", browser_failure_capture.crashed)
             page.set_default_timeout(10000)
             checkpoint("sandbox")
             await page.goto("chrome://sandbox", wait_until="domcontentloaded")

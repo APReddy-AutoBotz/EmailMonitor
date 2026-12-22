@@ -39,6 +39,8 @@ from operator_ui_protocol import (
     OutcomeReplayReadiness,
     ReplayRequest,
     asset_manifest,
+    cgroup_memory,
+    cgroup_pids,
     export_assertion_line,
     failure_reason,
     route_failure_reason,
@@ -136,8 +138,12 @@ class BrowserFailureCapture:
         self.channel = channel
         self.browser: object | None = None
         self.page: object | None = None
+        self.page_crashed = False
         self.original: Exception | None = None
         self.snapshot: BrowserFailureTrace | None = None
+
+    def crashed(self, _page: object) -> None:
+        self.page_crashed = True
 
     def record(self, error: Exception) -> None:
         source, line = browser_source(error)
@@ -155,6 +161,9 @@ class BrowserFailureCapture:
             admitted=self.channel.admitted,
             request_limit_refused=self.channel.request_limit_refused,
             cleanup_replaced=False,
+            page_crashed=self.page_crashed,
+            **cgroup_memory(),
+            pids_limit_hits=cgroup_pids().get("pids_limit_hits"),
         )
         self.original = error
 
@@ -1942,6 +1951,7 @@ async def main() -> None:
             await context.add_cookies(setup["cookies"])
             page = await context.new_page()
             browser_failure_capture.page = page
+            page.on("crash", browser_failure_capture.crashed)
             await page.add_init_script(HANDOFF_OBSERVER)
             page.set_default_timeout(10000)
             checkpoint("sandbox")
