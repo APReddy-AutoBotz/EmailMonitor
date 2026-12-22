@@ -344,3 +344,38 @@ def test_operator_contact_needs_a_live_worker() -> None:
             egress_proxy=None,
             parser_spool=None,
         )
+
+
+def test_pmc_cloud_gateway_needs_its_own_approval_and_stops_alone() -> None:
+    assert LiveWorkerComposition(config(), now=lambda: NOW).cloud() is None
+    search, cloud = Transport(), Transport(status=403)
+    live = LiveWorkerComposition(
+        config(pmc_cloud_approval_reference="owner-decision-2026-12-22"),
+        transport=search,
+        cloud_transport=cloud,
+        now=lambda: NOW,
+    )
+    gateway = live.cloud()
+    assert gateway is not None and live.cloud() is gateway
+    assert gateway._throttle is not live.gateway()._throttle
+    request = EuropePmcRequest(pmcid=PmcIdentifier(value="PMC10293847"))
+    with pytest.raises(FetchDenied, match="pmc_cloud_access_refused"):
+        gateway.fetch(request)
+    assert live.cloud() is gateway and gateway.stopped and not live.gateway().stopped
+    assert (cloud.calls, search.calls) == (1, 0)
+    built = LiveWorkerComposition(
+        config(pmc_cloud_approval_reference="owner-decision-2026-12-22"), now=lambda: NOW
+    )
+    assert isinstance(built._cloud_transport, EgressProxyTransport)
+    assert built._cloud_transport.allowed_hosts == {"pmc-oa-opendata.s3.amazonaws.com"}
+
+
+def test_pmc_cloud_approval_needs_a_live_worker() -> None:
+    with pytest.raises(ValueError, match="PMC Cloud Service needs a live worker"):
+        config(
+            live_sources=[],
+            live_approval_reference=None,
+            egress_proxy=None,
+            parser_spool=None,
+            pmc_cloud_approval_reference="owner-decision-2026-12-22",
+        )

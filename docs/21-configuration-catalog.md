@@ -35,7 +35,7 @@ Production must implement additional parser memory/CPU/expansion caps after meas
 
 Initial approved-source fallback limit proposal: 1 concurrent request and 0.2 requests/second per origin, with deployment-wide enforcement across tenants. Use a lower provider/license limit when applicable; honor Retry-After and account-wide limits. These are product defaults, not claims about any publisher's allowed throughput. Browser subrequests are included in source resource accounting and must not defeat the bucket.
 
-Pilot tenant default proposal: 2 running jobs, 1 active browser unit, 5,000 article-resolution units per month, and explicit storage/export caps chosen at onboarding. No paid overage is charged without a contract. Usage reservations/reconciliation prevent oversubscription; jobs stop before exceeding hard limits.
+Pilot tenant default proposal: 2 running jobs, 1 active browser unit, 50,000 article-resolution units per month (raised from 5,000 on 2026-12-22, [document 113](113-pmc-cloud-service-trial.md)), and explicit storage/export caps chosen at onboarding. No paid overage is charged without a contract. Usage reservations/reconciliation prevent oversubscription; jobs stop before exceeding hard limits.
 
 ## Retention and exports
 

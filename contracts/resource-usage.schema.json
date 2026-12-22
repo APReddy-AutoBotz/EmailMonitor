@@ -22,7 +22,7 @@
       "type": "integer"
     },
     "monthly_unit_limit": {
-      "maximum": 5000,
+      "maximum": 50000,
       "minimum": 0,
       "title": "Monthly Unit Limit",
       "type": "integer"

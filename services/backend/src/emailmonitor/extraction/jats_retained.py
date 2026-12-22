@@ -19,12 +19,20 @@ from emailmonitor.extraction.html import AuthorFact, Fact, MetadataValues
 from emailmonitor.extraction.jats import JatsCandidateFact, JatsObservation
 from emailmonitor.extraction.xml_retained import MAX_ENVELOPE, XmlBinding
 from emailmonitor.sources.open_access_documents import BY_URL, OpenAccessDocument
-from emailmonitor.sources.openaccess import LicenseCategory, PmcIdentifier, license_category
+from emailmonitor.sources.openaccess import (
+    LicenseCategory,
+    PmcIdentifier,
+    license_category,
+    open_access_url,
+)
+from emailmonitor.sources.pmc_cloud import pmc_cloud_pmcid
 
 JatsReason = Literal["authors_truncated"]
+FullTextProvider = Literal["europe-pmc", "pmc-cloud"]
 # WP-1.5d: the exact live Europe PMC full-text URL, the same shape that
 # ``live_open_access_document`` (migration 0029) accepts. A live record has no
-# registered document: its URL is this one, provenance is the fetch-time digest.
+# registered document: its URL is this one, provenance is the fetch-time digest. Since
+# migration 0066 the same article may be read from the PMC Cloud Service instead.
 LIVE_FULL_TEXT_URL = re.compile(
     r"https://www\.ebi\.ac\.uk/europepmc/webservices/rest/(PMC[0-9]{3,10})/fullTextXML"
 )
@@ -35,7 +43,12 @@ def live_full_text_pmcid(url: object) -> str | None:
     if not isinstance(url, str) or url in BY_URL:
         return None
     match = LIVE_FULL_TEXT_URL.fullmatch(url)
-    return match.group(1) if match else None
+    return match.group(1) if match else pmc_cloud_pmcid(url)
+
+
+def live_provider(url: str) -> FullTextProvider:
+    """The service a live full-text URL belongs to; the database guard checks the same."""
+    return "pmc-cloud" if pmc_cloud_pmcid(url) is not None else "europe-pmc"
 
 
 # Keywords are untrusted article text; the database guard enforces the same bound.
@@ -46,7 +59,7 @@ class RetainedJats(Fact):
     schema_version: Literal["1.0"] = "1.0"
     parser_version: Literal["open-access-jats-v2"] = "open-access-jats-v2"
     route: Literal["jats_xml"] = "jats_xml"
-    full_text_provider: Literal["europe-pmc"] = "europe-pmc"
+    full_text_provider: FullTextProvider = "europe-pmc"
     url: str = Field(max_length=2048)
     canonical_url: str = Field(max_length=2048)
     requested_identifier: PmcIdentifier
@@ -77,6 +90,7 @@ class RetainedJats(Fact):
             # Live provenance: one URL, one fetch-time digest, the URL's own PMCID.
             if (
                 self.canonical_url != self.url
+                or self.full_text_provider != live_provider(self.url)
                 or self.requested_identifier.value != live
                 or self.acquisition_digest != self.content_digest
                 or (self.article_pmcid is not None and self.article_pmcid != live)
@@ -85,6 +99,7 @@ class RetainedJats(Fact):
                 raise ValueError("Live Open Access document provenance required")
         elif (
             document is None
+            or self.full_text_provider != "europe-pmc"
             or self.canonical_url != document.canonical_url
             or self.requested_identifier != document.identifier
             or self.content_digest != document.content_digest
@@ -152,7 +167,13 @@ def retain_jats(
 
 
 def _retain(
-    observed: JatsObservation, url: str, binding: XmlBinding, excerpts: bool
+    observed: JatsObservation,
+    url: str,
+    binding: XmlBinding,
+    excerpts: bool,
+    *,
+    canonical_url: str | None = None,
+    provider: FullTextProvider = "europe-pmc",
 ) -> RetainedJats:
     if observed.candidates and not observed.authors:
         raise ValueError("Addresses without observed authors cannot be retained")
@@ -162,7 +183,8 @@ def _retain(
         status, reasons = "partial", ["authors_truncated"]
     record: dict[str, object] = {
         "url": url,
-        "canonical_url": observed.url,
+        "canonical_url": canonical_url or observed.url,
+        "full_text_provider": provider,
         "requested_identifier": observed.requested_identifier.model_dump(mode="json"),
         "content_digest": observed.content_digest,
         "acquisition_digest": observed.content_digest,
@@ -221,8 +243,10 @@ def retain_live_jats(
     if (
         pmcid is None
         or observed.requested_identifier.value != pmcid
-        or observed.url != url
+        # The parser names an article by its Europe PMC address, whichever service the
+        # bytes came from. The record keeps the address they were really read from.
+        or observed.url != open_access_url(observed.requested_identifier)
         or observed.content_digest != content_digest
     ):
         raise ValueError("Live Open Access document required")
-    return _retain(observed, url, binding, excerpts)
+    return _retain(observed, url, binding, excerpts, canonical_url=url, provider=live_provider(url))

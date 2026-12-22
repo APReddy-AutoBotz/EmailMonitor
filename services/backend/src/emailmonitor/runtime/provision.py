@@ -150,11 +150,14 @@ def provision_tenant(
     public_origin: str,
     scheduler: bool = False,
     mail_reading: bool = False,
+    pmc_cloud_approval: str | None = None,
 ) -> dict[str, object]:
     from sqlalchemy import text
 
     from emailmonitor.runtime.production_config import ProductionServiceConfig, production_queue
 
+    if pmc_cloud_approval is not None and not live_sources:
+        raise Refused("pmc_cloud_needs_live_source")
     suffix = organization.hex[:8]
     principals: dict[str, UUID] = {}
     urls: dict[str, str] = {}
@@ -210,6 +213,8 @@ def provision_tenant(
                     {
                         "egress_proxy": "http://egress-proxy:3128",
                         "parser_spool": "/run/em-parse-spool",
+                        # Document 113: full text from the PMC Cloud Service.
+                        "pmc_cloud_approval_reference": pmc_cloud_approval,
                     }
                     if live and kind == "worker"
                     else {}
@@ -504,6 +509,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--public-origin")
     parser.add_argument("--live-source", action="append", default=[], choices=["europe-pmc"])
     parser.add_argument("--live-approval-reference")
+    # Document 113: `tenant` only; lets the worker read articles from the PMC Cloud Service.
+    parser.add_argument("--pmc-cloud-approval-reference")
     # Decision D6: the owner's go-ahead for `go-live`, recorded with the tenant.
     parser.add_argument("--reference")
     # Document 107: run enabled schedules inside the API. Off unless given.
@@ -583,6 +590,7 @@ def main(argv: list[str] | None = None) -> int:
                     public_origin=options.public_origin or "https://localhost:8443",
                     scheduler=options.scheduler,
                     mail_reading=options.mail_reading,
+                    pmc_cloud_approval=options.pmc_cloud_approval_reference,
                 )
         finally:
             engine.dispose()

@@ -114,6 +114,11 @@ class ProductionServiceConfig(BaseModel):
     # volume. Fixed values, so a configuration file cannot point either elsewhere.
     egress_proxy: Literal["http://egress-proxy:3128"] | None = None
     parser_spool: Literal["/run/em-parse-spool"] | None = None
+    # Document 113: the owner's approval for reading full text from the PMC Cloud
+    # Service. Without it the worker reads articles from Europe PMC only.
+    pmc_cloud_approval_reference: str | None = Field(
+        default=None, pattern=r"^[a-zA-Z0-9_-]{1,100}$"
+    )
     # Document 98 WP3 (decision L1): the operator's contact address, sent to Crossref
     # and in the publisher User-Agent. It comes from the secret configuration file,
     # never from the repository, and is never shown in a repr or a log line.
@@ -132,6 +137,8 @@ class ProductionServiceConfig(BaseModel):
             self.parser_spool is not None
         ) != live_worker:
             raise ValueError("A live worker needs exactly the egress proxy and parser spool")
+        if self.pmc_cloud_approval_reference is not None and not live_worker:
+            raise ValueError("The PMC Cloud Service needs a live worker")
         if self.operator_contact is not None and (
             not live_worker or not _CONTACT.fullmatch(self.operator_contact)
         ):

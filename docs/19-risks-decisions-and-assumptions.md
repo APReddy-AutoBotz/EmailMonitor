@@ -296,4 +296,11 @@ The owner answered every open approval with a yes in the project conversation, a
 Asked what to build first for company-wide outreach, the owner chose "Faster collection": "I first test the free PubMed Central download service, a new live source, and measure how many contacts a day it gives."
 
 * **Approved:** full text from `pmc-oa-opendata.s3.amazonaws.com` for a measured trial, on the egress proxy as source `pmc-cloud` in `approved-sources.json` ([document 113](113-pmc-cloud-service-trial.md)).
-* **Not approved by this:** use in app jobs, PubMed E-utilities, OpenAlex, Unpaywall, a higher monthly article limit, automatic acceptance of contacts, or automatic sending.
+* **Not approved by this:** use in app jobs, PubMed E-utilities, OpenAlex, Unpaywall, a higher monthly article limit, automatic acceptance of contacts, or automatic sending. The next entry changes the first and the fifth.
+
+### 2026-12-22 — PMC Cloud Service in app searches, 50,000 articles a month (owner)
+
+After the trial results, asked "Use the faster download service for searches started in the app?", the owner chose "Yes, and raise it to 50,000".
+
+* **Approved:** full text from the PMC Cloud Service in app jobs, and a monthly limit of 50,000 articles per company ([document 113](113-pmc-cloud-service-trial.md), migration `0066_pmc_cloud_and_monthly_limit`).
+* **Not approved by this:** PubMed E-utilities, OpenAlex, Unpaywall, automatic acceptance of contacts, or automatic sending. The hand check of author and address pairs is still open.

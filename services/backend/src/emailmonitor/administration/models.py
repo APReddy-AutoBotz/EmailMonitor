@@ -14,7 +14,7 @@ class Entitlements(BaseModel):
     max_parallel_export: int = Field(default=1, ge=0, le=1)
     max_parallel_browser: int = Field(default=1, ge=0, le=1)
     max_articles_per_job: int = Field(default=500, ge=0, le=500)
-    monthly_resolution_units: int = Field(default=5000, ge=0, le=5000)
+    monthly_resolution_units: int = Field(default=50_000, ge=0, le=50_000)
     max_export_bytes: int = Field(default=8388608, ge=0, le=8388608)
     browser_enabled: bool = True
     exports_enabled: bool = True
@@ -82,7 +82,7 @@ class ResourceUsage(BaseModel):
     period_start: date
     settled_resolution_units: int = Field(ge=0)
     reserved_resolution_units: int = Field(ge=0)
-    monthly_unit_limit: int = Field(ge=0, le=5000)
+    monthly_unit_limit: int = Field(ge=0, le=50_000)
     waiting_units: dict[
         Literal["fixture_io", "parse", "export", "browser", "http"],
         Annotated[int, Field(ge=0, le=10000)],

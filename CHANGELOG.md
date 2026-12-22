@@ -1,3 +1,9 @@
+## App searches can read articles from the PubMed Central download service
+
+- Searches started in the app can now read articles from PubMed Central's free download service, which was much faster in our trial. It stays off for a company until the operator sets it up and an owner or admin approves a source policy that names it. Speed in the app has not been measured yet.
+- The monthly limit is now 50,000 articles per company instead of 5,000. Companies at 5,000 move to 50,000 with this update; lower limits you chose stay. One search still reads at most 500 articles.
+- Contacts found this way still wait for a person to accept them.
+
 ## A shorter menu and a new Home page (WP-3.2)
 
 - The menu has six entries instead of thirteen: Home, Find authors, Contacts, Email, Replies and Settings. Related pages are tabs at the top of the page.
@@ -7,7 +13,7 @@
 
 ## Trial: articles from the PubMed Central download service
 
-- The command-line search run can now read articles from PubMed Central's free download service instead of Europe PMC (`--full-text pmc-cloud`). This is a trial to measure how many contacts a day it gives. Searches started in the app don't use it.
+- The command-line search run can now read articles from PubMed Central's free download service instead of Europe PMC (`--full-text pmc-cloud`). This is a trial to measure how many contacts a day it gives. Searches started in the app are covered above.
 - The run report now shows where articles were read from and how many contacts came from each licence.
 
 ## Contacts and files per journal (WP-3.2)

@@ -3,7 +3,7 @@
   "period_start": "2026-10-01",
   "settled_resolution_units": 0,
   "reserved_resolution_units": 0,
-  "monthly_unit_limit": 5000,
+  "monthly_unit_limit": 50000,
   "waiting_units": {
     "fixture_io": 0,
     "parse": 0,
