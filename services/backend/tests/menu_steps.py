@@ -152,6 +152,8 @@ WORDING = (
     ("suppress observed contact", "do not contact this person"),
     ("Stage job deletion", "Delete search for good"),
     ("stage job deletion", "delete search for good"),
+    ("source: synthetic-publisher", "Source: synthetic-publisher"),
+    ("Accepted contacts", "Confirmed contacts."),
     ("=== 'Exports')", "=== 'Downloads')"),
     ("querySelectorAll('h4')].some(", "querySelectorAll('h5')].some("),
     ("=== 'Job ' + scope.job", "=== 'Search ' + scope.job"),

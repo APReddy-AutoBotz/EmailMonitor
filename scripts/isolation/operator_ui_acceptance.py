@@ -3069,10 +3069,10 @@ async def main() -> None:
             await expect(paper_input).to_have_value("10.9999/synthetic.article-a")
             await expect(retained_source).to_have_value("synthetic-publisher")
             await expect(page.get_by_role("region", name="Selection handoff")).to_contain_text(
-                "source: synthetic-publisher"
+                "Source: synthetic-publisher"
             )
             await expect(page.get_by_role("region", name="Selection handoff")).to_contain_text(
-                "Accepted contacts"
+                "Confirmed contacts."
             )
             await expect(page.get_by_role("button", name="Create file", exact=True)).to_have_count(
                 0
