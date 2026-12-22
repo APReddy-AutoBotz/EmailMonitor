@@ -1,6 +1,6 @@
 # 111 — PMC Cloud Service trial: reading articles faster
 
-**Status:** Built, not yet measured (2026-12-22). **Trial only:** command-line runs. It is not used by jobs started in the app, and no tenant gets it without the operator naming the approval on the command line.
+**Status:** Built and measured (2026-12-22). A person has not yet checked a sample for correct author and address pairs. **Trial only:** command-line runs. It is not used by jobs started in the app, and no tenant gets it without the operator naming the approval on the command line.
 
 ## Why
 
@@ -28,8 +28,20 @@ A live run reads one article at a time from Europe PMC, and most of its time is 
 
 ## Running and measuring
 
-The commands are in [document 95](95-compose-deployment-runbook.md). Measure on the owner's PC through the egress proxy, in three subjects, and record here: articles read, contacts, seconds per article, not-available count, contacts by licence and contacts by review status. Contacts per day is then a calculation from those numbers and is marked as one.
+The commands are in [document 95](95-compose-deployment-runbook.md). Measure on the owner's PC through the egress proxy, in three subjects, and record here. The figures wanted are articles read, contacts, seconds per article, not-available count, contacts by licence and contacts by review status. Contacts per day is then a calculation from those numbers and is marked as one.
 
-| Subject | Articles read | Contacts | Time | Not available | Result |
-|---|---|---|---|---|---|
-| Not run yet | | | | | |
+## Results, 2026-12-22
+
+Through the egress proxy on the owner's PC, up to 500 articles per run. Counts are in [the report](../reports/pmc-cloud-trial-2026-12-22.json).
+
+| Subject | Articles read | Contacts | Different addresses | Time | Not available | Failed |
+|---|---|---|---|---|---|---|
+| myocardial infarction | 500 | 615 | 606 | 8.6 min | 2 | 3 |
+| lithium-ion battery | 500 | 676 | 651 | 8.7 min | 0 | 1 |
+| soil microbiome | 500 | 696 | 690 | 8.5 min | 0 | 1 |
+
+* **Speed:** about 1 second per article against about 12. Requests take 0.3 seconds, so our own limit of one start per second now sets the pace. Three requests at once saved 2 %. No back-off or stop.
+* **Per day (calculated, not measured):** 1,987 contacts in 25.9 minutes is about 110,000 in 24 hours. Real totals are bounded by how many new articles a subject has and by the monthly article limit: 5,000 articles is about 6,600 contacts.
+* **More articles give a contact than on Europe PMC.** The same 40 articles read from both: 17 contacts from Europe PMC, all of them also found through the Cloud Service, plus 34 more. Of those, 13 are in 9 articles that failed at Europe PMC and 21 are in articles it did deliver. In 15 articles the reader saw no address in the Europe PMC copy; whether it is missing there or written differently has not been checked.
+* **Licences:** 354 of 1,987 contacts (18 %) come from articles under a non-commercial licence.
+* **Accuracy is open.** Every address is present in its own evidence. In 17 to 25 % of rows the author's name and the address share no part, which is a rough signal and not an error rate. Check a sample by hand against the 95 % target (document 93 section 6) before relying on the names.
