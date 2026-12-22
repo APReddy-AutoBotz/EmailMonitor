@@ -17,10 +17,10 @@ describe('sender details (D6)', () => {
   })
   it('says plainly whether the tenant is live', () => {
     const off = { legal_name: null, postal_address: null, revision: 0, live: false, live_at: null }
-    expect(renderToStaticMarkup(<p>{liveStatus(off, 'UTC')}</p>)).toContain('only to your seed addresses')
+    expect(renderToStaticMarkup(<p>{liveStatus(off, 'UTC')}</p>)).toContain('only to your own test addresses')
     expect(renderToStaticMarkup(<p>{liveStatus({ ...off, live: true, live_at: '2026-12-12T09:00:00Z' }, 'UTC')}</p>)).toContain('Live since')
   })
   it('renders for every member', () => {
-    expect(renderToStaticMarkup(<SenderDetails context={context([])} />)).toContain('Sender details and go-live')
+    expect(renderToStaticMarkup(<SenderDetails context={context([])} />)).toContain('Who the emails come from')
   })
 })

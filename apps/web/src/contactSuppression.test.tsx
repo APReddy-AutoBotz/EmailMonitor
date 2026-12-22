@@ -19,7 +19,7 @@ function setup(allowed = true) {
 }
 describe('contextual contact suppression under existing authority', () => {
   it('requires an explicit reason and confirmation; cancel does not read or write', () => {
-    const s = setup(); expect(() => s.prepare('')).toThrow('Choose an explicit')
+    const s = setup(); expect(() => s.prepare('')).toThrow('Choose a reason')
     expect(s.confirm).not.toHaveBeenCalled(); s.prepare()
     expect(s.close).toHaveBeenCalledOnce(); expect(s.confirm).toHaveBeenCalledOnce()
     expect(s.confirm.mock.calls[0][1]).toContain('throughout this organization')
@@ -33,9 +33,9 @@ describe('contextual contact suppression under existing authority', () => {
   })
   it('does not equate review permission with suppression authority', () => {
     const s = setup(false); s.context.can = capability => capability === 'association.review'
-    expect(() => s.prepare()).toThrow('Refresh'); expect(s.confirm).not.toHaveBeenCalled()
+    expect(() => s.prepare()).toThrow('Load this contact again'); expect(s.confirm).not.toHaveBeenCalled()
     const html = renderToStaticMarkup(<ContactSuppression context={s.context} resource={s.resource} selected={row} closeEvidence={s.close} />)
-    expect(html).not.toContain('<button'); expect(html).toContain('Review permission alone')
+    expect(html).not.toContain('<button'); expect(html).toContain('Your role cannot block')
   })
   it.each([{ loading: true, data: row }, { loading: false, stale: true, data: row }, { loading: false, error: 'refused', data: row }, { loading: false }])('refuses unavailable current rows', resource => {
     const s = setup(); expect(suppressionContact(s.context, resource, row)).toBeUndefined()
@@ -46,7 +46,7 @@ describe('contextual contact suppression under existing authority', () => {
   })
   it('refuses an organization/session change after confirmation without a request', async () => {
     const s = setup(); s.prepare(); s.scope.close()
-    await expect(s.commit()).rejects.toThrow('permission'); expect(s.read).not.toHaveBeenCalled(); expect(s.write).not.toHaveBeenCalled()
+    await expect(s.commit()).rejects.toThrow('Your role cannot'); expect(s.read).not.toHaveBeenCalled(); expect(s.write).not.toHaveBeenCalled()
   })
   it('does not write when closure happens during the current-contact read', async () => {
     const s = setup(); s.prepare(); s.read.mockImplementation(async () => { s.scope.close(); return row })
@@ -60,10 +60,10 @@ describe('contextual contact suppression under existing authority', () => {
   })
   it('reports an uncertain receipt without retrying or claiming successful suppression', async () => {
     const s = setup(); s.prepare(); s.write.mockResolvedValue({ organization_id: 'other', active: true })
-    await expect(s.commit()).rejects.toThrow('could not be verified'); expect(s.write).toHaveBeenCalledOnce()
+    await expect(s.commit()).rejects.toThrow('could not confirm'); expect(s.write).toHaveBeenCalledOnce()
   })
   it('initially disables submission until the user selects a reason', () => {
     const s = setup(); const html = renderToStaticMarkup(<ContactSuppression context={s.context} resource={s.resource} selected={row} closeEvidence={s.close} />)
-    expect(html).toContain('Choose a reason'); expect(html).toContain('disabled=""'); expect(html).toContain('withdrawal does not restore')
+    expect(html).toContain('Choose a reason'); expect(html).toContain('disabled=""'); expect(html).toContain('do not come back')
   })
 })

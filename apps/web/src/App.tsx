@@ -122,8 +122,8 @@ function Workspace(props: WorkspaceProps) {
     {props.screen === 'Templates' && <Templates context={context} />}
     {props.screen === 'Templates' && <Campaigns context={context} />}
     {props.screen === 'Sources' && <Sources context={context} />}
-    {props.screen === 'Usage' && <UsageView context={context} />}
     {props.screen === 'Usage' && <UsageStatementPanel context={context} />}
+    {props.screen === 'Usage' && <UsageView context={context} />}
     {props.screen === 'Audit' && <AuditView context={context} />}
     {props.screen === 'Settings' && <SettingsView context={context} organization={organization} />}
     {props.screen === 'Settings' && <Mailboxes context={context} />}

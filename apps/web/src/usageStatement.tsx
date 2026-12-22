@@ -11,16 +11,16 @@ export type UsageStatement = {
 }
 type Measure = Exclude<keyof UsageStatement, 'organization_id' | 'month' | 'billing_implemented'>
 export const measures: [Measure, string][] = [
-  ['find_jobs_created', 'Find jobs created'],
-  ['resolution_units_settled', 'Article resolution units settled'],
-  ['emails_sent', 'Emails sent (campaigns)'],
-  ['digests_sent', 'Manager digests sent'],
-  ['inbound_messages', 'Inbound messages stored'],
-  ['external_decisions', 'External reply decisions'],
-  ['decision_input_tokens', 'Decision provider input tokens'],
-  ['decision_provider_cost', 'Decision provider cost (provider credits)'],
-  ['active_mailboxes', 'Active mailboxes (now)'],
-  ['active_members', 'Active members (now)'],
+  ['find_jobs_created', 'Searches started'],
+  ['resolution_units_settled', 'Articles counted'],
+  ['emails_sent', 'Campaign emails sent'],
+  ['digests_sent', 'Summary emails sent to managers'],
+  ['inbound_messages', 'Messages that came in'],
+  ['external_decisions', 'Replies sorted by Jev'],
+  ['decision_input_tokens', 'Words or word parts Jev read'],
+  ['decision_provider_cost', 'Cost of Jev (in its own credits)'],
+  ['active_mailboxes', 'Mailboxes in use now'],
+  ['active_members', 'People in this organization now'],
 ]
 const monthPattern = /^(20[2-9]\d)-(0[1-9]|1[0-2])$/
 
@@ -50,7 +50,7 @@ async function download(c: Context, month: string) {
 }
 
 export function StatementTable({ statement }: { statement: UsageStatement }) {
-  return <table><caption>Usage in {statement.month} (UTC calendar month)</caption><thead><tr><th>Measure</th><th>Value</th></tr></thead>
+  return <table><caption>Usage in {statement.month} (by UTC time)</caption><thead><tr><th>What</th><th>How many</th></tr></thead>
     <tbody>{measures.map(([key, label]) => <tr key={key}><td>{label}</td><td>{formatMeasure(key, statement[key])}</td></tr>)}</tbody></table>
 }
 
@@ -60,9 +60,9 @@ export function UsageStatementPanel({ context: c, now = new Date() }: { context:
   const allowed = c.can('billing.read')
   const statement = useResource<UsageStatement>(c.scope, allowed ? statementPath(month) : null, c.revision)
   if (!allowed) return null
-  return <section className="usage-statement" aria-labelledby="usage-statement-title"><h4 id="usage-statement-title">Monthly usage statement</h4>
-    <p>Counts of the work done in this organization in one calendar month (UTC). It shows no message or contact content. Prices, invoices and payment are not part of this application yet.</p>
+  return <section className="usage-statement" aria-labelledby="usage-statement-title"><h4 id="usage-statement-title">Usage by month</h4>
+    <p>How much your organization did in one month. It holds numbers only, no messages or contacts, and it is not a bill.</p>
     <label>Month<select value={month} onChange={event => setMonth(event.target.value)}>{months.map(value => <option key={value} value={value}>{value}</option>)}</select></label>
-    <Load resource={statement}>{data => <><StatementTable statement={data} /><button type="button" onClick={() => void c.act('Download usage statement', () => download(c, data.month))}>Download CSV</button></>}</Load>
+    <Load resource={statement}>{data => <><StatementTable statement={data} /><button type="button" onClick={() => void c.act('Download usage', () => download(c, data.month))}>Download as CSV</button></>}</Load>
   </section>
 }

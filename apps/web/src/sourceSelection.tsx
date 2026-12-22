@@ -18,9 +18,9 @@ const liveSource = (source: Source | undefined) =>
   source?.source_id === europePmcLiveSource && source.enabled === true && source.execution_mode === 'live'
 export function sourceState(source: Source): string {
   if (source.enabled === false) return 'Temporarily unavailable'
-  if (liveSource(source)) return 'Live source; your organization needs owner approval and an approved live policy'
-  if (source.enabled !== true || source.execution_mode !== 'fixture') return 'Availability unverified'
-  return source.source_id === syntheticSource ? 'Registered fixture source; server planning required' : 'Unsupported by this fixture workflow'
+  if (liveSource(source)) return 'Reads the live website, once an owner or admin of your organization has approved it'
+  if (source.enabled !== true || source.execution_mode !== 'fixture') return 'Not known'
+  return source.source_id === syntheticSource ? 'Sample pages; each search is checked before it starts' : 'Cannot be used in this version'
 }
 export function sourceSelectable(source: Source | undefined): boolean {
   return (source?.source_id === syntheticSource && source.enabled === true && source.execution_mode === 'fixture')
@@ -32,12 +32,12 @@ export function sourceLabel(source: Source): string {
   return source.source_id
 }
 export function SourceFacts({ source }: { source: Source }) {
-  return <dl><div><dt>Registered source</dt><dd>{source.source_id}</dd></div>
-    <div><dt>Availability</dt><dd>{sourceState(source)}</dd></div>
-    <div><dt>Access mode</dt><dd>{source.execution_mode === 'fixture' ? 'Authored fixtures only; no live acquisition' : liveSource(source) ? 'Live: www.ebi.ac.uk, plus the PMC Cloud Service (NLM) for articles when your approved policy names it, through the egress proxy, one request at a time; open-access full text only' : 'Unverified'}</dd></div>
-    <div><dt>Health</dt><dd>Unknown; no live certification or canary is implied</dd></div>
-    <div><dt>Capabilities</dt><dd>{source.source_id === syntheticSource ? 'Registered keyword and article inputs; HTML, controlled XML, tooltip and local PDF routes each require their existing policy and worker composition.' : liveSource(source) ? 'Keyword input only. Contacts found stay "needs review" until a person accepts them.' : 'Unsupported by this fixture workflow'}</dd></div>
-    <div><dt>Limitations</dt><dd>Publication-date, journal and article-type filters are unavailable. A route or parser is not a separate registered source.</dd></div></dl>
+  return <dl><div><dt>Source ID</dt><dd>{source.source_id}</dd></div>
+    <div><dt>Can it be used?</dt><dd>{sourceState(source)}</dd></div>
+    <div><dt>What it reads</dt><dd>{source.execution_mode === 'fixture' ? 'Made-up sample pages only, never a live website' : liveSource(source) ? 'Open access articles from Europe PMC (www.ebi.ac.uk), and from the PubMed Central download service if your approval names it. One request at a time.' : 'Not known'}</dd></div>
+    <div><dt>Is it working now?</dt><dd>Not known. We do not test it all the time.</dd></div>
+    <div><dt>How you can search</dt><dd>{source.source_id === syntheticSource ? 'By topic or by a link to an article. What it may read depends on the rules approved below.' : liveSource(source) ? 'By topic only. A person must confirm each contact it finds.' : 'Not in this version'}</dd></div>
+    <div><dt>Not possible yet</dt><dd>Choosing by publication date, journal or kind of article.</dd></div></dl>
 }
 
 // Returning to the same inputs must not revive a response from an earlier request.

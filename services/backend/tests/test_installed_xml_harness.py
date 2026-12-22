@@ -372,7 +372,7 @@ def test_installed_xml_declares_actual_worker_policy_review_export_and_cleanup()
     assert "service_image_id=service_image_id" in source
     assert "require_packaged_image" in source and "verify_installed_launcher(installed)" in source
     assert "cleanup_resources(" in source and "value.close()" in source
-    assert "Confirm approve synthetic policy" in browser
+    assert "Confirm approve the sample source" in browser
     assert "does not resolve affiliation uncertainty" in browser
     assert 'enumerate(("xlsx", "csv"))' in browser
     assert "Second@example.org" in browser and "beta@example.org" in browser

@@ -20,7 +20,7 @@ export function senderChange(form: SenderForm, revision: number) {
 }
 
 export function liveStatus(profile: SendingProfile, zone: string) {
-  return profile.live ? <>Live since <Time value={profile.live_at ?? ''} zone={zone} />: campaign mail, digests and acknowledgements may go to any address that passes the other checks.</> : <>Not live: campaign mail, digests and acknowledgements go only to your seed addresses.</>
+  return profile.live ? <>Live since <Time value={profile.live_at ?? ''} zone={zone} />: campaign and summary emails can go to any address that passes the other checks.</> : <>Not live yet: emails go only to your own test addresses. The person who runs this server switches it on when an owner asks.</>
 }
 
 function Editor({ c, profile }: { c: Context; profile: SendingProfile }) {
@@ -28,7 +28,7 @@ function Editor({ c, profile }: { c: Context; profile: SendingProfile }) {
   return <form aria-label="Sender details" onSubmit={event => { event.preventDefault(); setProblem(''); try { const body = senderChange(form, profile.revision); void c.act('Save sender details', () => c.scope.write('/sending-profile', body), 'Sender details saved.') } catch (error) { setProblem(error instanceof Error ? error.message : String(error)) } }}>
     {problem && <p role="alert" className="error">{problem}</p>}
     <div className="formgrid">
-      <label>Legal name of the organisation<input value={form.legal_name} maxLength={200} onChange={event => setForm({ ...form, legal_name: event.target.value })} /></label>
+      <label>Legal name of your company<input value={form.legal_name} maxLength={200} onChange={event => setForm({ ...form, legal_name: event.target.value })} /></label>
       <label>Postal address<textarea rows={3} value={form.postal_address} maxLength={500} onChange={event => setForm({ ...form, postal_address: event.target.value })} /></label>
     </div>
     <button type="submit">Save sender details</button>
@@ -38,8 +38,8 @@ function Editor({ c, profile }: { c: Context; profile: SendingProfile }) {
 export function SenderDetails({ context: c }: { context: Context }) {
   const profile = useResource<SendingProfile>(c.scope, '/sending-profile', c.revision)
   const editor = c.can('mailbox.manage')
-  return <section className="sender-details" aria-labelledby="sender-title"><h4 id="sender-title">Sender details and go-live</h4>
-    <p>Every campaign message ends with these details and the opt-out line. A campaign can be approved only once they are entered.</p>
+  return <section className="sender-details" aria-labelledby="sender-title"><h4 id="sender-title">Who the emails come from</h4>
+    <p>These details and a way to unsubscribe are at the end of every campaign email. Without them no campaign can be approved.</p>
     <Load resource={profile}>{data => <>
       <p role="status">{liveStatus(data, c.zone)}</p>
       {editor ? <Editor key={data.revision} c={c} profile={data} /> : data.legal_name ? <address>{data.legal_name}<br />{(data.postal_address ?? '').split('\n').map((line, i) => <span key={i}>{line}<br /></span>)}</address> : <p>No sender details yet. An owner or admin enters them.</p>}

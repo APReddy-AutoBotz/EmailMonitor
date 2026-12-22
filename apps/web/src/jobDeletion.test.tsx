@@ -18,10 +18,10 @@ function setup() {
 }
 describe('selected job deletion staging', () => {
   it('requires explicit reason and confirmation; cancellation sends nothing', () => {
-    const s = setup(); expect(() => s.prepare('retention_expired')).toThrow('explicit'); s.prepare()
+    const s = setup(); expect(() => s.prepare('retention_expired')).toThrow('Choose a reason'); s.prepare()
     expect(s.confirm.mock.calls[0][1]).toContain(id)
-    expect(s.confirm.mock.calls[0][1]).toContain('all existing exports in this organization')
-    expect(s.confirm.mock.calls[0][1]).toContain('Physical purge')
+    expect(s.confirm.mock.calls[0][1]).toContain('files made so far in this organization')
+    expect(s.confirm.mock.calls[0][1]).toContain('erased from the server and from backups later')
     expect(s.read).not.toHaveBeenCalled(); expect(s.write).not.toHaveBeenCalled()
   })
   it.each(['owner_request', 'privacy_request'])('rereads exact job and stages only selected job: %s', async reason => {
@@ -50,14 +50,14 @@ describe('selected job deletion staging', () => {
   })
   it.each([{ job_id: null }, { job_id: org }, { organization_id: id }, { id: 'bad' }, { stage: 'complete' }, { backup_replay_required: false }, { created_at: 'bad' }, { purged_at: '2026-01-01' }])('refuses malformed or broadened receipts', async patch => {
     const s = setup(); s.prepare(); s.write.mockResolvedValue({ ...receipt, ...patch })
-    await expect(s.commit()).rejects.toThrow('could not be verified'); expect(s.received).not.toHaveBeenCalled()
+    await expect(s.commit()).rejects.toThrow('could not confirm'); expect(s.received).not.toHaveBeenCalled()
     await expect(s.commit()).rejects.toThrow('already'); expect(s.write).toHaveBeenCalledOnce()
   })
   it('preserves server refusal and suppresses late receipts on scope closure', async () => {
     const s = setup(); s.prepare(); s.write.mockRejectedValue(new Error('server refusal'))
     await expect(s.commit()).rejects.toThrow('server refusal'); expect(s.received).not.toHaveBeenCalled()
     const late = setup(); late.prepare(); late.write.mockImplementation(async () => { late.scope.close(); return receipt })
-    await expect(late.commit()).rejects.toThrow('could not be verified'); expect(late.received).not.toHaveBeenCalled()
+    await expect(late.commit()).rejects.toThrow('could not confirm'); expect(late.received).not.toHaveBeenCalled()
   })
   it('accepts an existing server receipt without relabeling its reason or purge state', () => {
     const prior = { ...receipt, reason: 'privacy_request', stage: 'purged', purged_at: '2026-01-01T02:00:00Z' }
@@ -66,7 +66,7 @@ describe('selected job deletion staging', () => {
   })
   it('shows staged, not physical-purge, semantics and initially disables submission', () => {
     const s = setup(); const html = renderToStaticMarkup(<JobDeletion context={s.context} resource={s.resource} id={id} />)
-    expect(html).toContain('does not perform physical purge or erase backups')
+    expect(html).toContain('erased from the server and from backups later')
     expect(html).toContain('disabled=""'); expect(html).not.toContain('Purge now')
   })
 })

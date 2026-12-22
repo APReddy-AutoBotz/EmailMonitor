@@ -119,11 +119,11 @@ def fixture(name: str) -> str:
             "<button>Create file</button></section>"
         )
     elif name in ("suppression", "deletion"):
-        title = "Suppress observed contact" if name == "suppression" else "Stage job deletion"
+        title = "Do not contact this person" if name == "suppression" else "Delete search for good"
         confirm = (
-            "Confirm suppress observed contact"
+            "Confirm do not contact this person"
             if name == "suppression"
-            else "Confirm stage job deletion"
+            else "Confirm delete search for good"
         )
         target = (
             f"<dialog open aria-labelledby='confirm-title'><h2 id='confirm-title'>{title}</h2>"

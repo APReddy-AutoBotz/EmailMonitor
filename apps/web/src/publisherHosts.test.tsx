@@ -24,14 +24,14 @@ describe('publisher host approvals screen', () => {
   it('requests the normalised host for the active organization only', async () => {
     const s = setup(); await requestHost(s.context, ' BG.copernicus.org ')
     expect(s.write).toHaveBeenCalledExactlyOnceWith('/publisher-hosts', { host: 'bg.copernicus.org' })
-    expect(() => requestHost(s.context, 'https://evil.example/')).toThrow('exact host'); expect(s.write).toHaveBeenCalledOnce()
+    expect(() => requestHost(s.context, 'https://evil.example/')).toThrow('exact website'); expect(s.write).toHaveBeenCalledOnce()
   })
   it('approves only after confirmation, with the row revision and reference', async () => {
     const s = setup(); approveHost(s.context, row, 'owner-ok')
     expect(s.write).not.toHaveBeenCalled(); expect(s.confirm.mock.calls[0][1]).toContain('bg.copernicus.org')
     await (s.confirm.mock.calls[0][2] as () => Promise<unknown>)()
     expect(s.write).toHaveBeenCalledExactlyOnceWith('/publisher-hosts/' + row.id + '/approve', { reference: 'owner-ok', expected_revision: 1 })
-    expect(() => approveHost(s.context, row, 'bad reference')).toThrow('reference')
+    expect(() => approveHost(s.context, row, 'bad reference')).toThrow('note')
     expect(() => approveHost(s.context, { ...row, state: 'approved' }, 'ok')).toThrow('pending')
   })
   it('revokes only after confirmation and never twice', async () => {
@@ -43,13 +43,13 @@ describe('publisher host approvals screen', () => {
   })
   it('hides the request form from roles that cannot request hosts', () => {
     const html = renderToStaticMarkup(<PublisherHosts context={setup([]).context} />)
-    expect(html).toContain('cannot request publisher hosts'); expect(html).not.toContain('Request host')
-    expect(html).toContain('never changes that list')
+    expect(html).toContain('cannot ask for a website'); expect(html).not.toContain('Ask for approval')
+    expect(html).toContain('does not change what the server allows')
   })
   it('makes no request until the list is opened', () => {
     const s = setup(), read = vi.spyOn(s.context.scope, 'request')
     const html = renderToStaticMarkup(<PublisherHosts context={s.context} />)
-    expect(html).toContain('Show publisher hosts'); expect(html).not.toContain('<table')
+    expect(html).toContain('Show websites'); expect(html).not.toContain('<table')
     expect(read).not.toHaveBeenCalled()
   })
 })

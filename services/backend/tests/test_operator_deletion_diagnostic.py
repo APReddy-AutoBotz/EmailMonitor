@@ -42,8 +42,8 @@ def test_confirmation_preserves_sequence_and_first_failure(
     async def contains(value: str) -> None:
         label = {
             "synthetic-job": "job",
-            "all existing exports in this organization": "exports",
-            "Physical purge": "purge",
+            "files made so far in this organization": "exports",
+            "erased from the server": "purge",
         }[value]
         await action(label)
 
@@ -96,9 +96,9 @@ def test_receipt_assertions_observe_before_context_exit_and_preserve_failure(
 
     async def contains(value: str) -> None:
         label = {
-            "Verified deletion receipt:": "verified",
-            "is fenced": "fenced",
-            "No physical purge was requested": "purge",
+            "Deletion recorded. Receipt:": "verified",
+            "is blocked": "fenced",
+            "Nothing is erased from the server": "purge",
         }[value]
         actions.append(label)
         if failure_at == label:
@@ -261,9 +261,9 @@ const fs = require('fs');
 const classify = eval('(' + fs.readFileSync(0, 'utf8') + ')');
 const cases = [
   null,
-  {text: 'Verified deletion receipt: synthetic. Job synthetic is fenced.', select: false},
-  {text: 'Verified deletion receipt: synthetic. Job synthetic is purged.', select: false},
-  {text: 'A deletion request was submitted. Its outcome is unverified here.', select: false},
+  {text: 'Deletion recorded. Receipt: synthetic. Job synthetic is blocked.', select: false},
+  {text: 'Deletion recorded. Receipt: synthetic. Job synthetic is purged.', select: false},
+  {text: 'The request was sent, but we do not know yet whether it worked.', select: false},
   {text: '', select: true},
   {text: 'unrelated synthetic content', select: false},
 ];

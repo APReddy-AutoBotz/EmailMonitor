@@ -28,9 +28,9 @@ export function UsageAlertBanner({ usage }: { usage: Counts }) {
   const used = usage.settled_resolution_units + usage.reserved_resolution_units
   const limit = usage.monthly_unit_limit
   const reset = nextReset(usage.period_start)
-  if (level === 'none') return <p role="alert" className="error">This organization has no monthly article-resolution allowance, so new articles can't be resolved. An owner can change the allowance in Settings.</p>
-  if (level === 'exhausted') return <p role="alert" className="error">The monthly article-resolution allowance is used up ({used.toLocaleString('en-US')} of {limit.toLocaleString('en-US')} units). New articles can't be resolved until it resets on {reset} (UTC), or until an owner raises the allowance in Settings.</p>
-  return <p role="status" className="warning">{Math.floor((used / limit) * 100)}% of the monthly article-resolution allowance is used ({used.toLocaleString('en-US')} of {limit.toLocaleString('en-US')} units). It resets on {reset} (UTC).</p>
+  if (level === 'none') return <p role="alert" className="error">This organization may not read any articles, because its monthly limit is 0. An owner can change the limit in Settings.</p>
+  if (level === 'exhausted') return <p role="alert" className="error">Your organization reached its limit of articles for this month ({used.toLocaleString('en-US')} of {limit.toLocaleString('en-US')} articles). No new articles are read until {reset} (UTC), or until an owner raises the limit in Settings.</p>
+  return <p role="status" className="warning">{Math.floor((used / limit) * 100)}% of the articles for this month are used ({used.toLocaleString('en-US')} of {limit.toLocaleString('en-US')} articles). The count starts again on {reset} (UTC).</p>
 }
 /** Loads the current month's counts; shows nothing while loading, on an error, or below 80%. */
 export function UsageAlert({ context: c }: { context: Context }) {

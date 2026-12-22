@@ -37,8 +37,8 @@ describe('usage statement', () => {
   it('is shown only with the billing.read capability', () => {
     expect(renderToStaticMarkup(<UsageStatementPanel context={context(false)} />)).toBe('')
     const html = renderToStaticMarkup(<UsageStatementPanel context={context(true)} now={new Date('2026-12-12T03:00:00Z')} />)
-    expect(html).toContain('Monthly usage statement')
+    expect(html).toContain('Usage by month')
     expect(html).toContain('<option value="2026-12" selected="">2026-12</option>')
-    expect(html).toContain('no message or contact content')
+    expect(html).toContain('no messages or contacts')
   })
 })

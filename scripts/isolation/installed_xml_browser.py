@@ -55,24 +55,24 @@ async def xml_journey(
     )
     checkpoint("source_review")
     await open_screen(page, "Sources")
-    profile = page.get_by_role("combobox", name="Synthetic policy profile", exact=True)
+    profile = page.get_by_role("combobox", name="What the sample source may read", exact=True)
     await expect(profile).to_have_value("html")
     await select_index(page, profile, 3 if pdf else 1)
     await expect(profile).to_have_value("pdf" if pdf else "xml")
     await activate(
         page,
-        page.get_by_role("button", name="Request synthetic source review", exact=True),
+        page.get_by_role("button", name="Ask for approval of the sample source", exact=True),
     )
-    await page.get_by_role("button", name="Approve synthetic policy", exact=True).wait_for()
+    await page.get_by_role("button", name="Approve the sample source", exact=True).wait_for()
     # Approval refers to the persisted proposal, not this now-changed selection.
     await select_index(page, profile, 0)
-    await activate(page, page.get_by_role("button", name="Approve synthetic policy", exact=True))
+    await activate(page, page.get_by_role("button", name="Approve the sample source", exact=True))
     dialog = page.get_by_role("dialog")
     await expect(dialog).to_contain_text("parse_fixture_pdf" if pdf else "fetch_xml")
     await expect(dialog).to_contain_text('"raw_hours":0,"excerpt_days":30,"contact_days":90')
     await activate(
         page,
-        page.get_by_role("button", name="Confirm approve synthetic policy", exact=True),
+        page.get_by_role("button", name="Confirm approve the sample source", exact=True),
     )
     await dialog.wait_for(state="hidden")
     checkpoint("url_plan" if direct else "keyword_plan")
