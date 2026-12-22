@@ -540,6 +540,16 @@ SCREENS: dict[str, tuple[str, str]] = {
 FIRST_SCREENS = frozenset({"New extraction", "Contacts", "Settings"})
 
 
+def status_words(state: str) -> str:
+    """The words that the page shows for an article state; see apps/web/src/words.ts."""
+    return {
+        "policy_blocked": "not allowed by the source rules",
+        "access_blocked": "the website did not let us in",
+        "unsupported": "we cannot read this kind",
+        "succeeded": "read and saved",
+    }.get(state, state.replace("_", " "))
+
+
 async def open_screen(page: Page, screen: str) -> None:
     """Open a screen with the keyboard, the way a person does: menu entry, then tab."""
     entry, title = SCREENS[screen]
@@ -1255,7 +1265,7 @@ async def authored_outcome_paging(
         await page.request_gc()
         await expect(page.get_by_text("1 of 1 found articles are done", exact=True)).to_be_visible()
         for state in states:
-            await expect(table).to_contain_text(state.replace("_", " "))
+            await expect(table).to_contain_text(status_words(state))
         await expect(region).to_contain_text("Yes, from search")
         await expect(region).to_contain_text("Nothing kept")
         await expect(

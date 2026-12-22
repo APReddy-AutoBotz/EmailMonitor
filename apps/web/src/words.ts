@@ -2,7 +2,7 @@
 const statuses: Record<string, string> = {
   // Searches and their articles
   awaiting_approval: 'waiting for approval', queued: 'waiting to start', pausing: 'stopping for now', cancelling: 'being cancelled',
-  completed_partial: 'partly completed', pending: 'waiting', retry_wait: 'trying again soon', succeeded: 'read',
+  completed_partial: 'partly completed', pending: 'waiting', retry_wait: 'trying again soon', succeeded: 'read and saved',
   policy_blocked: 'not allowed by the source rules', access_blocked: 'the website did not let us in', unsupported: 'we cannot read this kind',
   // Contacts and files
   unmatched: 'no author found', suppressed: 'do not contact', eligible: 'yes', revoked: 'withdrawn',

@@ -227,6 +227,11 @@ class _BeforeRedesign(ast.NodeTransformer):
 
     def visit_Call(self, node: ast.Call) -> ast.AST:
         self.generic_visit(node)
+        if ast.unparse(node) == "status_words(state)":
+            before = ast.parse("state.replace('_', ' ')", mode="eval").body
+            for child in ast.walk(before):
+                ast.copy_location(child, node)
+            return before
         if not (isinstance(node.func, ast.Name) and node.func.id == "open_screen"):
             return node
         page, screen = node.args
