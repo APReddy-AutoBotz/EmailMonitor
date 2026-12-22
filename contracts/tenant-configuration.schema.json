@@ -73,8 +73,8 @@
           "type": "integer"
         },
         "monthly_resolution_units": {
-          "default": 5000,
-          "maximum": 5000,
+          "default": 50000,
+          "maximum": 50000,
           "minimum": 0,
           "title": "Monthly Resolution Units",
           "type": "integer"

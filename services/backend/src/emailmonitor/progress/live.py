@@ -7,6 +7,9 @@ step: the process configuration (``Settings.live_sources``), the tenant's own
 ``tenant_live_sources`` row and current approved live policy (SQL
 ``live_source_admitted``), and the job's server-chosen ``europe-pmc-live`` source.
 
+Article full text comes from Europe PMC, or from the PMC Cloud Service when the
+tenant's approved policy names that host too and the worker is set up for it.
+
 Search pages: the planned URL is fetched once through the gateway (egress proxy,
 throttle, back-off, stop on 401/403); only full-text URLs built from PMCIDs of
 open-access hits held in Europe PMC become article work, and the next page is the
@@ -28,12 +31,13 @@ from emailmonitor.discovery.state import DiscoveryState
 from emailmonitor.extraction.jats_retained import live_full_text_pmcid
 from emailmonitor.extraction.jats_service import JatsParser, OaExtraction
 from emailmonitor.fetching.europepmc import EuropePmcRequest
-from emailmonitor.fetching.safety import IsolationUnavailable
+from emailmonitor.fetching.safety import FetchDenied, IsolationUnavailable
 from emailmonitor.organizations.database import AuthorizationDenied
 from emailmonitor.progress.binding import bound
 from emailmonitor.progress.service import Progress, Work
 from emailmonitor.sources.europepmc_search import EuropePmcSearchPage, next_page_url
 from emailmonitor.sources.openaccess import PmcIdentifier, open_access_url
+from emailmonitor.sources.pmc_cloud import PmcCloudRequest, pmc_cloud_pmcid
 
 if TYPE_CHECKING:
     from emailmonitor.progress.landing import LandingPages
@@ -51,16 +55,29 @@ class LiveGateway(Protocol):
     def fetch(self, request: EuropePmcRequest) -> object: ...
 
 
+class CloudGateway(Protocol):
+    """The deployment's PMC Cloud Service gateway (``PmcCloudGateway``, document 113)."""
+
+    def fetch(self, request: EuropePmcRequest) -> object: ...
+
+
 def is_live_url(url: str) -> bool:
     return live_full_text_pmcid(url) is not None or SEARCH_URL.fullmatch(url) is not None
 
 
-def search_page(url: str, page: EuropePmcSearchPage, digest: str) -> SearchPage:
-    """The durable discovery observation for one fetched live search page."""
+def search_page(
+    url: str, page: EuropePmcSearchPage, digest: str, *, cloud: bool = False
+) -> SearchPage:
+    """The durable discovery observation for one fetched live search page.
+
+    With ``cloud`` the article work names the PMC Cloud Service URL of each hit."""
     articles: list[str] = []
     for hit in page.hits[:MAX_PAGE_ARTICLES]:
         if hit.full_text_xml_available and hit.pmcid is not None:
-            article = open_access_url(PmcIdentifier(value=hit.pmcid))
+            identifier = PmcIdentifier(value=hit.pmcid)
+            article = (
+                PmcCloudRequest(pmcid=identifier).url if cloud else open_access_url(identifier)
+            )
             if live_full_text_pmcid(article) is not None and article not in articles:
                 articles.append(article)
     next_url = (
@@ -87,10 +104,13 @@ class LiveEuropePmcJourney:
         *,
         parser: JatsParser | None = None,
         landing: LandingPages | None = None,
+        cloud: CloudGateway | None = None,
     ) -> None:
         if "europe-pmc" not in progress.settings.live_sources:
             raise IsolationUnavailable("live_source_not_configured")
         self.progress, self.gateway, self.parser = progress, gateway, parser
+        # Document 113: composed only when the worker configuration names its approval.
+        self.cloud = cloud
         # Document 98 WP3: the landing-page step, composed only when the worker is
         # configured with the operator contact and the publisher proxy hosts.
         self.landing = landing
@@ -100,7 +120,13 @@ class LiveEuropePmcJourney:
         pmcid = live_full_text_pmcid(url)
         if pmcid is None:
             raise AuthorizationDenied()
-        response = self.gateway.fetch(EuropePmcRequest(pmcid=PmcIdentifier(value=pmcid)))
+        identifier = PmcIdentifier(value=pmcid)
+        if pmc_cloud_pmcid(url) is not None:
+            if self.cloud is None:
+                raise FetchDenied("pmc_cloud_not_configured")
+            response = self.cloud.fetch(PmcCloudRequest(pmcid=identifier))
+        else:
+            response = self.gateway.fetch(EuropePmcRequest(pmcid=identifier))
         body = getattr(response, "body", None)
         if type(body) is not bytes:
             raise AuthorizationDenied()
@@ -128,13 +154,16 @@ class LiveEuropePmcJourney:
                     if work.url != state.next_url:
                         raise AuthorizationDenied()
                     # Search authority (process, policy, tenant row) before any request.
-                    self.progress.discovery.prepare_live_search(org, job, work.url)
+                    # The service is chosen once per page: the tenant's approved policy
+                    # must name the PMC Cloud host and this worker must be set up for it.
+                    approved = self.progress.discovery.prepare_live_search(org, job, work.url)
+                    cloud = approved and self.cloud is not None
                     with Admission(
                         self.progress.database, self.progress.token, self.progress.settings
                     ).fixture(org, job, work.url):
                         page, digest = self.gateway.search_at(work.url)
                     self.progress.discovery.commit(
-                        org, job, revision, search_page(work.url, page, digest)
+                        org, job, revision, search_page(work.url, page, digest, cloud=cloud)
                     )
                 return self.progress.finish(work)
             if live_full_text_pmcid(work.url) is None:

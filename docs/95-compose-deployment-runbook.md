@@ -110,6 +110,17 @@ docker compose --project-directory $c --env-file "$c\.env" --env-file "$c\local.
 
 Add `--full-text pmc-cloud` to `live_run` or `benchmark`, and name the owner decision with `-e "EM_LIVE_PMC_CLOUD_APPROVAL=owner-decision-2026-12-22"`. The tenant flag and the Europe PMC approval are still needed, because search stays there. Without the approval the run is refused with `live_source_approval_missing` before any request. The report gains `full_text_source` and `contacts_by_licence`; `backoff` and `concurrency` describe the source the articles were read from. Restart the egress proxy after pulling this change so that it loads the new allowlist.
 
+### PMC Cloud Service in app searches (document 113)
+
+For a tenant that already runs live Europe PMC jobs:
+
+1. Update the installation and run `migrate` (migration `0066_pmc_cloud_and_monthly_limit`). Monthly limits of exactly 5,000 become 50,000.
+2. Restart `egress-proxy` so that it loads the allowlist with `pmc-oa-opendata.s3.amazonaws.com`.
+3. Add `"pmc_cloud_approval_reference": "owner-decision-2026-12-22"` to the tenant's `worker.json` and restart `worker-service`. For a new tenant, `provision tenant ... --live-source europe-pmc --live-approval-reference <reference> --pmc-cloud-approval-reference owner-decision-2026-12-22` writes it.
+4. An owner or admin approves a live policy whose `allowed_hosts` are `["www.ebi.ac.uk", "pmc-oa-opendata.s3.amazonaws.com"]`, in that order. `live-acceptance` does this by itself when step 3 is done, for one day and for its own small article limit. For regular use, propose and approve the policy through the API (`/organizations/{id}/sources/europe-pmc-live/policies`); there is no screen for it yet.
+
+Do step 3 before step 4: with the policy but without the setting, articles fail with `pmc_cloud_not_configured`. To go back, approve a policy that names only `www.ebi.ac.uk`.
+
 ### Affiliation-text experiment (WP-1.5a, report only)
 
 Rejected as a ladder step at gate 1c (20 of 180 articles covered; 3 of 12 shared addresses named a different person). Kept as a report tool.

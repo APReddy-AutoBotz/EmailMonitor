@@ -27,7 +27,7 @@ describe('existing registered source selection', () => {
     expect(sourceLabel(live)).toBe('Europe PMC · live Open Access')
     expect(sourceState(live)).toContain('owner approval')
     const html = renderToStaticMarkup(<SourceFacts source={live} />)
-    expect(html).toContain('www.ebi.ac.uk only')
+    expect(html).toContain('Live: www.ebi.ac.uk, plus the PMC Cloud Service (NLM)')
     expect(html).toContain('needs review')
     expect(renderToStaticMarkup(<SourceFilter value={europePmcLiveSource} change={() => {}} />)).toContain('value="europe-pmc-live" selected=""')
   })

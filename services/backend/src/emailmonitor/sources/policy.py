@@ -37,9 +37,9 @@ class PolicyProposal(BaseModel):
     model_config = ConfigDict(extra="forbid")
     execution_mode: Literal["fixture", "live"] = "fixture"
     purpose: Literal["academic_contact_research"]
-    allowed_hosts: list[Literal["synthetic.publisher.example", "www.ebi.ac.uk"]] = Field(
-        min_length=1, max_length=1
-    )
+    allowed_hosts: list[
+        Literal["synthetic.publisher.example", "www.ebi.ac.uk", "pmc-oa-opendata.s3.amazonaws.com"]
+    ] = Field(min_length=1, max_length=2)
     allowed_operations: list[Operation] = Field(min_length=1, max_length=8)
     permission_reference: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_-]{1,100}$")
     credential_reference: None = None
@@ -74,13 +74,18 @@ class PolicyProposal(BaseModel):
                 raise ValueError("Fixture policy shape required")
             if self.limits.min_request_interval_seconds < 5:
                 raise ValueError("Fixture policies keep the 5 s minimum interval")
-        elif shape != (["www.ebi.ac.uk"], ["provider-hosted"], "provider_api_terms") or (
-            set(self.allowed_operations) - LIVE_OPERATIONS
+        elif (
+            self.allowed_hosts not in LIVE_HOSTS
+            or shape[1:] != (["provider-hosted"], "provider_api_terms")
+            or set(self.allowed_operations) - LIVE_OPERATIONS
         ):
             raise ValueError("Live Europe PMC policy shape required")
         return self
 
 
+PMC_CLOUD_POLICY_HOST = "pmc-oa-opendata.s3.amazonaws.com"
+# Europe PMC alone, or with article full text from the PMC Cloud Service (document 113).
+LIVE_HOSTS: tuple[list[str], ...] = (["www.ebi.ac.uk"], ["www.ebi.ac.uk", PMC_CLOUD_POLICY_HOST])
 LIVE_OPERATIONS = frozenset(
     {Operation.SEARCH, Operation.XML, Operation.EXTRACT, Operation.EXCERPT, Operation.EXPORT}
 )

@@ -45,17 +45,21 @@ from uuid import UUID, uuid4
 
 from emailmonitor.runtime.production_config import ProductionServiceConfig
 from emailmonitor.runtime.provision import Refused, read_url, secrets_dir
+from emailmonitor.sources.policy import LIVE_HOSTS
 
 LIVE_SOURCE = "europe-pmc-live"
 TERMINAL = frozenset({"completed", "completed_partial", "failed", "cancelled"})
 APPROVAL_PATTERN = r"^[a-zA-Z0-9_-]{1,100}$"
 
 
-def live_policy(reference: str, max_articles: int, now: datetime) -> dict[str, object]:
+def live_policy(
+    reference: str, max_articles: int, now: datetime, *, cloud: bool = False
+) -> dict[str, object]:
     return {
         "execution_mode": "live",
         "purpose": "academic_contact_research",
-        "allowed_hosts": ["www.ebi.ac.uk"],
+        # Document 113: with the PMC Cloud Service only when this worker is set up for it.
+        "allowed_hosts": LIVE_HOSTS[1 if cloud else 0],
         # Accepting a contact needs retained evidence excerpts (WP-1.5d-2 finding).
         "allowed_operations": [
             "search",
@@ -279,6 +283,7 @@ def run(
 
     organization = worker.organization
     reference = worker.live_approval_reference
+    cloud = worker.pmc_cloud_approval_reference is not None
     assert reference is not None
     settings = worker.settings()
     bindings = ServiceBindings(
@@ -305,7 +310,10 @@ def run(
                 raise Refused("publisher_host_not_configured")
             host_state = approve_host(database, token, organization, publisher_host, host_reference)
         version = approve_policy(
-            database, token, organization, live_policy(reference, max_articles, datetime.now(UTC))
+            database,
+            token,
+            organization,
+            live_policy(reference, max_articles, datetime.now(UTC), cloud=cloud),
         )
         job = Ledger(database, token, settings).create(
             organization, JobRequest.model_validate(job_request(query, max_articles)), str(uuid4())

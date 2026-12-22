@@ -283,6 +283,7 @@ def test_two_tenants_get_separate_principals_and_configs(admin_url: str, tmp_pat
                     approval="owner-decision-2026-11-19" if index else None,
                     identity=None,
                     public_origin="https://localhost:8443",
+                    pmc_cloud_approval="owner-decision-2026-12-22" if index else None,
                 )
             )
             configs = {
@@ -297,10 +298,27 @@ def test_two_tenants_get_separate_principals_and_configs(admin_url: str, tmp_pat
                 assert worker.live_sources == publisher.live_sources == {"europe-pmc"}
                 assert worker.egress_proxy == "http://egress-proxy:3128"
                 assert worker.parser_spool == "/run/em-parse-spool"
+                assert worker.pmc_cloud_approval_reference == "owner-decision-2026-12-22"
             else:
+                assert worker.pmc_cloud_approval_reference is None
                 assert worker.live_sources == frozenset() and worker.egress_proxy is None
             assert publisher.egress_proxy is None and publisher.parser_spool is None
+            assert publisher.pmc_cloud_approval_reference is None
             assert not (out / "api.json").exists()
+        # The PMC Cloud Service is only an addition to live Europe PMC (document 113).
+        with pytest.raises(provision.Refused, match="pmc_cloud_needs_live_source"):
+            provision.provision_tenant(
+                engine,
+                tmp_path / "tenant-0",
+                organizations[0],
+                database=database,
+                broker_url="pyamqp://em_broker:synthetic@rabbitmq:5672//",
+                live_sources=[],
+                approval=None,
+                identity=None,
+                public_origin="https://localhost:8443",
+                pmc_cloud_approval="owner-decision-2026-12-22",
+            )
         # Running it again for the same tenant is refused; nothing is rotated.
         with pytest.raises(provision.Refused, match="login_exists_worker"):
             provision.provision_tenant(
