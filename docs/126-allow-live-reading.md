@@ -14,7 +14,7 @@ python scripts/selfhost/setup.py live-source --secrets <secrets folder> --live-a
 
 Add `--pmc-cloud-approval-reference <reference>` for the faster PMC Cloud reading ([document 113](113-pmc-cloud-service-trial.md)); it can also be added later with a second run. `finish` with an approval reference now does the same step by itself. If `finish` stops at this step, run `live-source`.
 
-**Nothing is read yet after this.** An owner or data steward must also approve a source policy for the company, with its hosts, limits and end date. Without one, every live request is refused.
+**Nothing is read yet after this.** An owner or data steward must also approve the source in the app: Settings, "Where we can search" ([document 125](125-approve-live-source.md)). Without one, every live request is refused.
 
 ## What it does
 
@@ -23,7 +23,7 @@ Add `--pmc-cloud-approval-reference <reference>` for the faster PMC Cloud readin
 3. It changes only the live fields in `worker.json`, `publisher.json` and `api.json`. Sign-in, mail and scheduler settings stay. Each replaced file is kept as `.previous`.
 4. The setup command restarts the three services that read those files.
 
-A repeated run changes nothing, and the first approval stays on record. A permission that was revoked stays revoked, as the database already demands. To stop reading, suspend the source policy.
+A repeated run changes nothing, and the first approval stays on record. A permission that was revoked stays revoked, as the database already demands. To stop reading, choose "Withdraw" on that page.
 
 It adds no internet address: the proxy's approved list stays as it is.
 

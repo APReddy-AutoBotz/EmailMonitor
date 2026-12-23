@@ -25,7 +25,7 @@ describe('existing registered source selection', () => {
     expect(sourceSelectable({ ...live, execution_mode: 'fixture' })).toBe(false)
     expect(sourceSelectable({ ...live, source_id: 'europe-pmc' })).toBe(false)
     expect(sourceLabel(live)).toBe('Europe PMC · live Open Access')
-    expect(sourceState(live)).toContain('owner or admin of your organization has approved')
+    expect(sourceState(live)).toContain('owner or data steward of your organization has approved')
     const html = renderToStaticMarkup(<SourceFacts source={live} />)
     expect(html).toContain('Europe PMC (www.ebi.ac.uk), and from the PubMed Central download service')
     expect(html).toContain('A person must confirm each contact')

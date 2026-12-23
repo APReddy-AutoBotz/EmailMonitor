@@ -18,7 +18,7 @@ const liveSource = (source: Source | undefined) =>
   source?.source_id === europePmcLiveSource && source.enabled === true && source.execution_mode === 'live'
 export function sourceState(source: Source): string {
   if (source.enabled === false) return 'Temporarily unavailable'
-  if (liveSource(source)) return 'Reads the live website, once an owner or admin of your organization has approved it'
+  if (liveSource(source)) return 'Reads the live website, once an owner or data steward of your organization has approved it'
   if (source.enabled !== true || source.execution_mode !== 'fixture') return 'Not known'
   return source.source_id === syntheticSource ? 'Sample pages; each search is checked before it starts' : 'Cannot be used in this version'
 }
