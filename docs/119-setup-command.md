@@ -9,6 +9,20 @@
 * A sign-in client from Google (or another OpenID service) with the redirect address `https://localhost:8443/auth/complete`. The JSON file that Google offers for download works as it is.
 * The sign-in service's addresses on the approved list (document 95, "Production sign-in"). Google's are approved (owner, 2026-12-23). For another service whose address is not on the list, the command stops at once and says so.
 
+## Create the Google sign-in client
+
+Only the owner can do this, in their own Google account. It takes a few minutes. The labels are from [Google's help](https://support.google.com/cloud/answer/15549257), read on 2026-12-21, and may change.
+
+1. Open [Google Auth Platform, Clients](https://console.cloud.google.com/auth/clients) and sign in. If asked, create a project, for example "EmailMonitor".
+2. If Google asks you to register the app first, choose **Get started**. Give a name and your email address. For **Audience**, choose **Internal** if your company uses Google Workspace, so only your staff can sign in. Otherwise choose **External**.
+3. Choose **Create client**, then the type **Web application**.
+4. Under the authorised redirect addresses, add exactly `https://localhost:8443/auth/complete`. Then choose **Create**.
+5. Download the JSON file at once. Google shows the full secret only this one time. Keep the file outside the project folder and never send it to anyone, Claude included.
+
+The app asks Google only who the person is (`openid`). It does not read their mail. If sign-in says `redirect_uri_mismatch`, the address in step 4 differs, or Google has not applied it yet: this can take from five minutes to a few hours.
+
+With **External**, anyone with a Google account can pass Google's own page, but EmailMonitor gives them no access until you add them.
+
 ## The steps
 
 ```
