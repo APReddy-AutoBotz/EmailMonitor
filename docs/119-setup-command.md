@@ -49,4 +49,4 @@ The certificate lasts 90 days: `python scripts/selfhost/setup.py renew-certifica
 
 * One organization per installation. Add more with document 95, steps 4 to 6.
 * The address is `https://localhost:8443` on the same computer. A server that other people open needs a real name and certificate.
-* Backup, restore and upgrade on a complete installation ([document 99](99-self-host-install-guide.md)).
+* Backup, restore and update: [document 120](120-restore-and-update.md).
