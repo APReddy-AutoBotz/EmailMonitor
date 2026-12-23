@@ -243,8 +243,26 @@ class EvidenceView(Record):
     raw_document_available: Literal[False] = False
 
 
+class LastEmailed(Record):
+    """The company's latest email to one listed contact's address (document 117).
+
+    Beside the contact, not in it: a contact is fixed evidence that exports copy.
+    """
+
+    batch_id: UUID
+    association_id: UUID
+    sent_at: datetime
+    campaign: str = Field(max_length=200)
+    journal: str = Field(max_length=200)
+    # Null when the email was sent before senders were recorded.
+    sent_by: UUID | None
+    sent_by_name: str | None = Field(max_length=80)
+
+
 class ContactPage(Record):
     items: tuple[Contact, ...] = Field(max_length=200)
+    # Only contacts that were emailed; matched by address, so any journal's email counts.
+    last_emailed: tuple[LastEmailed, ...] = Field(default=(), max_length=200)
     next_cursor: str | None = Field(default=None, max_length=2048)
     synthetic: Literal[True] = True
 

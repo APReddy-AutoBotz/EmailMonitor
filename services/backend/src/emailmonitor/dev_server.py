@@ -612,6 +612,19 @@ def get_sending_profile(org_id: str) -> dict[str, Any]:
     }
 
 
+@app.get("/api/v1/organizations/{org_id}/people")
+def get_people(org_id: str) -> list[dict[str, Any]]:
+    return [
+        {
+            "identity_id": USER_ID,
+            "role": "owner",
+            "status": "active",
+            "name": "Demo Owner",
+            "name_revision": 1,
+        }
+    ]
+
+
 @app.get("/api/v1/organizations/{org_id}/recontact-rule")
 def get_recontact_rule(org_id: str) -> dict[str, Any]:
     return {"days": 30, "revision": 0}
