@@ -1,3 +1,7 @@
+## A new installation can be set up from the start
+
+- On a new installation the first person now sees a setup page after signing in. It shows their account ID, which the setup command needs to make them the owner. Nobody gets access before that.
+
 ## People have names
 
 - Your company can give each of its people a name, so managers can see who did what. Owners and admins can name anyone; everyone else can name themselves. The names are in Settings under "Names of your people", and they show in Email, Replies and the activity log.

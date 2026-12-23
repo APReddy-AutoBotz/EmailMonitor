@@ -265,6 +265,7 @@ def api_document(
     decision_provider: bool = False,
     decision_cost_cap: float | None = None,
     unsubscribe_origin: str | None = None,
+    registration_only: bool = False,
 ) -> Any:
     """The API configuration (``ProductionAPI``) for these tenant bindings."""
     from emailmonitor.runtime.production_api import ProductionAPI
@@ -309,6 +310,7 @@ def api_document(
         **live,
         # Decision D6: the one-click unsubscribe link, only with a public origin.
         **({"unsubscribe_origin": unsubscribe_origin} if unsubscribe_origin else {}),
+        **({"registration_only": True} if registration_only else {}),
     }
     # Document 103: the decision provider needs its key file and this run's switch.
     if decision_provider:
@@ -367,6 +369,39 @@ def replace_api_json(out: Path, data: str) -> None:
         previous.unlink(missing_ok=True)
         write_secret(previous, target.read_text(encoding="utf-8"))
     os.replace(staged, target)
+
+
+def provision_registration(
+    engine: Any, out: Path, *, identity: object | None, public_origin: str | None
+) -> dict[str, object]:
+    """Write ``api.json`` for a new installation without any organization (document 118).
+
+    The API then only shows a signed-in account its own id. After ``bootstrap`` and
+    ``tenant``, ``provision api`` replaces the file and keeps the identity and origin.
+    """
+    from sqlalchemy import text
+
+    if identity is None:
+        raise Refused("identity_required")
+    if (out / "api.json").exists() or (out / "api.json").is_symlink():
+        raise Refused("exists_api.json")
+    with engine.begin() as connection:
+        if connection.execute(
+            text("SELECT EXISTS(SELECT 1 FROM emailmonitor.organizations)")
+        ).scalar_one():
+            raise Refused("organization_exists")
+    api = api_document(
+        out,
+        [],
+        identity=identity,
+        public_origin=public_origin or "https://localhost:8443",
+        scheduler=False,
+        mail_reading=False,
+        live={},
+        registration_only=True,
+    )
+    write_secret(out / "api.json", api.model_dump_json())
+    return {"registration_only": True, "written": ["api.json"]}
 
 
 def provision_api(
@@ -499,7 +534,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Provision production logins and configuration")
     parser.add_argument(
         "command",
-        choices=("logins", "tenant", "api", "mail-key", "metrics-token", "go-live"),
+        choices=("logins", "registration", "tenant", "api", "mail-key", "metrics-token", "go-live"),
     )
     parser.add_argument("--admin-url-file", type=Path)
     parser.add_argument("--secrets", type=Path, required=True)
@@ -558,6 +593,10 @@ def main(argv: list[str] | None = None) -> int:
                 if options.organization is None:
                     raise Refused("organization_required")
                 result = provision_go_live(engine, options.organization, options.reference)
+            elif options.command == "registration":
+                result = provision_registration(
+                    engine, out, identity=identity, public_origin=options.public_origin
+                )
             elif options.command == "api":
                 result = provision_api(
                     engine,
