@@ -16,6 +16,7 @@ import { AttentionQueue, ReplyDashboard } from './replies'
 import { InboxScreen } from './inbox'
 import { Campaigns } from './campaigns'
 import { Mailboxes } from './mailboxes'
+import { RecontactSetting } from './recontactRule'
 import { SenderDetails } from './senderDetails'
 import { Home } from './home'
 import { MainMenu, PageTabs, screenText, type Screen } from './navigation'
@@ -128,5 +129,6 @@ function Workspace(props: WorkspaceProps) {
     {props.screen === 'Settings' && <SettingsView context={context} organization={organization} />}
     {props.screen === 'Settings' && <Mailboxes context={context} />}
     {props.screen === 'Settings' && <SenderDetails context={context} />}
+    {props.screen === 'Settings' && <RecontactSetting context={context} />}
     {props.children}</main></div>
 }

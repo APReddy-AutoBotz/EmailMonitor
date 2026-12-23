@@ -32,6 +32,7 @@ const activities: Record<string, string> = {
   'template.created': 'Email text created', 'template.versioned': 'Email text changed', 'template.archived': 'Email text archived',
   'mailbox.created': 'Mailbox added', 'mailbox.checked': 'Mailbox tested', 'mailbox.disabled': 'Mailbox switched off', 'mailbox.secret_stored': 'Mailbox password saved',
   'mailbox.oauth_started': 'Mailbox sign-in started', 'mailbox.oauth_returned': 'Mailbox sign-in returned', 'mailbox.oauth_connected': 'Mailbox connected', 'oauth_client.changed': 'Mailbox sign-in settings changed',
+  'recontact_rule.changed': 'Days before writing again changed',
   'sending_profile.changed': 'Sender details changed', 'seed_address.added': 'Test address added', 'seed_address.removed': 'Test address removed',
   'campaign.created': 'Mailing created', 'campaign.approved': 'Mailing approved', 'campaign.sent': 'Email sent', 'campaign.send_failed': 'Email could not be sent', 'campaign.skipped_unavailable': 'Email not sent, contact no longer available',
   'inbox.checked': 'Replies fetched', 'inbox.unsubscribe_applied': 'Person unsubscribed', 'attention.opened': 'Reply waiting for a person',

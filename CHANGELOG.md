@@ -25,7 +25,7 @@
 
 ## Two journals no longer email the same author within 30 days
 
-- When anyone in your company has emailed an author, all your journals now skip that author for 30 days. An owner or admin can choose another number of days or switch it off. There is no screen for this yet.
+- When anyone in your company has emailed an author, all your journals now skip that author for 30 days. An owner or admin can choose another number of days or switch it off. The number is in Settings under "Writing to the same person again", and in Email "See people" shows who would be skipped and why.
 - Your own test addresses can still be emailed as often as you like.
 
 ## A page about running it on your own computer
