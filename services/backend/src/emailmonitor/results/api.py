@@ -59,6 +59,7 @@ def result_router(
         paper_doi: str | None = Query(default=None, max_length=256),
         source_id: ResultSource | None = None,
         journal_id: UUID | None = None,
+        not_emailed: bool = False,
         state: Annotated[
             list[Literal["accepted", "needs_review", "unmatched", "rejected"]] | None, Query()
         ] = None,
@@ -74,6 +75,7 @@ def result_router(
                 paper_doi=paper_doi,
                 source_id=source_id,
                 journal_id=journal_id,
+                not_emailed=not_emailed,
                 states=tuple(state) if state is not None else ("accepted",),
                 author_target=author_target,
                 query=query,

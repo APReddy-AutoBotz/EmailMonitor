@@ -153,6 +153,12 @@
       "description": "Only contacts and articles collected by searches for this journal of the company.",
       "title": "Journal Id"
     },
+    "not_emailed": {
+      "default": false,
+      "description": "Only addresses that nobody in the company has emailed yet, on any date.",
+      "title": "Not Emailed",
+      "type": "boolean"
+    },
     "found_from": {
       "anyOf": [
         {
