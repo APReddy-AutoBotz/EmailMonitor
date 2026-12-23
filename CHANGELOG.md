@@ -1,3 +1,7 @@
+## Google sign-in can reach Google
+
+- The two addresses that Google sign-in still needed are on the approved list, after the owner's approval. They are used only for signing in.
+
 ## Approve Europe PMC for regular use on a page
 
 - Settings, "Where we can search", now has a page part to approve reading real articles from Europe PMC for 30, 90 or 180 days. Before, this needed a technical request. It appears once the person who runs the server has turned the source on; nothing is switched on by this update.

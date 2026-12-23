@@ -7,7 +7,7 @@
 * Docker (Docker Desktop on Windows) and Python 3.12 or later.
 * A copy of the project, and a folder outside it for secrets, on an encrypted disk.
 * A sign-in client from Google (or another OpenID service) with the redirect address `https://localhost:8443/auth/complete`. The JSON file that Google offers for download works as it is.
-* The sign-in service's addresses on the approved list (document 95, "Production sign-in"). **For Google, `accounts.google.com` and `www.googleapis.com` are not approved yet**, so the command stops at once and says so.
+* The sign-in service's addresses on the approved list (document 95, "Production sign-in"). Google's are approved (owner, 2026-12-23). For another service whose address is not on the list, the command stops at once and says so.
 
 ## The steps
 

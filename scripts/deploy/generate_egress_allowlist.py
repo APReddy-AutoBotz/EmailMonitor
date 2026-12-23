@@ -31,7 +31,11 @@ sys.path.insert(0, str(ROOT / "services" / "backend" / "src"))
 from emailmonitor.fetching.api_grammar import CROSSREF_HOST  # noqa: E402
 from emailmonitor.fetching.europepmc import HOSTS as EUROPE_PMC_HOSTS  # noqa: E402
 from emailmonitor.monitor.jev_transport import JEV_HOST  # noqa: E402
-from emailmonitor.reach.provider_hosts import GOOGLE_HOSTS, MICROSOFT_HOSTS  # noqa: E402
+from emailmonitor.reach.provider_hosts import (  # noqa: E402
+    GOOGLE_HOSTS,
+    GOOGLE_IDENTITY_HOSTS,
+    MICROSOFT_HOSTS,
+)
 from emailmonitor.sources.pmc_cloud import PMC_CLOUD_HOSTS  # noqa: E402
 
 # Source id -> host set defined by that connector's code.
@@ -46,6 +50,7 @@ SERVICE_HOSTS: dict[str, frozenset[str]] = {
     "decision-provider-jev": frozenset({JEV_HOST}),
     "mail-provider-microsoft": MICROSOFT_HOSTS,
     "mail-provider-google": GOOGLE_HOSTS,
+    "sign-in-google": GOOGLE_IDENTITY_HOSTS,
 }
 
 HOST = re.compile(r"^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
