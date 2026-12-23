@@ -1,6 +1,6 @@
 # 115 — Run EmailMonitor on your own computer
 
-**Status:** 2026-12-23. Development happens on GitHub (owner decision, 2026-12-23). This page is for downloading the project onto a computer later. Option A was tried from a fresh clone on Linux on this date; the same commands on Windows have not been tried yet. Option B was installed from start to finish on Linux with a stand-in sign-in service the same day (document 119), not yet on Windows or with a real sign-in.
+**Status:** 2026-12-23. Development happens on GitHub (owner decision, 2026-12-23). This page is for downloading the project onto a computer later. Option A was tried from a fresh clone on Linux on this date, and an automatic check repeats its commands on GitHub's Windows computers for every change ([document 124](124-windows-check.md)). Option B was installed from start to finish on Linux with a stand-in sign-in service the same day (document 119), not yet on Windows or with a real sign-in.
 
 | | A. Demo with sample data | B. The full app |
 |---|---|---|
@@ -20,21 +20,17 @@ uv sync --project services/backend --locked
 pnpm --dir apps/web install --frozen-lockfile
 ```
 
-Then use two terminals, both in the `EmailMonitor` folder:
+Then start it, in the same folder:
 
 ```sh
-# Terminal 1: the demo server
-uv run --project services/backend uvicorn emailmonitor.dev_server:app --app-dir services/backend/src --host 127.0.0.1 --port 8000
-
-# Terminal 2: the screens
-pnpm --dir apps/web dev
+uv run --project services/backend python scripts/demo.py
 ```
 
-Open `http://127.0.0.1:5173` and choose **Sign in with configured identity**. No password is asked. Stop both with Ctrl+C.
+Open `http://127.0.0.1:5173` and choose **Sign in with configured identity**. No password is asked. Stop it with Ctrl+C. If something is missing or a port is in use, the command says which.
 
 Some actions do nothing in the demo. It cannot start a search from the search form, and it has no templates, campaigns, mailboxes or inbox routes of its own.
 
-If the page says "The request could not be completed", terminal 1 is not running, or it runs `emailmonitor.api:app`, which has no sign-in without a database.
+If the page says "The request could not be completed", the command is no longer running. Start it again.
 
 ## B. The full app
 
