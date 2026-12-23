@@ -156,6 +156,8 @@ Not enabled yet: the identity hosts below are **not** on the egress proxy allowl
 
 ## Production profile (WP-1.5e, document 96 section 3.5)
 
+**For a new installation use the setup command of [document 119](119-setup-command.md).** It runs steps 1 to 7 below. The single steps remain for more organizations, other switches and repairs.
+
 `deploy/compose/compose.production.yaml` adds `migrate`, `api`, `ingress`, `worker-service` and `publisher` (profile `production`), plus the one-off `provision` and `bootstrap` (profile `production-provision`). The proxy, PostgreSQL and RabbitMQ from `compose.yaml` join the `production` profile and are otherwise unchanged. All service files are Docker secrets from `EM_SECRETS_DIR`, a folder **outside the repository**. No secret goes into an environment variable.
 
 **Network.** The application containers attach only to `em-internal`. Docker does not publish a port from a container that is only on an internal network, and on Docker Desktop a bridge with masquerading disabled still reaches the internet (both checked on 2026-12-05). So `ingress` (`emailmonitor.runtime.tcp_relay`) is the one container with a published port, `127.0.0.1:8443`. It forwards bytes to the fixed target `api:8443`: TLS passes through unopened, and the relay holds no secret, reads no configuration, and caps connections (64) and idle time (300 s). The relay itself can reach the internet the way any bridge container can. It runs no fetch code.
@@ -209,4 +211,4 @@ $dc = @('compose','-f',"$c\compose.yaml",'-f',"$c\compose.production.yaml",'--pr
 * a direct connection from the worker container to `1.1.1.1:443` was refused (`OSError` 101);
 * `docker compose stop publisher` gave `publisher_loop_stopped passes=11 published=0 transient=0` and exit 0.
 
-**Not run:** `api` and `ingress`. They need the owner's OIDC client and the identity hosts on the allowlist (owner approval pending), so the HTTPS sign-in through the relay is still unproven on an installed stack.
+**Not run:** `api` and `ingress`. They need the owner's OIDC client and the identity hosts on the allowlist (owner approval pending), so the HTTPS sign-in through the relay was unproven on an installed stack. Since 2026-12-23 `scripts/selfhost/install_acceptance.py` proves it with a stand-in sign-in service ([document 119](119-setup-command.md)); a real issuer is still open.

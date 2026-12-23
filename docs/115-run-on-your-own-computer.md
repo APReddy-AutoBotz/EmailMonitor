@@ -1,6 +1,6 @@
 # 115 — Run EmailMonitor on your own computer
 
-**Status:** 2026-12-23. Development happens on GitHub (owner decision, 2026-12-23). This page is for downloading the project onto a computer later. Option A was tried from a fresh clone on Linux on this date; the same commands on Windows have not been tried yet. Option B is not yet proven from start to finish.
+**Status:** 2026-12-23. Development happens on GitHub (owner decision, 2026-12-23). This page is for downloading the project onto a computer later. Option A was tried from a fresh clone on Linux on this date; the same commands on Windows have not been tried yet. Option B was installed from start to finish on Linux with a stand-in sign-in service the same day (document 119), not yet on Windows or with a real sign-in.
 
 | | A. Demo with sample data | B. The full app |
 |---|---|---|
@@ -48,9 +48,8 @@ Follow [document 99](99-self-host-install-guide.md). It needs Docker, because Po
 | Gap | Who |
 |---|---|
 | No release tag exists yet, so step 1 of document 99 (`git checkout v1.0.0`) cannot work. Use `main` until the first release. | Build, at the first release |
-| **First sign-in** has a setup page since 2026-12-23 ([document 118](118-first-sign-in.md)), but it has not run on a full installed stack yet. | Build |
+| The setup command ([document 119](119-setup-command.md)) ran from start to finish on Linux with a stand-in sign-in service. It has not run on Windows or with a real sign-in yet. | Build, then the owner's test |
+| Google sign-in needs two more approved addresses: `accounts.google.com` and `www.googleapis.com`. | Owner |
 | Sign-in needs a Google or other OpenID client that the owner creates. | Owner |
-| The commands in document 95 use the path `E:\EmailMonitor` and PowerShell. Replace the path; on Linux the variables are written differently. | Build |
-| Many manual steps. One setup command that creates the secrets, certificate, database and organisation would replace most of them. | Build |
 | Approving a live source for regular use has no screen; it is done through the API. | Build |
 | Backup, restore and upgrade have not run on a complete installed stack. CI covers the database part. | Build, then the owner's test |
