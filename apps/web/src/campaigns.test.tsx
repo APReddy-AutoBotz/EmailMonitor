@@ -60,6 +60,7 @@ describe('campaigns screen', () => {
     expect(await sendNext(t.context, row)).toContain('emailed this person recently')
     const person = { association_id: 'a', batch_id: 'b', address: 'x@example.org', state: 'pending', sent_at: null }
     const html = renderToStaticMarkup(<RecipientTable zone="UTC" rows={[{ ...person, recent_contact: { sent_at: '2026-12-20T09:00:00Z', campaign: 'Vaccine authors', journal: 'Demo Journal' } }, { ...person, association_id: 'c', recent_contact: null }]} />)
+    expect(renderToStaticMarkup(<RecipientTable zone="UTC" me="p1" people={[{ identity_id: 'p2', role: 'operator', status: 'active', name: 'Sample Colleague', name_revision: 1 }]} rows={[{ ...person, state: 'sent', sent_at: '2026-12-20T09:00:00Z', sent_by: 'p2' }]} />)).toContain('by Sample Colleague')
     expect(html).toContain('Would be skipped now: Demo Journal emailed this person'); expect(html).toContain('Vaccine authors'); expect(html).toContain('<td>—</td>')
   })
 })

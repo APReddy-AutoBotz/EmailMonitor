@@ -1,6 +1,6 @@
 # 117 — Staff names, and who emailed an author
 
-**Status:** built 2026-12-23, tested with synthetic data and two tenants. Second part of step 1 of the plan for companies with 50 or more journals, and the base for figures per person. No screen yet.
+**Status:** built 2026-12-23, tested with synthetic data and two tenants. Second part of step 1 of the plan for companies with 50 or more journals, and the base for figures per person. The screens were added on 2026-12-23.
 
 ## Why
 
@@ -37,8 +37,15 @@ An account holds only an id from the sign-in service. With 50 or more employees,
 
 Migration `0069_staff_names` adds the table `member_names` and the column `campaign_recipients.sent_by`.
 
+## Screens
+
+* **Settings, "Names of your people":** owners and admins can name everyone, others only themselves. It loads only when opened.
+* **Contacts:** under the address, the last email to it: when, for which journal, by whom and in which campaign.
+* **Email, "See people":** who sent each email. **Replies:** who has a reply. **Activity log:** the name above the account ID.
+* A person without a name is shown as "Someone without a name", never with a guess. If the names cannot be loaded, it says "Name not loaded".
+
 ## Not built yet
 
-* The screens: names in "People and roles", and beside campaigns, replies and the activity log, and the last email in the Contacts list.
+* Names in the decisions of the proof window, which still shows the account ID.
 * A filter for contacts nobody has emailed yet.
 * Figures per person for managers.

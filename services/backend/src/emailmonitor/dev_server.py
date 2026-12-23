@@ -497,6 +497,7 @@ def list_recipients(org_id: str, campaign_id: str) -> list[dict[str, Any]]:
             "message_id": None,
             "outcome": None,
             "sent_at": "2026-11-12T09:00:00Z" if state == "sent" else None,
+            "sent_by": USER_ID if state == "sent" else None,
             "recent_contact": recent if index == first_waiting else None,
         }
         for index, state in enumerate(states)
@@ -730,7 +731,18 @@ def list_contacts(org_id: str, state: str = "accepted") -> dict[str, Any]:
     items = [c for c in SAMPLE_CONTACTS if state == "all" or c["state"] == state]
     if not items:
         items = SAMPLE_CONTACTS
-    return {"items": items, "next_cursor": None}
+    last_emailed = [
+        {
+            "batch_id": items[0]["batch_id"],
+            "association_id": items[0]["association_id"],
+            "sent_at": "2026-11-12T09:00:00Z",
+            "campaign": "Vaccine authors",
+            "journal": "Demo Journal",
+            "sent_by": USER_ID,
+            "sent_by_name": "Demo Owner",
+        }
+    ]
+    return {"items": items, "last_emailed": last_emailed, "next_cursor": None}
 
 
 @app.get("/api/v1/organizations/{org_id}/contacts/{assoc_id}")

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Mailbox } from './mailboxes'
 import type { Contact, Job, Page } from './models'
 import type { MessageTemplate } from './templates'
+import { personLabel, usePeople, type Person } from './people'
 import { Empty, Load, Time, uid, useResource, type Context } from './ui'
 import { searchTopic } from './views'
 
@@ -14,7 +15,7 @@ export type Campaign = {
 }
 /** `recent_contact` is set while a person waits and would be skipped if we sent now (document 116). */
 export type RecentContact = { sent_at: string; campaign: string; journal: string }
-export type Recipient = { association_id: string; batch_id: string; address: string; state: string; sent_at: string | null; recent_contact?: RecentContact | null }
+export type Recipient = { association_id: string; batch_id: string; address: string; state: string; sent_at: string | null; sent_by?: string | null; recent_contact?: RecentContact | null }
 export type SendResult = { outcome: string; message_id?: string | null }
 const outcomes: Record<string, string> = {
   sent: 'Sent.', nothing_pending: 'Nothing left to send.', skipped_suppressed: 'Skipped: this person asked not to be contacted, or the address is blocked.',
@@ -78,17 +79,18 @@ export function recipientCounts(counts: Record<string, number>) {
   return Object.entries(counts).map(([state, n]) => `${n} ${recipientStates[state] ?? state.replaceAll('_', ' ')}`).join(', ')
 }
 
-export function RecipientTable({ rows, zone }: { rows: Recipient[]; zone: string }) {
+export function RecipientTable({ rows, zone, people, me }: { rows: Recipient[]; zone: string; people?: Person[]; me?: string }) {
   return <div className="tablewrap" tabIndex={0}><table><caption>People in this campaign</caption><thead><tr><th>Email address</th><th>Status</th><th>Good to know</th></tr></thead><tbody>{rows.map(row => <tr key={row.batch_id + ':' + row.association_id}>
     <td>{row.address}</td><td>{recipientStates[row.state] ?? row.state.replaceAll('_', ' ')}</td>
-    <td>{row.sent_at ? <>Sent <Time value={row.sent_at} zone={zone} /></> : row.recent_contact ? <>Would be skipped now: {row.recent_contact.journal} emailed this person on <Time value={row.recent_contact.sent_at} zone={zone} /> (campaign “{row.recent_contact.campaign}”)</> : '—'}</td>
+    <td>{row.sent_at ? <>Sent <Time value={row.sent_at} zone={zone} />{row.sent_by && <> by {personLabel(people, row.sent_by, me)}</>}</> : row.recent_contact ? <>Would be skipped now: {row.recent_contact.journal} emailed this person on <Time value={row.recent_contact.sent_at} zone={zone} /> (campaign “{row.recent_contact.campaign}”)</> : '—'}</td>
   </tr>)}</tbody></table></div>
 }
 function Recipients({ c, campaign, close }: { c: Context; campaign: Campaign; close: () => void }) {
   const rows = useResource<Recipient[]>(c.scope, `/campaigns/${uid(campaign.id)}/recipients`, c.revision)
+  const people = usePeople(c)
   return <section aria-label={`People in ${campaign.name}`}><h5>People in “{campaign.name}”</h5>
     <button type="button" onClick={close}>Close people</button>
-    <Load resource={rows}>{data => data.length ? <RecipientTable rows={data} zone={c.zone} /> : <Empty>No people in this campaign.</Empty>}</Load>
+    <Load resource={rows}>{data => data.length ? <RecipientTable rows={data} zone={c.zone} people={people.data} me={c.identity} /> : <Empty>No people in this campaign.</Empty>}</Load>
   </section>
 }
 const clock = (hour: number) => `${String(hour).padStart(2, '0')}:00`

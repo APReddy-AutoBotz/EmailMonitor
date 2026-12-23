@@ -27,9 +27,9 @@
 
 ## People have names
 
-- Your company can give each of its people a name, so managers can see who did what. Owners and admins can name anyone; everyone else can name themselves. There is no screen for this yet.
+- Your company can give each of its people a name, so managers can see who did what. Owners and admins can name anyone; everyone else can name themselves. The names are in Settings under "Names of your people", and they show in Email, Replies and the activity log.
 - Each email now records who sent it. Emails sent before this update show no sender.
-- The contacts list now also carries who in your company last emailed an author, when and for which journal.
+- Contacts shows who in your company last emailed an author, when and for which journal.
 
 ## Two journals no longer email the same author within 30 days
 
