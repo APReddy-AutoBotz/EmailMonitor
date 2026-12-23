@@ -9,6 +9,7 @@ import os
 import socket
 import sys
 from collections.abc import Awaitable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, BinaryIO, TextIO
 
@@ -28,6 +29,11 @@ URL = "https://synthetic.publisher.example/tooltip.html"
 NETWORK_DIAGNOSTIC_URL = "http://192.0.2.1:443/"
 POPUP_URL = "https://denied.fixture.example/popup"
 POPUP_EVIDENCE_LIMIT = 16
+# The container has a limit of 128 tasks and the browser comes close to it. As in
+# operator_ui_acceptance.py, the driver keeps one helper thread in each pool instead of
+# four (5 tasks instead of 11). No container limit or browser argument changes.
+DRIVER_NODE_OPTIONS = "--v8-pool-size=1"
+DRIVER_THREAD_POOL = "1"
 MARKER_SNAPSHOT = """() => {
  const markers = document.querySelectorAll('#marker');
  const ready = globalThis.boundaryReady, state = globalThis.boundaryState;
@@ -224,6 +230,9 @@ class FixtureChannel:
         self.requests = 0
         self.lock = asyncio.Lock()
         self.failed = False
+        # Reads never overlap. One fixed thread, because the shared pool can start another
+        # before it notices that the last one is idle, and that start can be refused.
+        self.thread = ThreadPoolExecutor(max_workers=1)
 
     async def request(self, url: str, method: str, resource: str) -> dict[str, object]:
         async with self.lock:
@@ -242,7 +251,9 @@ class FixtureChannel:
             try:
                 print(json.dumps(message), file=self.writer, flush=True)
                 trace_stage(f"request_sent:{self.requests}:{resource[:32]}")
-                raw = await asyncio.to_thread(self.reader.readline, 65537)
+                raw = await asyncio.get_running_loop().run_in_executor(
+                    self.thread, self.reader.readline, 65537
+                )
                 if not raw.endswith(b"\n") or len(raw) > 65536:
                     raise RuntimeError("Bounded gateway reply missing")
                 reply = json.loads(raw)
@@ -681,4 +692,6 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
+    os.environ["NODE_OPTIONS"] = DRIVER_NODE_OPTIONS
+    os.environ["UV_THREADPOOL_SIZE"] = DRIVER_THREAD_POOL
     asyncio.run(main())

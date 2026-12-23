@@ -29,6 +29,6 @@ Before this, two journals of the same company could email the same author on the
 ## Not built yet
 
 * The screens: the setting, and the note beside a waiting recipient. They come with the new Email and Settings pages (document 114).
-* A mark in the Contacts list and in downloads for people who were already emailed (NR-F10).
+* A mark in the Contacts list for people who were already emailed (NR-F10). Research downloads already show "Already contacted".
 * Who a contact belongs to, and figures per person.
 * Emails that staff send outside EmailMonitor are not known to it.
