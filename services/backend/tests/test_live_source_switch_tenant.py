@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
@@ -107,9 +106,11 @@ def test_one_company_is_allowed_and_nothing_else_changes(
     assert allowed(admin) == [(ours, "owner-ok")]
     live = {"live_sources", "live_approval_reference", "egress_proxy", "parser_spool"}
     for name, old in before.items():
-        new, was = json.loads(files(out)[name]), json.loads(old)
-        assert {key for key in new if new[key] != was[key]} <= live
-        assert new["live_sources"] == ["europe-pmc"]
+        # Compared as settings: a set of host names has no order in the file.
+        model: Any = ProductionAPI if name == "api.json" else ProductionServiceConfig
+        new, was = model.model_validate_json(files(out)[name]), model.model_validate_json(old)
+        changed = {key for key in model.model_fields if getattr(new, key) != getattr(was, key)}
+        assert changed <= live and new.live_sources == {"europe-pmc"}
         assert (out / f"{name}.previous").read_text(encoding="utf-8") == old
         assert (out / name).stat().st_mode & 0o777 == 0o600
     # The sign-in secret and the scheduler survive the rewrite.
