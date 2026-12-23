@@ -13,6 +13,11 @@ attention queue, so they reconcile with each:
 * answered by a person, waiting (with the oldest waiting age) and the median time
   from queueing to the first human response, for replies received in the period.
 
+* people (document 121): for each member, the emails they sent in the period, and the
+  failed deliveries and replies received in the period for emails that member sent, on
+  any date. Owners, admins and managers see everyone; others only themselves. Emails
+  sent before migration 0069 have no known sender and form one row without a person.
+
 Automatic acknowledgements are not built (WP-5.4), so ``auto_acknowledged`` is 0.
 """
 
@@ -30,7 +35,7 @@ from pydantic import BaseModel
 from sqlalchemy import Connection, text
 
 from emailmonitor.organizations.database import Database
-from emailmonitor.organizations.roles import Capability
+from emailmonitor.organizations.roles import Capability, Role
 from emailmonitor.results.render import xlsx_bytes
 
 Granularity = Literal["day", "hour"]
@@ -57,6 +62,17 @@ class MailboxNumbers(BaseModel):
     median_first_response_seconds: int | None = None
 
 
+class PersonNumbers(BaseModel):
+    # None: emails sent before the app recorded who sent them.
+    identity_id: UUID | None
+    name: str | None
+    sent: int = 0
+    bounced: int = 0
+    replies: int = 0
+    reply_rate: float | None = None
+    buckets: dict[str, int] = {}
+
+
 class TrendPoint(BaseModel):
     start: datetime
     sent: int
@@ -72,8 +88,13 @@ class Dashboard(BaseModel):
     mailboxes: list[MailboxNumbers]
     totals: MailboxNumbers
     trend: list[TrendPoint]
+    # Document 121. ``own``: the reader may see only their own figures.
+    people_shown: Literal["everyone", "own"] = "own"
+    people: list[PersonNumbers] = []
 
 
+# Who may compare colleagues; the same roles that read the usage statement.
+SEES_EVERYONE = frozenset({Role.OWNER, Role.ADMIN, Role.MANAGER})
 FILTER = (
     " AND (CAST(:journal AS uuid) IS NULL OR b.journal_id=:journal)"
     " AND (CAST(:mailbox AS uuid) IS NULL OR b.id=:mailbox)"
@@ -236,6 +257,83 @@ def compute(
     )
 
 
+def people(
+    c: Connection,
+    org: UUID,
+    start: datetime,
+    end: datetime,
+    journal: UUID | None = None,
+    mailbox: UUID | None = None,
+    only: UUID | None = None,
+) -> list[PersonNumbers]:
+    """Figures per sender; ``only`` limits them to one member."""
+    p = {
+        **{"org": org, "start": start, "end": end, "journal": journal, "mailbox": mailbox},
+        "only": only,
+    }
+    mine = " AND (CAST(:only AS uuid) IS NULL OR r.sent_by=:only)"
+    found: dict[UUID | None, PersonNumbers] = {}
+
+    def person(identity: UUID | None) -> PersonNumbers:
+        return found.setdefault(identity, PersonNumbers(identity_id=identity, name=None))
+
+    for sender, sent in _rows(
+        c,
+        (
+            "SELECT r.sent_by,count(*) FROM emailmonitor.campaign_recipients r "
+            "JOIN emailmonitor.campaigns c ON c.organization_id=r.organization_id "
+            "AND c.id=r.campaign_id JOIN emailmonitor.mailboxes b "
+            "ON b.organization_id=c.organization_id AND b.id=c.mailbox_id "
+            "WHERE r.organization_id=:org AND r.state='sent' AND r.sent_at>=:start "
+            "AND r.sent_at<:end" + FILTER + mine + " GROUP BY r.sent_by"
+        ),
+        p,
+    ):
+        person(sender).sent = int(sent)
+    for sender, what, bucket, count in _rows(
+        c,
+        (
+            "SELECT r.sent_by,CASE m.kind WHEN 'bounce' THEN 'bounce' ELSE 'reply' END,"
+            " coalesce(d.bucket,'undecided'),count(*)"
+            " FROM emailmonitor.inbound_messages m"
+            " JOIN emailmonitor.campaign_recipients r ON r.organization_id=m.organization_id"
+            "  AND r.campaign_id=m.campaign_id AND r.association_id=m.association_id"
+            " JOIN emailmonitor.mailboxes b ON b.organization_id=m.organization_id"
+            "  AND b.id=m.mailbox_id"
+            " LEFT JOIN LATERAL (SELECT bucket FROM emailmonitor.reply_decisions x"
+            "  WHERE x.organization_id=m.organization_id AND x.inbound_message_id=m.id"
+            "  ORDER BY attempt DESC LIMIT 1) d ON true"
+            " WHERE m.organization_id=:org AND m.received_at>=:start AND m.received_at<:end"
+            " AND (m.kind IN ('reply','other') OR (m.kind='bounce' AND m.bounce_action='failed'))"
+            + FILTER
+            + mine
+            + " GROUP BY 1,2,3"
+        ),
+        p,
+    ):
+        row = person(sender)
+        if what == "bounce":
+            row.bounced += int(count)
+        else:
+            row.replies += int(count)
+            row.buckets[str(bucket)] = int(count)
+    for identity, name in _rows(
+        c,
+        "SELECT identity_id,name FROM emailmonitor.member_names WHERE organization_id=:org",
+        {"org": org},
+    ):
+        if identity in found:
+            found[identity].name = name
+    for row in found.values():
+        if row.sent:
+            row.reply_rate = round(row.replies / row.sent, 4)
+    # The most emails first; the row without a person last.
+    return sorted(
+        found.values(),
+        key=lambda r: (r.identity_id is None, -r.sent, r.name or "", str(r.identity_id)),
+    )
+
+
 def workbook(board: Dashboard) -> bytes:
     buckets = sorted(board.totals.buckets)
     header = [
@@ -282,7 +380,22 @@ def workbook(board: Dashboard) -> bytes:
         ["Period start (UTC)", board.start.isoformat()],
         ["Period end (UTC, exclusive)", board.end.isoformat()],
     ]
-    return xlsx_bytes([("Summary", summary), ("Trend", trend), ("Period", period)])
+    said = sorted({bucket for row in board.people for bucket in row.buckets})
+    staff = [
+        ["Person", "Sent", "Bounced", "Replies to their emails", "Reply rate"]
+        + [f"Bucket: {b}" for b in said]
+    ] + [
+        [
+            row.name or ("(no name)" if row.identity_id else "(sender not recorded)"),
+            *(str(row.sent), str(row.bounced), str(row.replies)),
+            "" if row.reply_rate is None else f"{row.reply_rate:.4f}",
+            *(str(row.buckets.get(b, 0)) for b in said),
+        ]
+        for row in board.people
+    ]
+    return xlsx_bytes(
+        [("Summary", summary), ("People", staff), ("Trend", trend), ("Period", period)]
+    )
 
 
 def dashboard_router(
@@ -324,11 +437,23 @@ def dashboard_router(
             raise HTTPException(422, "Unknown time zone") from error
         with database.tenant(token(request), organization_id, Capability.READ_ORGANIZATION) as (
             c,
-            _,
+            context,
         ):
-            return compute(
+            numbers = compute(
                 c, organization_id, begin, finish, granularity, journal_id, mailbox_id, zone
             )
+            everyone = context.role in SEES_EVERYONE
+            numbers.people_shown = "everyone" if everyone else "own"
+            numbers.people = people(
+                c,
+                organization_id,
+                begin,
+                finish,
+                journal_id,
+                mailbox_id,
+                None if everyone else context.identity_id,
+            )
+            return numbers
 
     @router.get(base + "/reply-dashboard")
     def read(
