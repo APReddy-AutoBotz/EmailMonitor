@@ -50,6 +50,8 @@ class ArticleSelection(BaseModel):
     found_to: datetime | None = None
     # Document 112: only what searches for this journal of the company collected.
     journal_id: UUID | None = None
+    # Document 122: only addresses that nobody in the company has emailed yet.
+    not_emailed: bool = Field(default=False, strict=True)
 
     @field_validator("found_from", "found_to", mode="before")
     @classmethod
@@ -104,6 +106,8 @@ class ArticleSelection(BaseModel):
         for key in ("found_from", "found_to", "journal_id"):
             if document.get(key) is None:
                 document.pop(key, None)
+        if document.get("not_emailed") is False:
+            document.pop("not_emailed", None)
         return document
 
 
@@ -331,6 +335,7 @@ class ExportInput(ArticleSelection):
             found_from=self.found_from,
             found_to=self.found_to,
             journal_id=self.journal_id,
+            not_emailed=self.not_emailed,
         )
 
 
