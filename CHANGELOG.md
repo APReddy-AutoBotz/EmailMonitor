@@ -4,6 +4,11 @@
 - Find authors now checks the approval of the source you chose. Before, it always looked at the sample source.
 - A paused sample source no longer offers "Turn on again", because that never worked. Ask for a new approval instead.
 
+## The demo starts with one command, also on Windows
+
+- `scripts/demo.py` starts the demo with sample data. An automatic check now tries it on Windows for every change.
+- Git no longer changes line endings when the project is downloaded on Windows.
+
 ## Manager figures are fast for a large company
 
 - With 3 million emails, the figures for a month now take about a second instead of 36. Each company still sees only its own data.

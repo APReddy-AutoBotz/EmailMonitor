@@ -1,0 +1,3 @@
+# Keep every file exactly as committed. Git for Windows otherwise changes line endings,
+# and shell scripts and checked files then fail inside the Linux containers.
+* -text
