@@ -739,7 +739,9 @@ def get_job_discovery(org_id: str, job_id: str) -> dict[str, Any]:
 
 
 @app.get("/api/v1/organizations/{org_id}/contacts")
-def list_contacts(org_id: str, state: str = "accepted") -> dict[str, Any]:
+def list_contacts(
+    org_id: str, state: str = "accepted", not_emailed: bool = False
+) -> dict[str, Any]:
     items = [c for c in SAMPLE_CONTACTS if state == "all" or c["state"] == state]
     if not items:
         items = SAMPLE_CONTACTS
@@ -754,6 +756,8 @@ def list_contacts(org_id: str, state: str = "accepted") -> dict[str, Any]:
             "sent_by_name": "Demo Owner",
         }
     ]
+    if not_emailed:
+        items, last_emailed = items[1:], []
     return {"items": items, "last_emailed": last_emailed, "next_cursor": None}
 
 

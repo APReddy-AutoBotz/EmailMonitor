@@ -1,6 +1,6 @@
 ## Contacts nobody has emailed yet
 
-- The contacts list and downloads can leave out every author that anyone in your company has already emailed. The switch on the Contacts page comes next.
+- The contacts list and downloads can leave out every author that anyone in your company has already emailed. The switch is on All contacts, To check and Downloads.
 
 ## Managers see figures per person
 

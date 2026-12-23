@@ -32,6 +32,15 @@ describe('connected source selector requests', () => {
     expect(paths).toHaveLength(2)
     expect(paths.every(p => new URLSearchParams(p.split('?')[1]).get('journal_id') === journal)).toBe(true)
   })
+  it('asks for contacts nobody has emailed only when chosen, and never for the article list', () => {
+    renderToStaticMarkup(<Contacts context={context()} review={false} filters={{ ...filters, notEmailed: true }} />)
+    const asked = observed.paths.filter(p => p?.includes('not_emailed'))
+    expect(asked).toHaveLength(1)
+    expect(asked[0]).toMatch(/^\/contacts\?.*not_emailed=true/)
+    observed.paths = []
+    renderToStaticMarkup(<Contacts context={context()} review={false} filters={filters} />)
+    expect(observed.paths.some(p => p?.includes('not_emailed'))).toBe(false)
+  })
   it('shows explicit source in export summary without carrying preview authorization', () => {
     const html = renderToStaticMarkup(<Exports context={context()} selection={filters} />)
     expect(html).toContain('Source: synthetic-publisher')
