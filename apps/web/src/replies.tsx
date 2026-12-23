@@ -1,3 +1,4 @@
+import { personLabel, usePeople, type Person } from './people'
 import { useState } from 'react'
 import { ApiError } from './client'
 import { buckets } from './decisionSettings'
@@ -82,7 +83,7 @@ const queues: [Item['status'], string, string][] = [
   ['replied', 'Answered', 'No answered replies yet.'],
   ['closed', 'No answer needed', 'Nothing here yet.'],
 ]
-function Waiting({ c, item }: { c: Context; item: Item }) {
+function Waiting({ c, item, people }: { c: Context; item: Item; people?: Person[] }) {
   const [reading, setReading] = useState(false)
   const to = (status: Item['status'], assignee = item.assignee_id) => void changeItem(c, item, status, assignee)
   return <><tr>
@@ -90,7 +91,7 @@ function Waiting({ c, item }: { c: Context; item: Item }) {
     <td>{item.from_address ?? 'Not known'}</td>
     <td>{item.subject || '(no subject)'} <button type="button" aria-expanded={reading} onClick={() => setReading(!reading)}>{reading ? 'Close' : 'Read'}</button></td>
     <td>{bucketName(item.bucket)}{item.suggested_bucket && item.suggested_bucket !== item.bucket && <><br /><small>Maybe: {bucketName(item.suggested_bucket)}</small></>}</td>
-    <td>{item.assignee_id === null ? 'Nobody yet' : item.assignee_id === c.identity ? 'You' : 'Someone else'}</td>
+    <td>{item.assignee_id === null ? 'Nobody yet' : personLabel(people, item.assignee_id, c.identity)}</td>
     {c.can('inbox.check') && <td><div className="actions">{item.assignee_id !== c.identity && <button type="button" onClick={() => to(item.status, c.identity)}>I will take it</button>}
       {item.status === 'open' ? <><button type="button" onClick={() => to('replied')}>I answered it</button><button type="button" onClick={() => to('closed')}>No answer needed</button></> : <button type="button" onClick={() => to('open')}>Put back</button>}</div></td>}
   </tr>{reading && <tr><td colSpan={6}><MessageText c={c} id={item.inbound_message_id} /></td></tr>}</>
@@ -99,10 +100,11 @@ function Waiting({ c, item }: { c: Context; item: Item }) {
 export function AttentionQueue({ context: c }: { context: Context }) {
   const [status, setStatus] = useState<Item['status']>('open')
   const items = useResource<Item[]>(c.scope, `/attention?status=${status}`, c.revision)
+  const people = usePeople(c)
   const [, title, none] = queues.find(([value]) => value === status)!
   return <section className="attention" aria-labelledby="attention-title"><h4 id="attention-title">1. Replies to answer</h4>
     <p>These replies need a person. The oldest comes first. Answer from your own mailbox, then mark it here so nobody answers twice.</p>
     <label>Show<select value={status} onChange={event => setStatus(event.target.value as Item['status'])}>{queues.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-    <Load resource={items}>{list => list.length ? <div className="tablewrap" tabIndex={0}><table><caption>{title}: {list.length}</caption><thead><tr><th>Came in</th><th>From</th><th>Subject</th><th>What it is about</th><th>Who has it</th>{c.can('inbox.check') && <th>Action</th>}</tr></thead><tbody>{list.map(item => <Waiting key={item.id + item.revision} c={c} item={item} />)}</tbody></table></div> : <Empty>{none}</Empty>}</Load>
+    <Load resource={items}>{list => list.length ? <div className="tablewrap" tabIndex={0}><table><caption>{title}: {list.length}</caption><thead><tr><th>Came in</th><th>From</th><th>Subject</th><th>What it is about</th><th>Who has it</th>{c.can('inbox.check') && <th>Action</th>}</tr></thead><tbody>{list.map(item => <Waiting key={item.id + item.revision} c={c} item={item} people={people.data} />)}</tbody></table></div> : <Empty>{none}</Empty>}</Load>
   </section>
 }
