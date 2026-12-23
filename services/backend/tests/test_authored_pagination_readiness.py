@@ -344,6 +344,29 @@ def test_late_organization_requires_new_mount_readiness() -> None:
     )
 
 
+def test_row_buttons_are_pressed_only_after_the_reopened_search_has_replayed() -> None:
+    function = ast.parse(inspect.getsource(authored_outcome_paging)).body[0]
+    calls = sorted(
+        (node for node in ast.walk(function) if isinstance(node, ast.Call)),
+        key=lambda node: node.lineno,
+    )
+    for button, opener in (
+        ("name='Contacts for this article'", "name='Open search ' + job"),
+        ("name='Contacts to check for this article'", "open_screen(page, 'Jobs')"),
+    ):
+        press = next(node for node in calls if button in ast.unparse(node))
+        before = [node for node in calls if node.lineno < press.lineno]
+        opened = max(node.lineno for node in before if opener in ast.unparse(node))
+        waits = [
+            node
+            for node in before
+            if node.lineno > opened
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "wait_outcome_replay"
+        ]
+        assert len(waits) == 1, "a replay after the focus moves it away and loses the key"
+
+
 def test_new_mount_requires_its_own_replay_and_deliveries() -> None:
     previous, old_proof = ready()
     current = armed()
