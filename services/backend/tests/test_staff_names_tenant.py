@@ -5,12 +5,14 @@ Two tenants, made-up names, a fake sender. Nothing is sent.
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
 from api_client import APIClient
 from emailmonitor.organizations.roles import Capability
+from emailmonitor.results.service import last_emailed
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from test_campaigns_tenant import _client, _p
@@ -141,3 +143,52 @@ RETURNING sent_by"""),
             {"id": three.rpartition("/")[2], "forged": scenario.identities["viewer"]},
         ).scalar_one()
         assert recorded == scenario.identities["owner"]
+
+
+def test_contacts_show_who_in_the_company_emailed_an_author(scenario: Scenario) -> None:
+    company, owner, ow, alpha, beta, template = ready_company(scenario)
+    operator, op = company.client("operator")
+    owner_b, _ = company.client("owner_b")
+    ids = scenario.identities
+
+    def listed(client: APIClient, org: UUID) -> Any:
+        page = client.get(_p(org, "/contacts?state=accepted&state=needs_review&state=unmatched"))
+        assert page.status_code == 200, page.text
+        return page.json()
+
+    with owner, operator, owner_b:
+        assert listed(owner, company.org)["last_emailed"] == []
+        one = company.campaign(owner, ow, "From Alpha", alpha, template)
+        assert listed(owner, company.org)["last_emailed"] == []
+        assert operator.post(one + "/send-next", headers=op).json()["outcome"] == "sent"
+
+        page = listed(owner, company.org)
+        same = {
+            item["association_id"]
+            for item in page["items"]
+            if (item["normalized_address"] or item["raw_address"]).lower() == company.address
+        }
+        assert {row["association_id"] for row in page["last_emailed"]} == same
+        row = page["last_emailed"][0]
+        assert (row["campaign"], row["journal"]) == ("From Alpha", "Alpha")
+        assert (row["sent_by"], row["sent_by_name"]) == (str(ids["operator"]), None)
+        assert row["sent_at"].startswith("2026-12-10T12:00:00")
+
+        # A name given later shows on earlier emails, and the latest email wins.
+        name = {"expected_revision": 0, "name": "Test Sender"}
+        path = _p(company.org, f"/people/{ids['operator']}/name")
+        assert owner.post(path, json=name, headers=ow).status_code == 200
+        assert listed(owner, company.org)["last_emailed"][0]["sent_by_name"] == "Test Sender"
+        company.clock.now += timedelta(days=31)
+        two = company.campaign(owner, ow, "From Beta", beta, template)
+        assert owner.post(two + "/send-next", headers=ow).json()["outcome"] == "sent"
+        row = listed(operator, company.org)["last_emailed"][0]
+        assert (row["journal"], row["sent_by"]) == ("Beta", str(ids["owner"]))
+
+        # The other company cannot open the list, and learns nothing about the same address.
+        assert owner_b.get(_p(company.org, "/contacts")).status_code == 404
+    book_b, _ = caller(scenario, 1)
+    other = scenario.organizations[1]
+    with book_b.database.tenant(book_b.token, other, Capability.READ_ORGANIZATION) as (c, _):
+        assert last_emailed(c, other, [company.contact]) == ()
+        assert last_emailed(c, company.org, [company.contact]) == ()

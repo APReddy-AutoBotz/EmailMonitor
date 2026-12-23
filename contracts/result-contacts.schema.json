@@ -304,6 +304,72 @@
       ],
       "title": "Contact",
       "type": "object"
+    },
+    "LastEmailed": {
+      "additionalProperties": false,
+      "description": "The company's latest email to one listed contact's address (document 117).\n\nBeside the contact, not in it: a contact is fixed evidence that exports copy.",
+      "properties": {
+        "batch_id": {
+          "format": "uuid",
+          "title": "Batch Id",
+          "type": "string"
+        },
+        "association_id": {
+          "format": "uuid",
+          "title": "Association Id",
+          "type": "string"
+        },
+        "sent_at": {
+          "format": "date-time",
+          "title": "Sent At",
+          "type": "string"
+        },
+        "campaign": {
+          "maxLength": 200,
+          "title": "Campaign",
+          "type": "string"
+        },
+        "journal": {
+          "maxLength": 200,
+          "title": "Journal",
+          "type": "string"
+        },
+        "sent_by": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sent By"
+        },
+        "sent_by_name": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Sent By Name"
+        }
+      },
+      "required": [
+        "batch_id",
+        "association_id",
+        "sent_at",
+        "campaign",
+        "journal",
+        "sent_by",
+        "sent_by_name"
+      ],
+      "title": "LastEmailed",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -334,6 +400,15 @@
       "default": true,
       "title": "Synthetic",
       "type": "boolean"
+    },
+    "last_emailed": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/LastEmailed"
+      },
+      "maxItems": 200,
+      "title": "Last Emailed",
+      "type": "array"
     }
   },
   "required": [
