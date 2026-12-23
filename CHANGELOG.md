@@ -2,6 +2,10 @@
 
 - `setup.py live-source` records the owner's approval and prepares the services. It reads nothing by itself: a source policy approved in the app is still needed.
 
+## Google sign-in can reach Google
+
+- The two addresses that Google sign-in still needed are on the approved list, after the owner's approval. They are used only for signing in.
+
 ## The demo starts with one command, also on Windows
 
 - `scripts/demo.py` starts the demo with sample data. An automatic check now tries it on Windows for every change.
@@ -17,7 +21,7 @@
 
 ## Managers see figures per person
 
-- The reply figures now also count per person: emails sent, failed deliveries, replies, and what kind of replies they were. Owners, admins and managers see everyone; everyone else sees only their own figures. They are in the Excel file now; the screen comes next.
+- The reply figures now also count per person: emails sent, failed deliveries, replies, and what kind of replies they were. Owners, admins and managers see everyone; everyone else sees only their own figures. They are on Replies, under "Show the numbers", and in the Excel file.
 
 ## Restoring a backup brings the app back
 

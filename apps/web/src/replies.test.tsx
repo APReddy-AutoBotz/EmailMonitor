@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiScope } from './client'
-import { AttentionQueue, changeItem, duration, periodQuery, rate, ReplyDashboard, type Item } from './replies'
+import { AttentionQueue, changeItem, duration, periodQuery, PersonFigures, rate, ReplyDashboard, type Item } from './replies'
 import type { Context } from './ui'
 const org = '00000000-0000-4000-8000-000000000001'
 const me = '00000000-0000-4000-8000-0000000000aa'
@@ -28,6 +28,22 @@ describe('replies screen', () => {
     expect(s.write).toHaveBeenLastCalledWith(`/attention/${item.id}`, { expected_revision: 3, status: 'open', assignee_id: me })
     await changeItem(s.context, item, 'replied', null)
     expect(s.act.mock.calls[1][0]).toBe('Mark as answered')
+  })
+  it('shows figures for each person and never hides who is unknown', () => {
+    const c = setup().context, row = { sent: 10, bounced: 1, replies: 6, reply_rate: 0.6, buckets: { submission: 2, question: 1, interested: 1, needs_person: 1, undecided: 1 } }
+    const other = '00000000-0000-4000-8000-0000000000bb'
+    const html = renderToStaticMarkup(<PersonFigures c={c} board={{ people_shown: 'everyone', people: [{ ...row, identity_id: me, name: 'Ada' }, { ...row, identity_id: other, name: null }, { ...row, identity_id: null, name: null, sent: 0, reply_rate: null }] }} />)
+    expect(html).toContain('Ada (you)</th><td>10</td><td>1</td><td>6</td><td>60.0%</td><td>2</td><td>1</td><td>1</td><td>2</td>')
+    expect(html).toContain(`Someone without a name<br/><small>${other}</small>`)
+    expect(html).toContain('Sender not recorded</th><td>0</td>')
+    expect(html).toContain('before the app kept track')
+  })
+  it('tells a person without the overview that they see only themselves', () => {
+    const c = setup().context
+    const html = renderToStaticMarkup(<PersonFigures c={c} board={{ people_shown: 'own', people: [] }} />)
+    expect(html).toContain('Your own numbers')
+    expect(html).toContain('You sent no emails and got no replies')
+    expect(html).not.toContain('Sender not recorded')
   })
   it('opens with the replies to answer and keeps the numbers closed', () => {
     const s = setup()

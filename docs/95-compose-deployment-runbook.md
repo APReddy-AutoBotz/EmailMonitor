@@ -141,11 +141,11 @@ docker compose --project-directory $c --env-file "$c\.env" --env-file "$c\local.
 
 ## Production sign-in (WP-1.5c, decision D8)
 
-Not enabled yet: the identity hosts below are **not** on the egress proxy allowlist. Adding them needs the owner's approval.
+The identity hosts below are on the egress proxy allowlist (owner, 2026-12-23). An installation still needs its own OAuth client. [Document 119](119-setup-command.md) does these steps with one command.
 
 1. **OAuth client (owner).** In the owner's Google Cloud project, create an OAuth client of type *Web application* with the authorised redirect URI `https://localhost:8443/auth/complete` (the API's `public_origin` + `/auth/complete`). Only the `openid` scope is requested.
 2. **API secret file (owner).** Write the client ID and secret into the `identity` block of the API configuration (`ProductionAPI`), stored as a Docker secret with file mode 0600. Claude never handles the secret. Fields: `issuer` `https://accounts.google.com`, `client_id`, `client_secret`, `identity_hosts` `["accounts.google.com", "oauth2.googleapis.com", "www.googleapis.com"]` (discovery, token and key endpoints).
-3. **Proxy allowlist (owner approval).** The API reaches the issuer only through the egress proxy, so those three names must be added to `deploy/compose/egress-proxy/allowlist.txt`. Today the allowlist holds `www.ebi.ac.uk` and the four publisher hosts approved in D2 (2026-12-06); a tenant still needs its own approval before any publisher page is fetched.
+3. **Proxy allowlist.** The API reaches the issuer only through the egress proxy. Google's three names are on the list (`sign-in-google` in `approved-services.json`). Another issuer needs the owner's approval first.
 4. **Register the owner (once).** Sign in. An unregistered account gets `403` with its own `issuer` and `subject` (visible in the browser's network panel), and no session. Then, with the owner database login in a secret file:
 
    ```
