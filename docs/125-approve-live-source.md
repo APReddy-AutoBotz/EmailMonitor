@@ -14,7 +14,7 @@ Settings, "Where we can search", "Europe PMC, real articles":
 
 ## What it does not do
 
-* **It turns nothing on.** The page offers the form only when the operator has enabled `europe-pmc-live` for the organization (`tenant_live_sources`); otherwise it says so. The worker setting and the network allowlist are also still needed.
+* **It turns nothing on.** The page offers the form only when the operator has enabled `europe-pmc-live` for the organization (`tenant_live_sources`, [document 126](126-allow-live-reading.md)); otherwise it says so. The worker setting and the network allowlist are also still needed.
 * It cannot tell whether the download service is set up on the server, and says so next to the choice.
 * It starts no search.
 

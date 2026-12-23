@@ -1,3 +1,7 @@
+## Live article reading can be allowed on an installation
+
+- `setup.py live-source` records the owner's approval and prepares the services. It reads nothing by itself: a source policy approved in the app is still needed.
+
 ## Google sign-in can reach Google
 
 - The two addresses that Google sign-in still needed are on the approved list, after the owner's approval. They are used only for signing in.

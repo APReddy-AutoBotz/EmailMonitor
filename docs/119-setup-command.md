@@ -27,7 +27,7 @@ python scripts/selfhost/setup.py finish --secrets <secrets folder> --subject <ac
 
 The account is now the owner, and every service runs. The commands are the same in PowerShell and in a Linux shell. For another sign-in service, add `--issuer https://<name>` to both commands.
 
-To collect from Europe PMC, also give `finish` the owner's approval: `--live-approval-reference "<reference>"`, and `--pmc-cloud-approval-reference "<reference>"` for the faster PMC Cloud reading. Without them the installation reads nothing from the internet. They cannot be added later with this command.
+To collect from Europe PMC, also give `finish` the owner's approval: `--live-approval-reference "<reference>"`, and `--pmc-cloud-approval-reference "<reference>"` for the faster PMC Cloud reading. Without them the installation reads nothing from the internet. To allow it later, see [document 126](126-allow-live-reading.md).
 
 The certificate lasts 90 days: `python scripts/selfhost/setup.py renew-certificate --secrets <secrets folder>`.
 

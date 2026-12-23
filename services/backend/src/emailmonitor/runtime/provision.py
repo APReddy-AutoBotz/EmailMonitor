@@ -18,9 +18,13 @@ read from a secret file. It never prints a password or URL.
   the database, and creates no login. It keeps the current identity block and public
   origin unless new ones are given; the switches come from this run only. The file
   it replaces is kept as ``api.json.previous``.
+* ``live-source`` lets one organisation use the live Europe PMC source (document 126).
+  It changes only the live fields of ``worker.json``, ``publisher.json`` and
+  ``api.json``. It runs no search and approves no source policy.
 
 An existing login is never altered and its password is never rotated here; an
-existing configuration file is never overwritten, except ``api.json`` by ``api``.
+existing configuration file is never overwritten, except ``api.json`` by ``api`` and
+the live fields by ``live-source``.
 Every file is written with mode 0600 into ``--secrets``, which must be outside the
 repository.
 """
@@ -354,18 +358,18 @@ def active_bindings(connection: Any) -> list[dict[str, UUID]]:
     return [entry for entry in found.values() if {"worker", "publisher"} <= entry.keys()]
 
 
-def replace_api_json(out: Path, data: str) -> None:
-    """Write ``api.json`` atomically; the file it replaces is kept as ``api.json.previous``."""
-    target = out / "api.json"
-    staged = out / "api.json.new"
+def replace_config(out: Path, name: str, data: str) -> None:
+    """Write a configuration file atomically; the replaced one is kept as ``.previous``."""
+    target, staged = out / name, out / f"{name}.new"
+    invalid = Refused(f"{name.replace('.', '_')}_invalid")
     if target.is_symlink() or staged.is_symlink():
-        raise Refused("api_json_invalid")
+        raise invalid
     staged.unlink(missing_ok=True)
     write_secret(staged, data)
     if target.is_file():
-        previous = out / "api.json.previous"
+        previous = out / f"{name}.previous"
         if previous.is_symlink():
-            raise Refused("api_json_invalid")
+            raise invalid
         previous.unlink(missing_ok=True)
         write_secret(previous, target.read_text(encoding="utf-8"))
     os.replace(staged, target)
@@ -463,7 +467,7 @@ def provision_api(
         google_mail=google_mail,
         sending=sending,
     )
-    replace_api_json(out, api.model_dump_json())
+    replace_config(out, "api.json", api.model_dump_json())
     return {
         "tenants": sorted(str(entry["organization"]) for entry in tenants),
         "scheduler": api.scheduler,
@@ -515,6 +519,79 @@ VALUES(:org,:reference) RETURNING live_at"""),
     return {"organization": str(organization), "live": True, "live_at": live_at.isoformat()}
 
 
+def provision_live_source(
+    engine: Any,
+    out: Path,
+    organization: UUID | None,
+    reference: str | None,
+    cloud_reference: str | None = None,
+) -> dict[str, object]:
+    """Let the installation's organisation use the live Europe PMC source (document 126).
+
+    Run only on the owner's go-ahead; the reference records it. Reading starts only once
+    an owner or data steward also approves a live source policy in the app. A repeated
+    run changes nothing, and a source that was revoked stays revoked.
+    """
+    from sqlalchemy import text
+
+    from emailmonitor.runtime.live_acceptance import enable_tenant
+    from emailmonitor.runtime.production_api import ProductionAPI
+    from emailmonitor.runtime.production_config import ProductionServiceConfig
+
+    for value in (reference, cloud_reference):
+        if value is not None and not re.fullmatch(r"[a-zA-Z0-9_-]{1,100}", value):
+            raise Refused("approval_reference_invalid")
+    if reference is None:
+        raise Refused("live_approval_reference_required")
+    kinds: dict[str, Any] = {
+        "worker.json": ProductionServiceConfig,
+        "publisher.json": ProductionServiceConfig,
+        "api.json": ProductionAPI,
+    }
+    current: dict[str, Any] = {}
+    for name, model in kinds.items():
+        path = out / name
+        if path.is_symlink() or not path.is_file():
+            raise Refused(f"{name.replace('.', '_')}_missing")
+        current[name] = model.model_validate_json(path.read_text(encoding="utf-8"))
+    worker, publisher = current["worker.json"], current["publisher.json"]
+    if publisher.organization != worker.organization or (
+        organization is not None and organization != worker.organization
+    ):
+        raise Refused("organization_mismatch")
+    organization = worker.organization
+    # What is on already keeps the approval it was switched on with.
+    reference = worker.live_approval_reference or reference
+    changed: dict[str, str] = {}
+    for name, model in kinds.items():
+        before = current[name].model_dump(mode="json")
+        after = {**before, "live_sources": ["europe-pmc"], "live_approval_reference": reference}
+        if name == "worker.json":
+            after["egress_proxy"] = "http://egress-proxy:3128"
+            after["parser_spool"] = "/run/em-parse-spool"
+            after["pmc_cloud_approval_reference"] = (
+                worker.pmc_cloud_approval_reference or cloud_reference
+            )
+        if after != before:
+            changed[name] = model.model_validate_json(json.dumps(after)).model_dump_json()
+    with engine.connect() as connection:
+        found = connection.execute(
+            text("SELECT status FROM emailmonitor.organizations WHERE id=:id"),
+            {"id": organization},
+        ).first()
+    if found is None or found[0] != "active":
+        raise Refused("organization_not_active")
+    state = enable_tenant(engine, organization, reference)
+    for name, data in changed.items():
+        replace_config(out, name, data)
+    return {
+        "organization": str(organization),
+        "live_source": state,
+        "pmc_cloud": (worker.pmc_cloud_approval_reference or cloud_reference) is not None,
+        "written": sorted(changed),
+    }
+
+
 def provision_mail_key(out: Path) -> dict[str, object]:
     """Create the 32-byte mailbox master key once (document 108). Never overwrites:
     stored mailbox logins can only be opened with the key that sealed them."""
@@ -534,7 +611,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Provision production logins and configuration")
     parser.add_argument(
         "command",
-        choices=("logins", "registration", "tenant", "api", "mail-key", "metrics-token", "go-live"),
+        choices=(
+            *("logins", "registration", "tenant", "api", "mail-key", "metrics-token"),
+            *("go-live", "live-source"),
+        ),
     )
     parser.add_argument("--admin-url-file", type=Path)
     parser.add_argument("--secrets", type=Path, required=True)
@@ -544,7 +624,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--public-origin")
     parser.add_argument("--live-source", action="append", default=[], choices=["europe-pmc"])
     parser.add_argument("--live-approval-reference")
-    # Document 113: `tenant` only; lets the worker read articles from the PMC Cloud Service.
+    # Document 113: `tenant` and `live-source`; article reading from the PMC Cloud Service.
     parser.add_argument("--pmc-cloud-approval-reference")
     # Decision D6: the owner's go-ahead for `go-live`, recorded with the tenant.
     parser.add_argument("--reference")
@@ -593,6 +673,14 @@ def main(argv: list[str] | None = None) -> int:
                 if options.organization is None:
                     raise Refused("organization_required")
                 result = provision_go_live(engine, options.organization, options.reference)
+            elif options.command == "live-source":
+                result = provision_live_source(
+                    engine,
+                    out,
+                    options.organization,
+                    options.live_approval_reference,
+                    options.pmc_cloud_approval_reference,
+                )
             elif options.command == "registration":
                 result = provision_registration(
                     engine, out, identity=identity, public_origin=options.public_origin
