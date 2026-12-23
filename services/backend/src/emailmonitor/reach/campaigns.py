@@ -9,7 +9,8 @@ campaign and mailbox rows, so two workers never pass the cap or the gap together
 2. the mailbox has sent fewer than the daily cap today and nothing within the gap
    (both counted from the send log, so they hold across restarts);
 3. the recipient is re-checked against suppression and, until go-live, against the
-   owner's seed allowlist (NR-R10), and skipped if either fails;
+   owner's seed allowlist (NR-R10), and skipped if either fails, or if anyone in the
+   company emailed the address recently (document 116, ``reach.recent_contact``);
 4. only then is the message handed to the sender, and the Message-ID recorded.
 
 The message carries a visible opt-out line and a ``List-Unsubscribe`` header with a
@@ -40,6 +41,7 @@ from emailmonitor.fetching.safety import FetchDenied
 from emailmonitor.organizations.database import AuthorizationDenied, Database, TenantContext
 from emailmonitor.organizations.roles import Capability
 from emailmonitor.reach.mailboxes import ADDRESS as PLAIN_ADDRESS
+from emailmonitor.reach.recent_contact import RecentContact, recent_contact, recent_contacts
 from emailmonitor.reach.templates import contact_values, fill
 from emailmonitor.results.service import Results
 from emailmonitor.runtime.delegation import ServiceBindings
@@ -274,10 +276,14 @@ class Recipient(BaseModel):
     association_id: UUID
     batch_id: UUID
     address: str
-    state: Literal["pending", "sent", "skipped_suppressed", "skipped_not_seed", "failed"]
+    state: Literal[
+        "pending", "sent", "skipped_suppressed", "skipped_not_seed", "skipped_recent", "failed"
+    ]
     message_id: str | None
     outcome: str | None
     sent_at: datetime | None
+    # Set while waiting, when sending now would be skipped (document 116).
+    recent_contact: RecentContact | None = None
 
 
 class SendResult(BaseModel):
@@ -444,8 +450,11 @@ ORDER BY created_at DESC LIMIT 100"""),
             _,
         ):
             _campaign(c, organization_id, campaign_id, False)
+            recent = recent_contacts(c, organization_id, campaign_id, clock())
             return [
-                Recipient.model_validate(dict(row))
+                Recipient.model_validate(
+                    {**dict(row), "recent_contact": recent.get(row["association_id"])}
+                )
                 for row in c.execute(
                     text("""SELECT association_id,batch_id,address,state,message_id,outcome,sent_at
 FROM emailmonitor.campaign_recipients WHERE organization_id=:org AND campaign_id=:id
@@ -706,6 +715,8 @@ WHERE organization_id=:org AND address=:address)"""),
                 {"org": organization_id, "address": address},
             ).scalar_one():
                 skip = "skipped_not_seed"
+            elif recent_contact(c, organization_id, address, now):
+                skip = "skipped_recent"
             if skip is not None:
                 c.execute(
                     text("""UPDATE emailmonitor.campaign_recipients SET state=:state,outcome=:state

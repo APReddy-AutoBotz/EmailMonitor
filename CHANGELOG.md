@@ -1,3 +1,8 @@
+## Two journals no longer email the same author within 30 days
+
+- When anyone in your company has emailed an author, all your journals now skip that author for 30 days. An owner or admin can choose another number of days or switch it off. There is no screen for this yet.
+- Your own test addresses can still be emailed as often as you like.
+
 ## A page about running it on your own computer
 
 - A new page (document 115) explains how to try the demo on any computer without Docker, how the full app is installed, and what is still missing for that. The start command in the README named the wrong server, so sign-in could not work; it is corrected.

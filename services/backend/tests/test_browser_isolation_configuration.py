@@ -302,6 +302,36 @@ def test_async_fixture_exchanges_are_serialized_and_numbered() -> None:
     assert channel.requests == 3
 
 
+def test_guest_reads_replies_on_one_thread_and_keeps_its_driver_small() -> None:
+    import asyncio
+    import io
+    import threading
+    from typing import Any, cast
+
+    guest = async_guest_namespace()
+    threads: set[int] = set()
+
+    class Reader(io.BytesIO):
+        def readline(self, size: int | None = -1, /) -> bytes:
+            threads.add(threading.get_ident())
+            return super().readline(size)
+
+    channel_type = cast(Any, guest["FixtureChannel"])
+    channel = channel_type(Reader(b'{"status":"denied"}\n' * 64), io.StringIO())
+
+    async def exercise() -> None:
+        for _ in range(64):
+            await channel.request("https://denied.fixture.example/", "GET", "image")
+
+    asyncio.run(exercise())
+    assert len(threads) == 1 and threading.get_ident() not in threads
+    assert (guest["DRIVER_NODE_OPTIONS"], guest["DRIVER_THREAD_POOL"]) == ("--v8-pool-size=1", "1")
+    source = (ROOT / "scripts/isolation/browser_acceptance.py").read_text()
+    start = source.index("asyncio.run(main())")
+    assert source.index('os.environ["NODE_OPTIONS"] = DRIVER_NODE_OPTIONS') < start
+    assert source.index('os.environ["UV_THREADPOOL_SIZE"] = DRIVER_THREAD_POOL') < start
+
+
 def test_async_fixture_channel_preserves_request_reply_caps_and_failure_refusal() -> None:
     import asyncio
     import io

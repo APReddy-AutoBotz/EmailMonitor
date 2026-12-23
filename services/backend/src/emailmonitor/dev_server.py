@@ -585,6 +585,11 @@ def get_sending_profile(org_id: str) -> dict[str, Any]:
     }
 
 
+@app.get("/api/v1/organizations/{org_id}/recontact-rule")
+def get_recontact_rule(org_id: str) -> dict[str, Any]:
+    return {"days": 30, "revision": 0}
+
+
 @app.get("/api/v1/organizations/{org_id}/digest-settings")
 def get_digest_settings(org_id: str) -> dict[str, Any]:
     return {
