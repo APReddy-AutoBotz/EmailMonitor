@@ -1,3 +1,9 @@
+## Approve Europe PMC for regular use on a page
+
+- Settings, "Where we can search", now has a page part to approve reading real articles from Europe PMC for 30, 90 or 180 days. Before, this needed a technical request. It appears once the person who runs the server has turned the source on; nothing is switched on by this update.
+- Find authors now checks the approval of the source you chose. Before, it always looked at the sample source.
+- A paused sample source no longer offers "Turn on again", because that never worked. Ask for a new approval instead.
+
 ## Contacts nobody has emailed yet
 
 - The contacts list and downloads can leave out every author that anyone in your company has already emailed. The switch is on All contacts, To check and Downloads.
