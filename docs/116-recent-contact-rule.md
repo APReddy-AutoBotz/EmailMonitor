@@ -1,6 +1,6 @@
 # 116 — One author, many journals: skip people we emailed recently
 
-**Status:** built 2026-12-23, tested with synthetic data and two tenants. First part of step 1 ("ownership and a company-wide duplicate check") of the plan for companies with 50 or more journals. The number of days is waiting for the owner's confirmation; 30 is used until then.
+**Status:** built 2026-12-23, tested with synthetic data and two tenants. First part of step 1 ("ownership and a company-wide duplicate check") of the plan for companies with 50 or more journals. The owner confirmed 30 days as the default on 2026-12-23.
 
 ## Why
 
@@ -26,9 +26,13 @@ Before this, two journals of the same company could email the same author on the
 * `GET` and `POST /organizations/{id}/recontact-rule`: `days` and `revision`. Everyone in the organization can read it; changing it needs the owner or an admin.
 * `GET /organizations/{id}/campaigns/{id}/recipients`: a waiting recipient who would be skipped now has `recent_contact` with `sent_at`, `campaign` and `journal` of the latest email.
 
+## Screens
+
+* **Settings:** "Writing to the same person again" shows the number of days. An owner or admin can change it. It loads only when opened.
+* **Email:** "See people" lists the people in a campaign. A waiting person who would be skipped now shows which journal emailed them, when, and in which campaign. Skipped people are counted by reason.
+
 ## Not built yet
 
-* The screens: the setting, and the note beside a waiting recipient. They come with the new Email and Settings pages (document 114).
 * A mark in the Contacts list for people who were already emailed (NR-F10). Research downloads already show "Already contacted".
 * Who a contact belongs to, and figures per person.
 * Emails that staff send outside EmailMonitor are not known to it.

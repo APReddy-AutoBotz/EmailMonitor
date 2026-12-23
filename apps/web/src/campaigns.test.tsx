@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiScope } from './client'
-import { approveCampaign, campaignInput, Campaigns, changeCampaign, contactsPath, emptyCampaignForm, recipientCounts, seedInput, sendNext, type Campaign } from './campaigns'
+import { approveCampaign, campaignInput, Campaigns, changeCampaign, contactsPath, emptyCampaignForm, recipientCounts, RecipientTable, seedInput, sendNext, type Campaign } from './campaigns'
 import type { Contact } from './models'
 import type { Context } from './ui'
 const org = '00000000-0000-4000-8000-000000000001'
@@ -53,5 +53,13 @@ describe('campaigns screen', () => {
   })
   it('says the counts in plain words', () => {
     expect(recipientCounts({ pending: 2, skipped_suppressed: 1 })).toBe('2 waiting, 1 skipped (do not contact)')
+    expect(recipientCounts({ skipped_recent: 2 })).toBe('2 skipped (your company emailed this person recently)')
+  })
+  it('explains why a person was or would be skipped', async () => {
+    const t = setup(undefined, { outcome: 'skipped_recent' })
+    expect(await sendNext(t.context, row)).toContain('emailed this person recently')
+    const person = { association_id: 'a', batch_id: 'b', address: 'x@example.org', state: 'pending', sent_at: null }
+    const html = renderToStaticMarkup(<RecipientTable zone="UTC" rows={[{ ...person, recent_contact: { sent_at: '2026-12-20T09:00:00Z', campaign: 'Vaccine authors', journal: 'Demo Journal' } }, { ...person, association_id: 'c', recent_contact: null }]} />)
+    expect(html).toContain('Would be skipped now: Demo Journal emailed this person'); expect(html).toContain('Vaccine authors'); expect(html).toContain('<td>—</td>')
   })
 })

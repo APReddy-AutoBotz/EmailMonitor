@@ -1,6 +1,6 @@
 # 114 — Clearer app: menu, Home and wording
 
-**Status:** Part 1 merged in #188, part 2 merged in #190, part 3 merged in #193, part 4 merged in #194, part 5 in review, 2026-12-22. Work package WP-3.2, parts 7 to 11 (screens, and one field in the list of searches).
+**Status:** Part 1 merged in #188, part 2 merged in #190, part 3 merged in #193, part 4 merged in #194, part 5 merged in #195, 2026-12-22. Work package WP-3.2, parts 7 to 11 (screens, and one field in the list of searches).
 
 The owner found the app confusing and asked what the flow is. A mockup was agreed first, with navy kept as the main colour and deep orange or amber as the second one.
 

@@ -12,9 +12,13 @@ export type Campaign = {
   window_start: number; window_end: number; time_zone: string; created_at: string; approved_at: string | null
   row_version: number; warm_up: boolean; counts: Record<string, number>
 }
+/** `recent_contact` is set while a person waits and would be skipped if we sent now (document 116). */
+export type RecentContact = { sent_at: string; campaign: string; journal: string }
+export type Recipient = { association_id: string; batch_id: string; address: string; state: string; sent_at: string | null; recent_contact?: RecentContact | null }
 export type SendResult = { outcome: string; message_id?: string | null }
 const outcomes: Record<string, string> = {
   sent: 'Sent.', nothing_pending: 'Nothing left to send.', skipped_suppressed: 'Skipped: this person asked not to be contacted, or the address is blocked.',
+  skipped_recent: 'Skipped: your company emailed this person recently. Settings shows how many days to wait.',
   skipped_not_seed: 'Skipped: not one of your test addresses. Until you go live, only those get email.', failed: 'The mail provider refused the message.',
   outside_sending_window: 'Not sent: it is outside the sending hours.', daily_cap_reached: "Not sent: the mailbox reached its most for today.", minimum_gap: 'Not sent yet: it is too soon after the last message.',
   mailbox_not_ready: 'Not sent: the mailbox has not passed its check. See Settings.', sending_profile_missing: 'Not sent: enter the sender details in Settings first.', warm_up_cap_reached: "Not sent: the new mailbox reached its smaller number for today.", recipient_taken: 'Someone else just sent that one. Try again.', skipped_unavailable: 'Skipped: this contact is no longer available.',
@@ -69,9 +73,23 @@ const contactKey = (contact: Contact) => contact.batch_id + ':' + contact.associ
 
 
 const states: Record<Campaign['state'], string> = { draft: 'Waiting for approval', approved: 'Approved', paused: 'Paused', completed: 'Finished', cancelled: 'Stopped' }
-const recipientStates: Record<string, string> = { pending: 'waiting', sent: 'sent', skipped_suppressed: 'skipped (do not contact)', skipped_not_seed: 'skipped (not a test address)', failed: 'failed' }
+const recipientStates: Record<string, string> = { pending: 'waiting', sent: 'sent', skipped_suppressed: 'skipped (do not contact)', skipped_not_seed: 'skipped (not a test address)', skipped_recent: 'skipped (your company emailed this person recently)', failed: 'failed' }
 export function recipientCounts(counts: Record<string, number>) {
   return Object.entries(counts).map(([state, n]) => `${n} ${recipientStates[state] ?? state.replaceAll('_', ' ')}`).join(', ')
+}
+
+export function RecipientTable({ rows, zone }: { rows: Recipient[]; zone: string }) {
+  return <div className="tablewrap" tabIndex={0}><table><caption>People in this campaign</caption><thead><tr><th>Email address</th><th>Status</th><th>Good to know</th></tr></thead><tbody>{rows.map(row => <tr key={row.batch_id + ':' + row.association_id}>
+    <td>{row.address}</td><td>{recipientStates[row.state] ?? row.state.replaceAll('_', ' ')}</td>
+    <td>{row.sent_at ? <>Sent <Time value={row.sent_at} zone={zone} /></> : row.recent_contact ? <>Would be skipped now: {row.recent_contact.journal} emailed this person on <Time value={row.recent_contact.sent_at} zone={zone} /> (campaign “{row.recent_contact.campaign}”)</> : '—'}</td>
+  </tr>)}</tbody></table></div>
+}
+function Recipients({ c, campaign, close }: { c: Context; campaign: Campaign; close: () => void }) {
+  const rows = useResource<Recipient[]>(c.scope, `/campaigns/${uid(campaign.id)}/recipients`, c.revision)
+  return <section aria-label={`People in ${campaign.name}`}><h5>People in “{campaign.name}”</h5>
+    <button type="button" onClick={close}>Close people</button>
+    <Load resource={rows}>{data => data.length ? <RecipientTable rows={data} zone={c.zone} /> : <Empty>No people in this campaign.</Empty>}</Load>
+  </section>
 }
 const clock = (hour: number) => `${String(hour).padStart(2, '0')}:00`
 
@@ -132,11 +150,11 @@ function Seeds({ c }: { c: Context }) {
 }
 
 export function Campaigns({ context: c }: { context: Context }) {
-  const [writing, setWriting] = useState(false), [notice, setNotice] = useState('')
+  const [writing, setWriting] = useState(false), [shown, setShown] = useState<string>(), [notice, setNotice] = useState('')
   const rows = useResource<Campaign[]>(c.scope, '/campaigns', c.revision)
   const runner = c.can('campaign.run'), approver = c.can('campaign.approve')
   return <section className="campaigns" aria-labelledby="campaigns-title"><h4 id="campaigns-title">2. Send it to contacts</h4>
-    <p>A campaign sends one message to the contacts you choose. An owner or admin must approve it first. Just before each message goes, we check again that the person did not ask to be left alone.</p>
+    <p>A campaign sends one message to the contacts you choose. An owner or admin must approve it first. Just before each message goes, we check again that the person did not ask to be left alone, and that nobody in your company emailed them recently.</p>
     {notice && <p role="status" className="notice">{notice}</p>}
     {runner && <button type="button" className={writing ? undefined : 'primary'} aria-expanded={writing} onClick={() => setWriting(!writing)}>{writing ? 'Close new campaign' : 'New campaign'}</button>}
     {runner && writing && <NewCampaign c={c} done={message => { setNotice(message); setWriting(false) }} />}
@@ -146,12 +164,13 @@ export function Campaigns({ context: c }: { context: Context }) {
       <td>{recipientCounts(row.counts)}</td>
       <td>At most {row.daily_cap} a day{row.warm_up ? ' (starting slowly)' : ''}, {row.min_gap_seconds} seconds apart, from {clock(row.window_start)} to {clock(row.window_end)} ({row.time_zone})</td>
       <td><div className="actions">
+        <button type="button" aria-expanded={shown === row.id} onClick={() => setShown(shown === row.id ? undefined : row.id)}>{shown === row.id ? 'Hide people' : 'See people'}<span className="visually-hidden"> in {row.name}</span></button>
         {approver && row.state === 'draft' && <button type="button" className="primary" onClick={() => approveCampaign(c, row)}>Approve</button>}
         {runner && row.state === 'approved' && <><button type="button" onClick={() => void sendNext(c, row).then(setNotice, (error: unknown) => setNotice(error instanceof Error ? error.message : String(error)))}>Send one message</button><button type="button" onClick={() => void changeCampaign(c, row, 'pause')}>Pause</button></>}
         {runner && row.state === 'paused' && <button type="button" onClick={() => void changeCampaign(c, row, 'resume')}>Resume</button>}
         {runner && ['draft', 'approved', 'paused'].includes(row.state) && <button type="button" className="danger" onClick={() => c.confirm('Stop campaign', `Stop "${row.name}" for good. Nothing more will be sent from it.`, () => c.scope.write(`/campaigns/${uid(row.id)}/cancel`, { expected_revision: row.row_version }))}>Stop</button>}
       </div></td>
-    </tr>)}</tbody></table></div><p>“Send one message” sends the next message only. This version does not send the rest by itself.</p></> : <Empty>No campaigns yet.</Empty>}</Load>
+    </tr>)}</tbody></table></div>{data.filter(row => row.id === shown).map(row => <Recipients key={row.id} c={c} campaign={row} close={() => setShown(undefined)} />)}<p>“Send one message” sends the next message only. This version does not send the rest by itself.</p></> : <Empty>No campaigns yet.</Empty>}</Load>
     {runner && <Seeds c={c} />}
   </section>
 }
