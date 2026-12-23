@@ -1,3 +1,7 @@
+## Managers see figures per person
+
+- The reply figures now also count per person: emails sent, failed deliveries, replies, and what kind of replies they were. Owners, admins and managers see everyone; everyone else sees only their own figures. They are in the Excel file now; the screen comes next.
+
 ## Restoring a backup brings the app back
 
 - After a restore on a new computer or an empty database, the app now starts. Before, the data came back but the app did not.

@@ -10,6 +10,7 @@ from datetime import timedelta
 from email.message import EmailMessage
 from uuid import UUID
 
+from api_client import APIClient
 from emailmonitor.reach.secrets import SecretBox
 from emailmonitor.results.models import Filters
 from sqlalchemy import create_engine, text
@@ -42,10 +43,12 @@ def test_dashboard_reconciles_with_send_log_and_store(scenario: Scenario) -> Non
     with (
         _client(scenario, **parts) as owner,
         _client(scenario, **parts) as viewer,
+        _client(scenario, **parts) as operator,
         _client(scenario, **parts) as owner_b,
     ):
         ow = {"Origin": ORIGIN, "X-CSRF-Token": scenario.login(owner, "owner")}
         scenario.login(viewer, "viewer")
+        op = {"Origin": ORIGIN, "X-CSRF-Token": scenario.login(operator, "operator")}
         scenario.login(owner_b, "owner_b")
         first = _ready_mailbox(owner, ow, a)
         second = _ready_mailbox(owner, ow, a, "K", "editor@other-journal.example")
@@ -71,8 +74,11 @@ def test_dashboard_reconciles_with_send_log_and_store(scenario: Scenario) -> Non
         owner.post(
             _p(a, f"/campaigns/{campaign['id']}/approve"), json={"expected_revision": 1}, headers=ow
         )
-        for _ in addresses:
-            outcome = owner.post(_p(a, f"/campaigns/{campaign['id']}/send-next"), headers=ow)
+        # Document 121: two people send one email each.
+        senders: dict[str, str] = {}
+        for client, headers, who in ((owner, ow, "owner"), (operator, op, "operator")):
+            outcome = client.post(_p(a, f"/campaigns/{campaign['id']}/send-next"), headers=headers)
+            senders[str(sent[-1]["To"]).lower()] = str(scenario.identities[who])
             assert outcome.json()["outcome"] == "sent", outcome.text
             clock.now += timedelta(minutes=2)
         by_address = {str(m["To"]).lower(): str(m["Message-ID"]) for m in sent}
@@ -170,9 +176,74 @@ def test_dashboard_reconciles_with_send_log_and_store(scenario: Scenario) -> Non
         assert "xl/worksheets/sheet1.xml" in names
         sheet = zipfile.ZipFile(io.BytesIO(workbook.content)).read("xl/worksheets/sheet1.xml")
         assert b"Bucket: needs_person" in sheet
+        # Per person: each reply and bounce counts for whoever sent that email.
+        name = _p(a, f"/people/{senders[one]}/name")
+        assert (
+            owner.post(
+                name, json={"expected_revision": 0, "name": "Test Person"}, headers=ow
+            ).status_code
+            == 200
+        )
+        seen = owner.get(_p(a, "/reply-dashboard"), params=DAY).json()
+        assert seen["people_shown"] == "everyone"
+        people = {row["identity_id"]: row for row in seen["people"]}
+        assert set(people) == set(senders.values())
+        assert people[senders[one]] == {
+            "identity_id": senders[one],
+            "name": "Test Person",
+            "sent": 1,
+            "bounced": 0,
+            "replies": 1,
+            "reply_rate": 1.0,
+            "buckets": {"needs_person": 1},
+        }
+        other = people[senders[two]]
+        assert (other["sent"], other["bounced"], other["replies"]) == (1, 1, 0)
+        assert (other["name"], other["reply_rate"], other["buckets"]) == (None, 0.0, {})
+        for number in ("sent", "bounced"):
+            assert sum(row[number] for row in people.values()) == totals[number]
+        assert sum(row["replies"] for row in people.values()) == totals["matched_replies"]
+        # Without a leading role you see only yourself, also in the file.
+        assert (data["people_shown"], data["people"]) == ("own", [])
+        mine = operator.get(_p(a, "/reply-dashboard"), params=DAY).json()
+        assert mine["people_shown"] == "own"
+        assert [row["identity_id"] for row in mine["people"]] == [
+            str(scenario.identities["operator"])
+        ]
+        assert mine["totals"]["sent"] == 2
+
+        def staff(client: APIClient) -> bytes:
+            file = client.get(_p(a, "/reply-dashboard.xlsx"), params=DAY).content
+            return zipfile.ZipFile(io.BytesIO(file)).read("xl/worksheets/sheet2.xml")
+
+        assert b"Test Person" in staff(owner) and b"Test Person" not in staff(viewer)
+        # An email sent before the app recorded senders counts for nobody in particular.
+        admin = create_engine(scenario.admin_url)
+        with admin.begin() as c:
+            c.execute(text("SET LOCAL session_replication_role=replica"))
+            c.execute(
+                text(
+                    "UPDATE emailmonitor.campaign_recipients SET sent_by=NULL "
+                    "WHERE organization_id=:o AND sent_by=:who"
+                ),
+                {"o": a, "who": scenario.identities["operator"]},
+            )
+        admin.dispose()
+        old = owner.get(_p(a, "/reply-dashboard"), params=DAY).json()["people"]
+        assert [(row["identity_id"], row["sent"]) for row in old] == [
+            (str(scenario.identities["owner"]), 1),
+            (None, 1),
+        ]
+        assert operator.get(_p(a, "/reply-dashboard"), params=DAY).json()["people"] == []
+        assert b"(sender not recorded)" in staff(owner)
+        elsewhere = owner.get(
+            _p(a, "/reply-dashboard"), params={**DAY, "mailbox_id": second}
+        ).json()
+        assert elsewhere["people"] == []
         # Tenant B sees only its own (empty) numbers.
         assert owner_b.get(_p(a, "/reply-dashboard"), params=DAY).status_code == 404
         assert owner_b.get(_p(b, "/reply-dashboard"), params=DAY).json()["mailboxes"] == []
+        assert owner_b.get(_p(b, "/reply-dashboard"), params=DAY).json()["people"] == []
 
     # The second way: count straight from the send log and the store.
     engine = create_engine(scenario.admin_url)
