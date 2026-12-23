@@ -476,6 +476,33 @@ def list_campaigns(org_id: str) -> list[dict[str, Any]]:
     return SAMPLE_CAMPAIGNS
 
 
+@app.get("/api/v1/organizations/{org_id}/campaigns/{campaign_id}/recipients")
+def list_recipients(org_id: str, campaign_id: str) -> list[dict[str, Any]]:
+    campaign = next((row for row in SAMPLE_CAMPAIGNS if row["id"] == campaign_id), None)
+    if campaign is None:
+        raise HTTPException(404, "Unavailable")
+    states = [state for state, count in campaign["counts"].items() for _ in range(count)]
+    recent = {
+        "sent_at": "2026-11-12T09:00:00Z",
+        "campaign": "Vaccine authors",
+        "journal": "Demo Journal",
+    }
+    first_waiting = states.index("pending")
+    return [
+        {
+            "association_id": _sample_id(5100 + index),
+            "batch_id": _sample_id(5200 + index),
+            "address": f"author{index + 1}@university.example",
+            "state": state,
+            "message_id": None,
+            "outcome": None,
+            "sent_at": "2026-11-12T09:00:00Z" if state == "sent" else None,
+            "recent_contact": recent if index == first_waiting else None,
+        }
+        for index, state in enumerate(states)
+    ]
+
+
 @app.get("/api/v1/organizations/{org_id}/mailboxes")
 def list_mailboxes(org_id: str) -> list[dict[str, Any]]:
     return [SAMPLE_MAILBOX]
