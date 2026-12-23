@@ -385,4 +385,5 @@ def test_new_workflow_is_additional_to_all_seven_synthetic_gates_and_original_on
         WORKFLOW.name,
         "service-runtime.yml",
         "selfhost-dry-run.yml",  # synthetic self-host backup/restore rehearsal (document 99)
+        "windows.yml",  # read-only demo and setup tests on Windows (document 124)
     }
