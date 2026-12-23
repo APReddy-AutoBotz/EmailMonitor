@@ -117,7 +117,7 @@ For a tenant that already runs live Europe PMC jobs:
 1. Update the installation and run `migrate` (migration `0066_pmc_cloud_and_monthly_limit`). Monthly limits of exactly 5,000 become 50,000.
 2. Restart `egress-proxy` so that it loads the allowlist with `pmc-oa-opendata.s3.amazonaws.com`.
 3. Add `"pmc_cloud_approval_reference": "owner-decision-2026-12-22"` to the tenant's `worker.json` and restart `worker-service`. For a new tenant, `provision tenant ... --live-source europe-pmc --live-approval-reference <reference> --pmc-cloud-approval-reference owner-decision-2026-12-22` writes it.
-4. An owner or admin approves a live policy whose `allowed_hosts` are `["www.ebi.ac.uk", "pmc-oa-opendata.s3.amazonaws.com"]`, in that order. `live-acceptance` does this by itself when step 3 is done, for one day and for its own small article limit. For regular use, propose and approve the policy through the API (`/organizations/{id}/sources/europe-pmc-live/policies`); there is no screen for it yet.
+4. An owner or data steward approves a live policy whose `allowed_hosts` are `["www.ebi.ac.uk", "pmc-oa-opendata.s3.amazonaws.com"]`, in that order. `live-acceptance` does this by itself when step 3 is done, for one day and for its own small article limit. For regular use, open Settings, "Where we can search", "Europe PMC, real articles", choose "PubMed Central download service", ask, and approve ([document 125](125-approve-live-source.md)).
 
 Migration `0067_faster_article_saves` makes saving faster. Stop `worker-service` before `migrate` and start the new version afterwards; no setting changes.
 

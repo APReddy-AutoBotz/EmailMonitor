@@ -48,6 +48,17 @@ describe('accepted selection handoff', () => {
   it.each(['all', 'first', 'corresponding'])('preserves author selector %s', target => {
     expect(selectionExport({ ...selection, state: 'accepted', target })!.author_target).toBe(target)
   })
+  it('carries "leave out everyone already emailed" to the download, and adds nothing when it is off', () => {
+    const on = acceptedSelection({ ...selection, notEmailed: true })!
+    expect(selectionExport(on)).toMatchObject({ not_emailed: true })
+    expect(selectionSummary(selectionExport(on)!)).toContain('Only addresses your company has never emailed.')
+    const box = /<input type="checkbox"( checked="")?\/>Leave out everyone your company has already emailed/
+    expect(renderToStaticMarkup(<Exports context={context()} selection={on} />).match(box)![1]).toBeDefined()
+    expect(renderToStaticMarkup(<Contacts context={context()} review={false} filters={on} />)).toContain('Planned or failed emails do not count.')
+    const off = selectionExport(acceptedSelection(selection)!)!
+    expect(off).not.toHaveProperty('not_emailed')
+    expect(renderToStaticMarkup(<Exports context={context()} selection={acceptedSelection(selection)} />).match(box)![1]).toBeUndefined()
+  })
   it('requires export capability and accepted state for the native handoff button', () => {
     const html = (allowed: boolean, state: string) => renderToStaticMarkup(<Contacts context={context(allowed)} review={false} filters={{ ...selection, state }} />)
     expect(html(false, 'accepted')).not.toContain('Download these contacts')
