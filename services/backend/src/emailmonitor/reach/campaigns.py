@@ -282,6 +282,8 @@ class Recipient(BaseModel):
     message_id: str | None
     outcome: str | None
     sent_at: datetime | None
+    # Who pressed send; null for emails sent before this was recorded (document 117).
+    sent_by: UUID | None = None
     # Set while waiting, when sending now would be skipped (document 116).
     recent_contact: RecentContact | None = None
 
@@ -456,8 +458,8 @@ ORDER BY created_at DESC LIMIT 100"""),
                     {**dict(row), "recent_contact": recent.get(row["association_id"])}
                 )
                 for row in c.execute(
-                    text("""SELECT association_id,batch_id,address,state,message_id,outcome,sent_at
-FROM emailmonitor.campaign_recipients WHERE organization_id=:org AND campaign_id=:id
+                    text("""SELECT association_id,batch_id,address,state,message_id,outcome,sent_at,
+sent_by FROM emailmonitor.campaign_recipients WHERE organization_id=:org AND campaign_id=:id
 ORDER BY address LIMIT 500"""),
                     {"org": organization_id, "id": campaign_id},
                 ).mappings()
