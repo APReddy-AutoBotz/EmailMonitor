@@ -113,3 +113,4 @@ Versioning: documents use Git history; public API uses `/api/v1`; event/schema r
 - [118 — First sign-in on a new installation](118-first-sign-in.md)
 - [119 — One setup command for a new installation](119-setup-command.md)
 - [120 — Backup, restore and update on a complete installation](120-restore-and-update.md)
+- [121 — Figures per person](121-figures-per-person.md)
