@@ -27,6 +27,7 @@ from emailmonitor.results.models import (
     ExportSnapshot,
     ExportState,
     Filters,
+    LastEmailed,
     OutcomePage,
     ResultSource,
 )
@@ -64,6 +65,34 @@ def translate(error: DBAPIError) -> NoReturn:
     if reason == "EXPORT_REFINE_FILTERS":
         raise ExportTooLarge("More than 2,000 contacts or articles match") from error
     raise error
+
+
+def last_emailed(c: Connection, org: UUID, items: Sequence[Contact]) -> tuple[LastEmailed, ...]:
+    """Who in the company emailed these addresses last, when and for which journal."""
+    # The same form in which campaigns keep an address.
+    addresses = [(i.normalized_address or i.raw_address).lower() for i in items]
+    if not addresses:
+        return ()
+    rows = c.execute(
+        text("""
+SELECT DISTINCT ON (r.address) r.address,r.sent_at,k.name AS campaign,j.name AS journal,
+r.sent_by,n.name AS sent_by_name
+FROM emailmonitor.campaign_recipients r
+JOIN emailmonitor.campaigns k ON k.organization_id=r.organization_id AND k.id=r.campaign_id
+JOIN emailmonitor.mailboxes m ON m.organization_id=k.organization_id AND m.id=k.mailbox_id
+JOIN emailmonitor.journals j ON j.organization_id=m.organization_id AND j.id=m.journal_id
+LEFT JOIN emailmonitor.member_names n ON n.organization_id=r.organization_id
+AND n.identity_id=r.sent_by
+WHERE r.organization_id=:org AND r.state='sent' AND r.address=ANY(CAST(:addresses AS text[]))
+ORDER BY r.address,r.sent_at DESC"""),
+        {"org": org, "addresses": sorted(set(addresses))},
+    ).mappings()
+    found = {row["address"]: {k: v for k, v in row.items() if k != "address"} for row in rows}
+    return tuple(
+        LastEmailed(batch_id=i.batch_id, association_id=i.association_id, **found[address])
+        for i, address in zip(items, addresses, strict=True)
+        if address in found
+    )
 
 
 @dataclass(frozen=True)
@@ -129,6 +158,7 @@ class Results:
             last = items[-1] if items else None
             return ContactPage(
                 items=items,
+                last_emailed=last_emailed(c, org, items),
                 next_cursor=encode(org, "contacts", filters, last.batch_id, last.association_id)
                 if len(rows) > limit and last
                 else None,
