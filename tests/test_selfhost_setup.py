@@ -172,6 +172,12 @@ def test_refusals_come_before_any_change(place: Path, capsys: Any) -> None:
     assert "Run start first" in capsys.readouterr().err
 
 
+def test_google_sign_in_passes_with_the_committed_list() -> None:
+    folder = ROOT / "deploy" / "compose" / "egress-proxy"
+    listed = (folder / "allowlist.txt").read_text(encoding="utf-8").split("\n")
+    assert set(setup.GOOGLE_HOSTS) <= set(listed)
+
+
 def test_existing_settings_are_kept(place: Path) -> None:
     settings = place / "compose" / ".env"
     settings.write_text(

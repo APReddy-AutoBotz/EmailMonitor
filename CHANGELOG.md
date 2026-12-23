@@ -1,3 +1,7 @@
+## Google sign-in can reach Google
+
+- The two addresses that Google sign-in still needed are on the approved list, after the owner's approval. They are used only for signing in.
+
 ## The demo starts with one command, also on Windows
 
 - `scripts/demo.py` starts the demo with sample data. An automatic check now tries it on Windows for every change.
