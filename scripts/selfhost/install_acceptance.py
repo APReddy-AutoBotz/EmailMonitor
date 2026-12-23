@@ -280,6 +280,19 @@ def exercise(work: Path, build: bool) -> None:
     check("the app answers with it", owner.get("/healthz")[0] == 200)
     check("every service still runs", services <= running())
 
+    allowed_later = [
+        *("live-source", "--secrets", str(secrets)),
+        *("--live-approval-reference", "synthetic-approval"),
+    ]
+    check("setup live-source", setup(*allowed_later).returncode == 0)
+    settled("with live reading allowed every service keeps running")
+    before = digests(secrets)
+    check("setup live-source again", setup(*allowed_later).returncode == 0)
+    check("repeating it changes no file", digests(secrets) == before)
+    owner.cookies.clear()
+    owner.sign_in("synthetic-owner")
+    check("the owner still signs in", owner.session)
+
     lifecycle(work, secrets, owner, build)
 
     settings = (ops.COMPOSE / ".env").read_text(encoding="utf-8")

@@ -1,3 +1,7 @@
+## Live article reading can be allowed on an installation
+
+- `setup.py live-source` records the owner's approval and prepares the services. It reads nothing by itself: a source policy approved in the app is still needed.
+
 ## The demo starts with one command, also on Windows
 
 - `scripts/demo.py` starts the demo with sample data. An automatic check now tries it on Windows for every change.

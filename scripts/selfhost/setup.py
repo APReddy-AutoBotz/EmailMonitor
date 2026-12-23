@@ -9,6 +9,7 @@
 image, creates the database and opens the setup page of document 118. ``finish`` makes
 the account that signed in the owner, creates the organization and its services, and
 starts everything. ``renew-certificate`` replaces the 90-day server certificate.
+``live-source`` allows live article reading later, on the owner's approval (document 126).
 
 It replaces the manual steps 1 to 7 of document 95 and runs the same commands in the
 same containers. Rules:
@@ -19,7 +20,8 @@ same containers. Rules:
 * It never prints a secret and never opens a new internet address: if the sign-in
   service is not on the approved list, it stops before changing anything.
 * Email, mailbox reading and the external decision provider stay off. A live article
-  source is on only with an approval reference given to ``finish``.
+  source is on only with an approval reference given to ``finish``
+  or ``live-source``.
 """
 
 from __future__ import annotations
@@ -48,6 +50,8 @@ CONTAINER_USER = 65532
 SETTING = re.compile(r"^([A-Z][A-Z0-9_]*)=(.*)$")
 PLAIN_PASSWORD = re.compile(r"^[A-Za-z0-9_-]{16,128}$")
 SERVICES = ("api", "ingress", "parse-spool", "worker-service", "publisher")
+# These read their configuration only when they start.
+RELOADED = ("api", "worker-service", "publisher")
 Refused = ops.Refused
 Docker = Callable[[list[str], bool], bytes]
 
@@ -331,11 +335,37 @@ def finish(options: argparse.Namespace, docker: Docker) -> None:
             True,
         )
     docker(provision("api", "--scheduler", *live), True)
+    if live:
+        allow_live(options, docker)
     step("Start")
     # api.json was replaced, so the running setup page must make way for the app.
     docker(ops.compose("up", "-d", "--wait", "--force-recreate", "api"), False)
     docker(ops.compose("up", "-d", "--wait", *SERVICES), False)
     print(f"\nEmailMonitor is running. Open {ORIGIN} and sign in with the same account.")
+
+
+def allow_live(options: argparse.Namespace, docker: Docker) -> None:
+    cloud = options.pmc_cloud_approval_reference
+    docker(
+        provision(
+            *("live-source", "--live-approval-reference", options.live_approval_reference),
+            *(("--pmc-cloud-approval-reference", cloud) if cloud else ()),
+        ),
+        True,
+    )
+
+
+def live_source(options: argparse.Namespace, docker: Docker) -> None:
+    secrets = ops.outside_repository(options.secrets, "The secrets folder")
+    if not (secrets / "api.json.previous").exists():
+        raise Refused("Finish the setup first")
+    allow_live(options, docker)
+    docker(ops.compose("up", "-d", "--wait", "--force-recreate", *RELOADED), False)
+    docker(ops.compose("up", "-d", "--wait", *SERVICES), False)
+    print(
+        "\nThis company may now use the live source. Nothing is read yet: an owner or data\n"
+        "steward must also approve its source policy in the app."
+    )
 
 
 def renew(options: argparse.Namespace, docker: Docker) -> None:
@@ -357,7 +387,8 @@ def main(argv: list[str] | None = None, docker: Docker = run_docker) -> int:
     one = commands.add_parser("start", help="install and open the setup page")
     two = commands.add_parser("finish", help="make the signed-in account the owner")
     three = commands.add_parser("renew-certificate", help="replace the 90-day certificate")
-    for command in (one, two, three):
+    four = commands.add_parser("live-source", help="on the owner's approval: allow live reading")
+    for command in (one, two, three, four):
         command.add_argument("--secrets", type=Path, required=True)
     for command in (one, two):
         command.add_argument("--issuer", default=GOOGLE)
@@ -368,13 +399,18 @@ def main(argv: list[str] | None = None, docker: Docker = run_docker) -> int:
     two.add_argument("--organization-name", required=True)
     two.add_argument("--region", required=True)
     two.add_argument("--live-approval-reference")
-    two.add_argument("--pmc-cloud-approval-reference")
+    four.add_argument("--live-approval-reference", required=True)
+    for command in (two, four):
+        command.add_argument("--pmc-cloud-approval-reference")
     options = parser.parse_args(argv)
     try:
         docker(["docker", "compose", "version"], True)
-        {"start": start, "finish": finish, "renew-certificate": renew}[options.command](
-            options, docker
-        )
+        {
+            "start": start,
+            "finish": finish,
+            "renew-certificate": renew,
+            "live-source": live_source,
+        }[options.command](options, docker)
     except (Refused, OSError) as error:
         print(f"stopped: {error}", file=sys.stderr)
         return 2
