@@ -205,3 +205,18 @@ def test_a_live_source_needs_its_approval_reference(place: Path) -> None:
     for command in ("provision tenant", "provision api"):
         call = next(c for c in docker.calls if command in c)
         assert "--live-source europe-pmc --live-approval-reference synthetic-ref" in call
+    assert docker.order("provision api", "provision live-source", "--force-recreate api")
+
+
+def test_live_reading_can_be_allowed_later(place: Path, capsys: Any) -> None:
+    docker = Docker(place / "secrets")
+    later = ["live-source", "--secrets", str(place / "secrets"), "--live-approval-reference", "ok"]
+    assert start(place, docker) == 0
+    assert setup.main(later, docker) == 2
+    assert "Finish the setup first" in capsys.readouterr().err
+    assert finish(place, docker) == 0
+    assert not any("live-source" in call for call in docker.calls)
+    assert setup.main([*later, "--pmc-cloud-approval-reference", "fast"], docker) == 0
+    assert docker.order("provision live-source", "--force-recreate api worker-service publisher")
+    call = next(c for c in docker.calls if "provision live-source" in c)
+    assert call.endswith("--live-approval-reference ok --pmc-cloud-approval-reference fast")

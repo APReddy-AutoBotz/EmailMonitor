@@ -118,3 +118,4 @@ Versioning: documents use Git history; public API uses `/api/v1`; event/schema r
 - [123 — Fast figures for a large company](123-fast-company-figures.md)
 - [124 — Windows check and one-command demo](124-windows-check.md)
 - [125 — Approve the live source on a page](125-approve-live-source.md)
+- [126 — Allow live article reading on an installation](126-allow-live-reading.md)
