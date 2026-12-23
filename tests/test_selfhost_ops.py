@@ -7,6 +7,7 @@ from __future__ import annotations
 import datetime as dt
 import importlib.util
 import json
+import os
 import ssl
 import stat
 import subprocess
@@ -64,7 +65,8 @@ def secrets(tmp_path: Path) -> Path:
 def test_release_tags_a_checked_version() -> None:
     ((label, argv),) = ops.release("1.2.0").steps
     assert label == "build emailmonitor-app:1.2.0"
-    assert argv[:2] == ["env", "EM_VERSION=1.2.0"] and argv[-2:] == ["build", "api"]
+    assert argv[0] == "docker" and argv[-2:] == ["build", "api"]
+    assert ops.release("1.2.0").version == "1.2.0"
     with pytest.raises(ops.Refused):
         ops.release("latest; rm -rf /")
 
@@ -112,17 +114,20 @@ def test_restore_checks_digests_version_and_an_empty_database(
     busy = Fake({"pg_database": b"1", "to_regclass": b"f"})
     with pytest.raises(ops.Refused, match="fresh volume"):
         ops.restore(secrets, archive, busy, confirm=True, dry=False)
-    run = Fake({"pg_database": b"0", "to_regclass": b"t"})
+    alone = Fake({"pg_database": b"0", "to_regclass": b"t", "service_login_safe": b"1"})
+    with pytest.raises(ops.Refused, match="no usable login"):
+        ops.restore(secrets, archive, alone, confirm=True, dry=False)
+    assert not any(argv[-2:] == ["up", "-d"] for argv, _, _ in alone.calls)
+    run = Fake({"pg_database": b"0", "to_regclass": b"t", "service_login_safe": b"0"})
     ops.restore(secrets, archive, run, confirm=True, dry=False)
     assert any("createdb -U postgres emailmonitor" in " ".join(a) for a, _, _ in run.calls)
     roles = next(stdin for argv, _, stdin in run.calls if argv[-2:] == ["-f", "-"])
     assert roles == b"CREATE ROLE emailmonitor_owner;"
     data = next(stdin for argv, _, stdin in run.calls if "pg_restore" in argv)
     assert data == (archive / "database.dump").read_bytes()
-    assert run.calls[-2][0][-3:] == ["run", "--rm", "migrate"] and run.calls[-1][0][-2:] == [
-        "up",
-        "-d",
-    ]
+    last = [argv for argv, _, _ in run.calls[-5:]]
+    assert last[0][-3:] == ["run", "--rm", "migrate"] and last[4][-2:] == ["up", "-d"]
+    assert [argv[-1] for argv in last[1:4]] == [ops.REBIND, ops.UNBOUND, ops.PAUSE]
 
     (archive / "database.dump").write_bytes(b"tampered")
     with pytest.raises(ops.Refused, match="damaged"):
@@ -133,8 +138,18 @@ def test_restore_checks_digests_version_and_an_empty_database(
 
 
 def test_upgrade_backs_up_then_migrates_forward_and_waits_for_health(
-    secrets: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    secrets: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    installed = tmp_path / "compose"
+    installed.mkdir()
+    settings = installed / ".env"
+    settings.write_text("EM_POSTGRES_PASSWORD=synthetic\nEM_VERSION=1.0.0\n", encoding="utf-8")
+    monkeypatch.setattr(ops, "COMPOSE", installed)
+    # setenv first, so the version the command sets is undone after the test.
+    monkeypatch.setenv("EM_VERSION", "")
     run = Fake({"alembic_version": HEAD.encode()})
     code = ops.main(
         ["upgrade", "--secrets", str(secrets), "--version", "1.1.0", "--backup-out", str(tmp_path)],
@@ -150,7 +165,12 @@ def test_upgrade_backs_up_then_migrates_forward_and_waits_for_health(
         "wait for the API health check",
     ]
     assert run.calls[1][1] is not None and run.calls[1][1].name == "roles.sql"  # backup first
-    assert all(argv[:2] == ["env", "EM_VERSION=1.1.0"] for argv, _, _ in run.calls[-5:])
+    # No ``env`` program: it does not exist on Windows.
+    assert all(argv[0] == "docker" for argv, _, _ in run.calls)
+    assert os.environ["EM_VERSION"] == "1.1.0"
+    (manifest,) = tmp_path.glob("em-backup-*/manifest.json")
+    assert json.loads(manifest.read_text())["image_version"] == "1.0.0"
+    assert settings.read_text() == "EM_POSTGRES_PASSWORD=synthetic\nEM_VERSION=1.1.0\n"
     assert (
         ops.main(
             ["upgrade", "--secrets", str(secrets), "--version", "x", "--backup-out", str(tmp_path)],

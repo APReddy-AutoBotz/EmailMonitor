@@ -52,4 +52,4 @@ Follow [document 99](99-self-host-install-guide.md). It needs Docker, because Po
 | Google sign-in needs two more approved addresses: `accounts.google.com` and `www.googleapis.com`. | Owner |
 | Sign-in needs a Google or other OpenID client that the owner creates. | Owner |
 | Approving a live source for regular use has no screen; it is done through the API. | Build |
-| Backup, restore and upgrade have not run on a complete installed stack. CI covers the database part. | Build, then the owner's test |
+| Backup, restore and update ran on a complete installation on Linux ([document 120](120-restore-and-update.md)), not on Windows yet. | The owner's test |

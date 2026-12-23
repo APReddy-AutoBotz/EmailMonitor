@@ -1,3 +1,9 @@
+## Restoring a backup brings the app back
+
+- After a restore on a new computer or an empty database, the app now starts. Before, the data came back but the app did not.
+- A restore pauses approved campaigns, because the backup doesn't know about emails sent after it. Check, then resume them (document 120).
+- Updating also works on Windows, and the computer stays on the new version afterwards.
+
 ## One command installs the whole app
 
 - A new setup command installs EmailMonitor on a Windows or Linux computer with Docker: passwords, certificate, database, first owner, company and services. It replaces about ten manual steps and can be repeated safely (document 119).

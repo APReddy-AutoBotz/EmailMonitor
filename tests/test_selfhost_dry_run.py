@@ -43,7 +43,7 @@ def test_adapter_maps_compose_steps_to_the_cluster(
     assert seen[-1][0][:3] == ["psql", "-U", "postgres"]
     adapter(ops.compose("exec", "-T", "postgres", "pg_restore", "-d", "x"), None, b"dump")
     assert seen[-1] == (["pg_restore", "-d", "x"], b"dump")
-    adapter(["env", "EM_VERSION=1.0.0"] + ops.compose("run", "--rm", "migrate"), None, None)
+    adapter(ops.compose("run", "--rm", "migrate"), None, None)
     adapter(ops.compose("stop", "api"), None, None)
     adapter(ops.compose("up", "-d"), None, None)
     assert migrated == ["head"]

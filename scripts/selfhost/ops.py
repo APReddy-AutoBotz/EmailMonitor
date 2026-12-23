@@ -15,6 +15,7 @@ them. Rules:
   security), ``database.dump`` (``pg_dump -Fc``), both mode 0600, and
   ``manifest.json`` with their SHA-256, the schema revision and the image version.
   Backups contain personal data and password hashes: keep them encrypted at rest.
+* Restore also reconnects each service login by name and pauses approved campaigns.
 * Restore goes only into a database that has no schema yet (a fresh volume), checks
   every SHA-256 first, refuses an archive whose schema revision this image does not
   know (a newer release), and then runs the image's forward migrations.
@@ -51,6 +52,33 @@ VERSION = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]{
 DATABASE = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 
 
+# Each service login is bound to PostgreSQL's internal number for it (migration 0014),
+# and a new cluster gives its roles new numbers. The roles come from the same backup, so
+# the name says which login was meant. Every row first gets a number no role has, because
+# old and new numbers can overlap; a row without a login keeps it and stays unusable.
+# The trigger that forbids this change is off for this one transaction only.
+REBIND = """BEGIN;
+SET LOCAL session_replication_role=replica;
+UPDATE emailmonitor.service_principals p SET login_oid=(4294967295-n.place)::text::oid
+ FROM (SELECT id,row_number() OVER (ORDER BY id) AS place
+ FROM emailmonitor.service_principals) n WHERE n.id=p.id;
+UPDATE emailmonitor.service_principals p SET login_oid=r.oid
+ FROM pg_roles r WHERE r.rolname=p.login_name;
+COMMIT;"""
+# Emails sent after the backup are unknown to the restored data, so an approved campaign
+# could reach the same people twice. A person looks first and resumes it.
+PAUSE = """BEGIN;
+SET LOCAL session_replication_role=replica;
+UPDATE emailmonitor.campaigns SET state='paused',row_version=row_version+1
+ WHERE state='approved';
+COMMIT;"""
+# Active services whose login is missing, too powerful or of the wrong kind.
+UNBOUND = """SELECT count(*) FROM emailmonitor.service_principals p
+ LEFT JOIN pg_roles r ON r.oid=p.login_oid AND r.rolname=p.login_name
+ WHERE p.active AND (r.oid IS NULL OR NOT emailmonitor.service_login_safe(r.oid)
+ OR NOT pg_has_role(r.oid,'emailmonitor_'||p.kind,'MEMBER'))"""
+
+
 class Refused(Exception):
     """An operation was refused before anything changed."""
 
@@ -60,6 +88,8 @@ class Plan:
     """The steps of one operation; tests read them, ``--dry-run`` prints them."""
 
     steps: list[tuple[str, list[str]]] = field(default_factory=list)
+    # The image version the steps run with; empty means the installed one.
+    version: str = ""
 
     def add(self, label: str, argv: list[str]) -> None:
         self.steps.append((label, argv))
@@ -147,11 +177,11 @@ def psql(database: str, sql: str) -> list[str]:
 
 
 def release(version: str) -> Plan:
-    plan = Plan()
     env_version = checked_version(version)
+    plan = Plan(version=env_version)
     plan.add(
         f"build emailmonitor-app:{env_version}",
-        ["env", f"EM_VERSION={env_version}"] + compose("build", "api", profiles=("production",)),
+        compose("build", "api", profiles=("production",)),
     )
     return plan
 
@@ -247,6 +277,9 @@ def restore(secrets: Path, archive: Path, run: Run, confirm: bool, dry: bool) ->
         ),
     )
     plan.add("migrate forward", compose("run", "--rm", "migrate"))
+    plan.add("reconnect the service logins", psql(database, REBIND))
+    plan.add("check the service logins", psql(database, UNBOUND))
+    plan.add("pause approved campaigns", psql(database, PAUSE))
     plan.add("start", compose("up", "-d"))
     if dry:
         return plan
@@ -267,24 +300,54 @@ def restore(secrets: Path, archive: Path, run: Run, confirm: bool, dry: bool) ->
     run(steps["restore roles"], None, roles)
     run(steps["restore data"], None, (archive / "database.dump").read_bytes())
     run(steps["migrate forward"], None, None)
+    run(steps["reconnect the service logins"], None, None)
+    if run(steps["check the service logins"], None, None).strip() != b"0":
+        raise Refused("The data is restored, but a service has no usable login; nothing started")
+    run(steps["pause approved campaigns"], None, None)
     run(steps["start"], None, None)
     print(json.dumps({"restored": str(archive), "schema_revision": manifest["schema_revision"]}))
     return plan
 
 
-def _upgrade_plan(version: str) -> Plan:
-    plan = Plan()
-    env = ["env", f"EM_VERSION={version}"]
-    plan.add(f"build emailmonitor-app:{version}", env + compose("build", "api"))
-    plan.add("stop the application", env + compose("stop", *APPLICATION))
-    plan.add("migrate forward", env + compose("run", "--rm", "migrate"))
-    plan.add("start the new version", env + compose("up", "-d"))
+def _upgrade_plan(version: str, build: bool = True) -> Plan:
+    plan = Plan(version=version)
+    if build:
+        plan.add(f"build emailmonitor-app:{version}", compose("build", "api"))
+    plan.add("stop the application", compose("stop", *APPLICATION))
+    plan.add("migrate forward", compose("run", "--rm", "migrate"))
+    plan.add("start the new version", compose("up", "-d"))
     plan.add(
         "wait for the API health check",
-        env
-        + compose("exec", "-T", "api", "python", "-m", "emailmonitor.runtime.healthcheck", "api"),
+        compose("exec", "-T", "api", "python", "-m", "emailmonitor.runtime.healthcheck", "api"),
     )
     return plan
+
+
+def installed_version() -> str:
+    """The version Compose runs now: the environment first, then ``.env``."""
+    if os.environ.get("EM_VERSION"):
+        return os.environ["EM_VERSION"]
+    settings = COMPOSE / ".env"
+    if settings.is_file():
+        for line in settings.read_text(encoding="utf-8").splitlines():
+            if line.startswith("EM_VERSION="):
+                return line.partition("=")[2].strip().strip("'\"") or "local"
+    return "local"
+
+
+def remember_version(version: str) -> None:
+    """Later commands must run the new version, so ``.env`` names it."""
+    settings = COMPOSE / ".env"
+    if not settings.is_file():
+        return
+    lines = settings.read_text(encoding="utf-8").splitlines()
+    kept = [line for line in lines if not line.startswith("EM_VERSION=")]
+    staged = settings.with_name(".env.next")
+    staged.unlink(missing_ok=True)
+    descriptor = os.open(staged, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write("\n".join([*kept, f"EM_VERSION={version}"]) + "\n")
+    os.replace(staged, settings)
 
 
 def main(argv: list[str] | None = None, run: Run = run_command) -> int:
@@ -304,11 +367,12 @@ def main(argv: list[str] | None = None, run: Run = run_command) -> int:
     four.add_argument("--secrets", type=Path, required=True)
     four.add_argument("--version", required=True)
     four.add_argument("--backup-out", type=Path, required=True)
+    four.add_argument("--no-build", action="store_true", help="the new image is already here")
     five = commands.add_parser("status")
     five.add_argument("--secrets", type=Path, required=True)
     arguments = parser.parse_args(argv)
     now = datetime.now(UTC)
-    current = os.environ.get("EM_VERSION", "local")
+    current = installed_version()
     try:
         if arguments.command == "release":
             plan = release(arguments.version)
@@ -324,7 +388,7 @@ def main(argv: list[str] | None = None, run: Run = run_command) -> int:
         elif arguments.command == "upgrade":
             version = checked_version(arguments.version)
             backup(arguments.secrets, arguments.backup_out, run, now, current, arguments.dry_run)
-            plan = _upgrade_plan(version)
+            plan = _upgrade_plan(version, not arguments.no_build)
         else:
             plan = Plan()
             plan.add("services", compose("ps"))
@@ -337,8 +401,12 @@ def main(argv: list[str] | None = None, run: Run = run_command) -> int:
     except (Refused, OSError, subprocess.CalledProcessError) as error:
         print(f"refused: {error}", file=sys.stderr)
         return 2
+    if plan.version:
+        # For every docker command below; ``env NAME=...`` does not exist on Windows.
+        os.environ["EM_VERSION"] = plan.version
     for label, step in plan.steps:
-        print(f"# {label}\n{' '.join(step)}")
+        prefix = f"EM_VERSION={plan.version} " if plan.version else ""
+        print(f"# {label}\n{prefix}{' '.join(step)}")
         if arguments.dry_run:
             continue
         attempts = 20 if label.startswith("wait for") else 1
@@ -353,6 +421,8 @@ def main(argv: list[str] | None = None, run: Run = run_command) -> int:
                 time.sleep(6)
         if output:
             print(output.decode("utf-8", "replace").rstrip())
+    if arguments.command == "upgrade" and not arguments.dry_run:
+        remember_version(plan.version)
     return 0
 
 
