@@ -79,6 +79,16 @@ def test_changed_security_resource_or_reachability_setting_refuses(key: str, val
         validate_guest(document, "sha256:owned", "owned", PROFILE)
 
 
+def test_each_guest_is_held_to_its_own_exact_task_limit() -> None:
+    document = guest()
+    document["HostConfig"]["PidsLimit"] = 192
+    validate_guest(document, "sha256:owned", "owned", PROFILE, 192)
+    with pytest.raises(RuntimeError):
+        validate_guest(document, "sha256:owned", "owned", PROFILE)
+    with pytest.raises(RuntimeError):
+        validate_guest(guest(), "sha256:owned", "owned", PROFILE, 192)
+
+
 @pytest.mark.parametrize("change", ["owner", "image", "user", "network", "mount", "command"])
 def test_unknown_ownership_or_host_access_refuses(change: str) -> None:
     document = copy.deepcopy(guest())

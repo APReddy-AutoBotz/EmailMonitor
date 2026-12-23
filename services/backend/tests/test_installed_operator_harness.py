@@ -707,10 +707,15 @@ def test_installed_browser_image_keeps_original_security_profile_and_no_assets_c
         '"--read-only"',
         '"--user=1000:1000"',
         '"--memory=512m"',
-        '"--pids-limit=128"',
         '"--tmpfs=/tmp:rw,noexec,nosuid,size=256m"',
     ):
         assert flag in launcher and flag in original
+    # Owner decision 2026-12-23: only the installed guest has 192 tasks, and both checks of
+    # the running container require exactly that number.
+    assert '"--pids-limit=128"' in original and "PIDS_LIMIT" not in original
+    assert "PIDS_LIMIT: Literal[192] = 192" in launcher
+    assert 'f"--pids-limit={PIDS_LIMIT}"' in launcher and launcher.count("--pids-limit") == 1
+    assert launcher.count("validate_guest(guest, image_id, owner, profile, PIDS_LIMIT)") == 2
     assert "from run_operator_ui_acceptance import conversation, validate_guest" in launcher
     dockerfile = (root / "scripts/isolation/Dockerfile.installed-operator-ui").read_text()
     assert "ignore_https_errors" not in dockerfile

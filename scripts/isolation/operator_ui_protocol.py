@@ -877,8 +877,9 @@ async def settle_tasks(root: Path = PRESSURE_ROOT) -> None:
 
     Each navigation to another site starts a new renderer (about 11 tasks) before the
     old one has ended. Sign-in makes three such navigations at once, which on a slow
-    runner can pass the container's limit of 128 tasks; the refused thread then ends or
-    stalls the browser. Starting each one from a settled count keeps the overlap to one.
+    runner passed the container's former limit of 128 tasks (192 since 2026-12-23); the
+    refused thread then ends or stalls the browser. Starting each one from a settled
+    count keeps the overlap to one.
     """
     loop = asyncio.get_running_loop()
     deadline = loop.time() + TASK_SETTLE_LIMIT_S

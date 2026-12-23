@@ -9,7 +9,7 @@ import time
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from emailmonitor.fetching.browser_fixture import validate_applied_profile, write_bounded_reply
 from fastapi import FastAPI
@@ -26,7 +26,13 @@ from operator_ui_protocol import (
 from transport_topology import OWNER_LABEL, docker, remove_owned, require_owner, resource
 
 
-def validate_guest(value: dict[str, Any], image: str, owner: str, profile: Path) -> None:
+def validate_guest(
+    value: dict[str, Any],
+    image: str,
+    owner: str,
+    profile: Path,
+    pids_limit: Literal[128, 192] = 128,
+) -> None:
     require_owner("container", value, owner)
     host, config = value["HostConfig"], value["Config"]
     if (
@@ -42,7 +48,7 @@ def validate_guest(value: dict[str, Any], image: str, owner: str, profile: Path)
         or host["PidMode"] == "host"
         or host["Memory"] != 536870912
         or host["MemorySwap"] != 536870912
-        or host["PidsLimit"] != 128
+        or host["PidsLimit"] != pids_limit
         or host["ShmSize"] != 134217728
         or host["NanoCpus"] != 1000000000
         or host["PortBindings"]

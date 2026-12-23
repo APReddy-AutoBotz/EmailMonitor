@@ -317,3 +317,8 @@ Asked "May the app contact Google's two sign-in addresses, `accounts.google.com`
 
 * **Approved:** both addresses on the egress proxy's list, used only for signing in to the app. The third address Google sign-in needs, `oauth2.googleapis.com`, was already approved.
 * **Not approved by this:** any access to Gmail or other Google data beyond decision D5, or another sign-in service.
+
+### 2026-12-23 — More tasks for the sign-in test's browser (owner)
+
+* The owner chose "Raise it from 128 to 192". It applies to one test container: the browser of the installed sign-in test (`run_installed_operator.py`). The browser uses about 102 tasks before sign-in starts, and every recorded sign-in deadline failure with a task count had reached 128.
+* Everything else in that container's profile stays: no network, no capabilities, read-only, 512 MB memory, one CPU. The other browser test containers keep 128. The app and its installation are not affected.

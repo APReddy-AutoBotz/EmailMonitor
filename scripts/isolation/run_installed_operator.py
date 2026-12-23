@@ -1,16 +1,20 @@
-"""Installed-API browser launcher using the unchanged approved UI guest profile."""
+"""Installed-API browser launcher using the approved UI guest profile, with more tasks."""
 
 import os
 import secrets
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI
 from guest_outcome import guest_failure, guest_stage, observed_guest
 from operator_ui_protocol import RequestFrame
 from run_operator_ui_acceptance import conversation, validate_guest
 from transport_topology import OWNER_LABEL, docker, remove_owned, require_owner, resource
+
+# Owner decision 2026-12-23 (document 19): 192 tasks for this container only. Its sign-in
+# starts three renderers at once, from about 102 tasks; the other browser guests keep 128.
+PIDS_LIMIT: Literal[192] = 192
 
 
 @observed_guest
@@ -66,7 +70,7 @@ def run_installed(
             "--memory=512m",
             "--memory-swap=512m",
             "--cpus=1.0",
-            "--pids-limit=128",
+            f"--pids-limit={PIDS_LIMIT}",
             "--ulimit=nofile=256:256",
             "--ulimit=core=0:0",
             "--shm-size=128m",
@@ -84,14 +88,14 @@ def run_installed(
         guest = resource("container", container_name)
         if guest is None:
             raise RuntimeError("Owned UI guest missing")
-        validate_guest(guest, image_id, owner, profile)
+        validate_guest(guest, image_id, owner, profile, PIDS_LIMIT)
         guest_stage("conversation")
         result = conversation(container_name, app, setup, control, before_reply)
         guest_stage("final_validation")
         guest = resource("container", container_name)
         if guest is None:
             raise RuntimeError("Final guest state missing")
-        validate_guest(guest, image_id, owner, profile)
+        validate_guest(guest, image_id, owner, profile, PIDS_LIMIT)
         if (
             guest["State"]["Running"]
             or guest["State"]["OOMKilled"]
