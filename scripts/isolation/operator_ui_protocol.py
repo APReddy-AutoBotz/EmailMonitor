@@ -484,6 +484,7 @@ InstalledReason = Literal[
     "installed_route_relay",
     "installed_relay_capacity_timeout",
     "installed_relay_reply_timeout",
+    "installed_relay_reader_stopped",
     "installed_relay_request_capacity",
     "installed_relay_admission_capacity",
     "installed_relay_request_size",
@@ -969,6 +970,7 @@ class DiagnosticFrame(BaseModel):
             "rpc_capacity",
             "rpc_request_capacity",
             "rpc_admission_capacity",
+            "rpc_reader_stopped",
             "keyboard_focus",
             "dialog_focus_restore",
             "route_fulfill_failed",
@@ -1202,6 +1204,7 @@ def failure_reason(error: BaseException) -> str:
         "UI diagnostic concurrency/request cap exceeded": "rpc_capacity",
         "UI diagnostic request cap exceeded": "rpc_request_capacity",
         "UI diagnostic admission cap exceeded": "rpc_admission_capacity",
+        "UI reply reader stopped": "rpc_reader_stopped",
         "Control not reachable by keyboard": "keyboard_focus",
         "Evidence dialog did not restore keyboard focus": "dialog_focus_restore",
     }.get(error.args[0], "unknown")

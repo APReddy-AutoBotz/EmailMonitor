@@ -10,6 +10,7 @@ import re
 import socket
 import sys
 from collections.abc import AsyncIterator, Callable
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Literal, cast
@@ -321,6 +322,19 @@ DRIVER_THREAD_POOL = "1"
 REPLAY_HOLD_DEADLINE = 25.0
 
 
+# One owned thread reads every host frame. asyncio.to_thread may start another thread for
+# any read, because a pool worker counts as idle only shortly after its result is
+# delivered. At the container's task limit that start is refused, the reader ends and no
+# later reply reaches the page.
+HOST_READER = ThreadPoolExecutor(max_workers=1, thread_name_prefix="host-reader")
+
+
+async def read_host_line() -> bytes:
+    return await asyncio.get_running_loop().run_in_executor(
+        HOST_READER, sys.stdin.buffer.readline, 65537
+    )
+
+
 class Channel:
     def __init__(self) -> None:
         self.identifier = 0
@@ -331,10 +345,22 @@ class Channel:
         self.waiting = 0
         self.admitted = 0
         self.request_limit_refused = False
+        self.reader_stopped = False
 
     async def read(self) -> None:
+        try:
+            await self.read_replies()
+        except Exception:
+            # Without a reader no reply can arrive: say so instead of timing out.
+            self.reader_stopped = True
+            for future in self.pending.values():
+                if not future.done():
+                    future.set_exception(RuntimeError("UI reply reader stopped"))
+            raise
+
+    async def read_replies(self) -> None:
         while True:
-            raw = await asyncio.to_thread(sys.stdin.buffer.readline, 65537)
+            raw = await read_host_line()
             if not raw.endswith(b"\n") or len(raw) > 65536:
                 raise RuntimeError("Bounded UI reply missing")
             message = json.loads(raw)
@@ -378,6 +404,8 @@ class Channel:
             if self.identifier >= UI_REQUEST_CAP:
                 self.request_limit_refused = True
                 raise RuntimeError("UI diagnostic request cap exceeded")
+            if self.reader_stopped:
+                raise RuntimeError("UI reply reader stopped")
             self.identifier += 1
             identifier = self.identifier
             future: asyncio.Future[dict[str, Any]] = asyncio.get_running_loop().create_future()
@@ -1925,7 +1953,7 @@ async def main() -> None:
             if code != errno.ENETUNREACH:
                 raise RuntimeError("Actual OS network denial missing")
             network.append(code)
-    raw = await asyncio.to_thread(sys.stdin.buffer.readline, 65537)
+    raw = await read_host_line()
     if not raw.endswith(b"\n") or len(raw) > 65536:
         raise RuntimeError("Bounded synthetic bootstrap required")
     setup = json.loads(raw)

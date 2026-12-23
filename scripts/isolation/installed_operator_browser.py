@@ -8,7 +8,6 @@ import json
 import os
 import re
 import socket
-import sys
 from contextlib import AsyncExitStack
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -44,6 +43,7 @@ if TYPE_CHECKING:
         activate,
         focus,
         open_screen,
+        read_host_line,
         select_index,
         type_text,
     )
@@ -54,6 +54,7 @@ else:
         activate,
         focus,
         open_screen,
+        read_host_line,
         select_index,
         type_text,
     )
@@ -193,7 +194,7 @@ def isolation() -> list[int]:
 
 async def main() -> None:
     network = isolation()
-    raw = await asyncio.to_thread(sys.stdin.buffer.readline, 65537)
+    raw = await read_host_line()
     if not raw.endswith(b"\n") or len(raw) > 65536:
         raise RuntimeError("Bounded installed bootstrap required")
     setup = json.loads(raw)
@@ -461,6 +462,16 @@ async def main() -> None:
                                     if stage == "export_preview"
                                     and export_step is not None
                                     and fixed.get("installed_login_phase") is None
+                                    else {}
+                                ),
+                                **(
+                                    {
+                                        "installed_login_timing": (
+                                            login_timing.snapshot().model_dump()
+                                        )
+                                    }
+                                    if login_phase is not None
+                                    and fixed.get("installed_login_phase") is not None
                                     else {}
                                 ),
                                 "api_statuses": statuses,

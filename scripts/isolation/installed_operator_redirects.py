@@ -109,6 +109,8 @@ def installed_relay_reason(error: BaseException) -> InstalledReason:
         return "installed_relay_request_capacity"
     if known == "rpc_admission_capacity":
         return "installed_relay_admission_capacity"
+    if known == "rpc_reader_stopped":
+        return "installed_relay_reader_stopped"
     if (
         type(error) is RuntimeError
         and len(error.args) == 1

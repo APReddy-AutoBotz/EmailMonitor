@@ -323,7 +323,7 @@ def _login_timing(trace: Trace | None) -> str:
     if trace is None:
         return "unavailable"
     trace.label()
-    if trace.login != "callback_document" or trace.login_timing is None:
+    if trace.login not in {"callback_document", "callback_session"} or trace.login_timing is None:
         return "unavailable"
     value = LoginTimingTrace.model_validate(trace.login_timing.model_dump())
     fulfilled = (
