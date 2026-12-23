@@ -1,6 +1,6 @@
 # 99 — Self-host install, backup, restore and upgrade (WP-7.1)
 
-**Status:** WP-7.1 of [document 94](94-build-plan-claude-code.md), 2026-12-09, partial. This guide is for a publisher who runs EmailMonitor on their own server. It builds on the production profile in [document 95](95-compose-deployment-runbook.md) ("Production profile"), which has the step-by-step provisioning commands. **Not yet tested on an installed stack:** the backup, restore and upgrade commands below are covered by tests that record the Docker commands, but they have not run against a real server yet.
+**Status:** WP-7.1 of [document 94](94-build-plan-claude-code.md), 2026-12-09, partial. This guide is for a publisher who runs EmailMonitor on their own server. It builds on the production profile in [document 95](95-compose-deployment-runbook.md) ("Production profile"), which has the step-by-step provisioning commands. Backup, restore and update ran on a complete installation on Linux on 2026-12-23 ([document 120](120-restore-and-update.md)); Windows is still open.
 
 ## What you get
 
@@ -57,7 +57,7 @@ It refuses before changing anything if:
 * the backup is of a different database name;
 * the target database already has a schema.
 
-Then it stops the application services, creates the database if needed, loads the roles (skipping the built-in `postgres` superuser), restores the data with `pg_restore --exit-on-error`, runs the image's forward migrations, and starts the stack. The service logins keep their passwords from the backup, so the secrets folder of the backed-up installation works unchanged.
+Then it stops the application services, creates the database if needed, loads the roles (skipping the built-in `postgres` superuser), restores the data with `pg_restore --exit-on-error`, runs the image's forward migrations, reconnects the service logins, **pauses approved campaigns** and starts the stack. Read [document 120](120-restore-and-update.md) before resuming a campaign. The service logins keep their passwords from the backup, so the secrets folder of the backed-up installation works unchanged.
 
 ## Upgrade
 
@@ -74,7 +74,7 @@ The steps, in order:
 5. Start the new version.
 6. Wait up to two minutes for the API health check.
 
-Afterwards, set `EM_VERSION=1.1.0` in `deploy/compose/.env`.
+It then writes `EM_VERSION=1.1.0` to `deploy/compose/.env`, so later commands use the new version. With `--no-build` it uses an image that is already on the computer.
 
 Migrations only go forward (every `downgrade()` raises). The application refuses to run against a schema it was not built for (`service_schema_ready`). **To go back**, restore the backup from step 1 with the old version into a fresh volume. Read `CHANGELOG.md` and document 22 for the release before upgrading. A release that needs a new approval, such as a new outbound host, says so there.
 
@@ -105,7 +105,7 @@ Migrations only go forward (every `downgrade()` raises). The application refuses
    - a second restore into the now non-empty database is refused;
    - a damaged archive and an archive from a newer release are refused.
 
-`compose stop` and `compose up` are recorded but not run, and the API image is not built. That part is still the owner's PC run below. First local result (PostgreSQL 16, 2026-12-09): every check passed, from `0045_attention_queue` to `0047_usage_statement`.
+`compose stop` and `compose up` are recorded but not run, and the API image is not built. `scripts/selfhost/install_acceptance.py` covers that part ([document 120](120-restore-and-update.md)). First local result (PostgreSQL 16, 2026-12-09): every check passed, from `0045_attention_queue` to `0047_usage_statement`.
 
 ## Release checklist: licence and notices (decision D7)
 
@@ -115,7 +115,7 @@ Migrations only go forward (every `downgrade()` raises). The application refuses
 
 ## Not done (WP-7.1)
 
-* Running the backup, restore and upgrade commands on a full installed stack, including the image build, `stop`/`up` and the API health check. The owner's PC run is pending. The database part is now covered by the CI dry run above.
+* Running backup, restore and update on Windows, and an update between two real releases (none exists yet).
 * Signed images and a registry.
 * Encrypting backups inside the tool (today the disk does it).
 * Metrics for the worker and publisher (they have no listener). Their JSON log lines remain the source for job counts.

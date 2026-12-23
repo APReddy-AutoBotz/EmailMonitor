@@ -224,6 +224,18 @@ def seed(cluster: Cluster) -> None:
                 "INSERT INTO emailmonitor.memberships(organization_id,identity_id,role,status) "
                 f"VALUES('{organization}','{identity}','{role}','active')"
             )
+    # The tenants' service logins, bound to this cluster's role numbers. The other
+    # cluster creates its roles in another order, so the same numbers mean other roles.
+    for number, (organization, _) in enumerate(TENANTS, start=1):
+        for kind in ("worker", "publisher"):
+            login = f"em_{kind}_synthetic{number}"
+            statements += [
+                f"CREATE ROLE {login} LOGIN IN ROLE emailmonitor_{kind}",
+                "INSERT INTO emailmonitor.service_principals"
+                "(id,organization_id,login_oid,login_name,kind,active) "
+                f"SELECT gen_random_uuid(),'{organization}',oid,rolname,'{kind}',true "
+                f"FROM pg_roles WHERE rolname='{login}'",
+            ]
     cluster.sql("; ".join(statements))
 
 
@@ -242,8 +254,6 @@ class Adapter:
     log: list[str] = field(default_factory=list)
 
     def __call__(self, argv: list[str], stdout: Path | None, stdin: bytes | None) -> bytes:
-        if argv[:2] == ["env", argv[1]] and argv[1].startswith("EM_VERSION="):
-            argv = argv[2:]
         if argv[:2] != ["docker", "compose"]:
             raise DryRunFailed("unexpected command: " + argv[0])
         rest = argv[argv.index("production") + 1 :]
@@ -315,6 +325,10 @@ def dry_run(
             results,
         )
         check(fingerprints(target) == before, "rows_unchanged", results)
+        check(target.sql(ops.UNBOUND) == "0", "service_logins_reconnected", results)
+        bound = "SELECT string_agg(login_oid::text,',' ORDER BY login_name) FROM "
+        bound += "emailmonitor.service_principals"
+        check(source.sql(bound) != target.sql(bound), "login_numbers_had_changed", results)
         forced = target.sql(
             "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "
             "WHERE n.nspname='emailmonitor' AND c.relkind='r' AND c.relrowsecurity "

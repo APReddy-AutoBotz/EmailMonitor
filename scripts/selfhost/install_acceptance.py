@@ -12,7 +12,10 @@ outside is contacted. It checks that
 3. after ``finish`` that account signs in as owner, and another account is refused;
 4. all services keep running, and repeating both commands changes nothing;
 5. the certificate can be renewed;
-6. no password or key was printed.
+6. a backup restores into an empty database after the data is lost, and the owner
+   signs in again (``ops.py backup`` and ``restore``);
+7. an update backs up, migrates, starts the new version and keeps it (``ops.py upgrade``);
+8. no password or key was printed.
 
 The project, its volumes and ``deploy/compose/.env`` are removed afterwards. It refuses
 to run where a ``.env`` already exists, so it can never touch a real installation.
@@ -31,6 +34,7 @@ import ssl
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
@@ -71,9 +75,9 @@ def check(what: str, good: bool) -> None:
         raise SystemExit(1)
 
 
-def setup(*arguments: str) -> subprocess.CompletedProcess[str]:
+def setup(*arguments: str, script: str = "setup.py") -> subprocess.CompletedProcess[str]:
     result = subprocess.run(
-        [sys.executable, str(HERE / "setup.py"), *arguments],
+        [sys.executable, str(HERE / script), *arguments],
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
@@ -106,8 +110,10 @@ class Browser:
         connection.close()
         return response.status, response.headers, body
 
-    def sign_in(self, subject: str) -> tuple[int, str]:
-        status, headers, _ = self.get("/api/v1/auth/start")
+    def sign_in(self, subject: str, expected: bool = True) -> tuple[int, str]:
+        status, headers, body = self.get("/api/v1/auth/start")
+        if not expected and status >= 400:
+            return status, body
         check("the app sends the browser to the sign-in service", status in (302, 303, 307))
         asked = {k: v[0] for k, v in parse_qs(urlsplit(headers["Location"]).query).items()}
         code = {
@@ -137,6 +143,71 @@ def running() -> set[str]:
 
 def digests(folder: Path) -> dict[str, tuple[int, int]]:
     return {p.name: (p.stat().st_ino, p.stat().st_mtime_ns) for p in sorted(folder.iterdir())}
+
+
+def operations(*arguments: str) -> None:
+    check(f"ops {arguments[0]}", setup(*arguments, script="ops.py").returncode == 0)
+
+
+def settled(what: str) -> None:
+    """Running, and not restarted by Docker since it was started."""
+    time.sleep(6)
+    ids = subprocess.run(
+        ops.compose("ps", "-q", *ops.APPLICATION), capture_output=True, check=True
+    ).stdout.split()
+    counts = subprocess.run(
+        ["docker", "inspect", "-f", "{{.RestartCount}} {{.State.Running}}", *ids],
+        capture_output=True,
+        check=True,
+    ).stdout.split(b"\n")[:-1]
+    check(what, counts == [b"0 true"] * len(ops.APPLICATION))
+
+
+def images() -> set[str]:
+    listed = subprocess.run(
+        ops.compose("ps", "--format", "{{.Service}} {{.Image}}"), capture_output=True, check=True
+    )
+    return {
+        line.split()[1]
+        for line in listed.stdout.decode().splitlines()
+        if line.split()[0] in ops.APPLICATION
+    }
+
+
+def lifecycle(work: Path, secrets: Path, owner: Browser, build: bool) -> None:
+    """Lose the database, get it back, then update."""
+    folder = ("--secrets", str(secrets))
+    operations("status", *folder)
+    operations("backup", *folder, "--out", str(work / "backups"))
+    (archive,) = (work / "backups").iterdir()
+    subprocess.run(ops.compose("rm", "--stop", "--force", "postgres"), check=True)
+    subprocess.run(["docker", "volume", "rm", f"{PROJECT}_em-postgres-data"], check=True)
+    subprocess.run(ops.compose("up", "-d", "--wait", "postgres"), check=True)
+    owner.cookies.clear()
+    status, _ = owner.sign_in("synthetic-owner", expected=False)
+    check("without its database the app lets nobody in", status != 200 and not owner.session)
+    operations("restore", *folder, "--archive", str(archive), "--confirm")
+    subprocess.run(ops.compose("up", "-d", "--wait"), capture_output=True, check=False)
+    owner.cookies.clear()
+    owner.sign_in("synthetic-owner")
+    check("after the restore the owner signs in", owner.session)
+    settled("after the restore every service keeps running")
+
+    newer = "9.9.9-check"
+    if not build:
+        subprocess.run(
+            ["docker", "tag", "emailmonitor-app:local", f"emailmonitor-app:{newer}"], check=True
+        )
+    operations(
+        *("upgrade", *folder, "--version", newer, "--backup-out", str(work / "backups")),
+        *([] if build else ["--no-build"]),
+    )
+    check("the update took its own backup", len(list((work / "backups").iterdir())) == 2)
+    check("every part runs the new version", images() == {f"emailmonitor-app:{newer}"})
+    owner.cookies.clear()
+    owner.sign_in("synthetic-owner")
+    check("after the update the owner signs in", owner.session)
+    settled("after the update every service keeps running")
 
 
 def exercise(work: Path, build: bool) -> None:
@@ -208,6 +279,8 @@ def exercise(work: Path, build: bool) -> None:
     check("the new certificate is served", ssl.get_server_certificate(("localhost", 8443)) != old)
     check("the app answers with it", owner.get("/healthz")[0] == 200)
     check("every service still runs", services <= running())
+
+    lifecycle(work, secrets, owner, build)
 
     settings = (ops.COMPOSE / ".env").read_text(encoding="utf-8")
     hidden = re.findall(r"^EM_[A-Z]+_PASSWORD=(\S+)$", settings, re.MULTILINE)
