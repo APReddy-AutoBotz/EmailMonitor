@@ -6,7 +6,12 @@ import base64
 import contextlib
 import io
 import json
+import os
+import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import operator_ui_acceptance as guest
@@ -296,3 +301,65 @@ def test_actual_channel_envelope_guard_keeps_class_and_cleanup() -> None:
         assert not channel.pending and channel.capacity._value == 8
 
     asyncio.run(exercise())
+
+
+def pipe_stdin(monkeypatch: pytest.MonkeyPatch) -> int:
+    """Give the harness its own stdin and a fresh, not yet started reader thread."""
+    read_end, write_end = os.pipe()
+    stream = os.fdopen(read_end, "rb")
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(buffer=stream))
+    monkeypatch.setattr(guest, "HOST_READER", ThreadPoolExecutor(max_workers=1))
+    return write_end
+
+
+def test_replies_keep_arriving_when_no_further_thread_can_start(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The browser container has a task limit. A reader that needs a new thread for a
+    # later reply would end there, and every open request would time out.
+    write_end = pipe_stdin(monkeypatch)
+
+    async def exercise() -> None:
+        channel = guest.Channel()
+        reader = asyncio.create_task(channel.read())
+        await asyncio.sleep(0.05)
+
+        def refused(_thread: threading.Thread) -> None:
+            raise RuntimeError("can't start new thread")
+
+        monkeypatch.setattr(threading.Thread, "start", refused)
+        for index in range(1, 2001):
+            request = asyncio.create_task(channel.request({"kind": "request"}))
+            await asyncio.sleep(0)
+            os.write(write_end, json.dumps({"kind": "reply", "identifier": index}).encode() + b"\n")
+            assert (await request)["identifier"] == index
+        assert not reader.done()
+        reader.cancel()
+        os.close(write_end)
+
+    monkeypatch.setattr(guest, "UI_REQUEST_CAP", 5000)
+    with contextlib.redirect_stdout(io.StringIO()):
+        asyncio.run(exercise())
+
+
+def test_a_stopped_reader_is_named_instead_of_timing_out(monkeypatch: pytest.MonkeyPatch) -> None:
+    write_end = pipe_stdin(monkeypatch)
+
+    async def exercise() -> None:
+        channel = guest.Channel()
+        reader = asyncio.create_task(channel.read())
+        operation: list[InstalledReason] = ["installed_route_relay"]
+        waiting = asyncio.create_task(owned_exchange(channel)({}, operation))
+        await asyncio.sleep(0)
+        os.close(write_end)
+        with pytest.raises(RuntimeError, match="^UI reply reader stopped$"):
+            await waiting
+        assert operation == ["installed_relay_reader_stopped"]
+        with pytest.raises(RuntimeError, match="^Bounded UI reply missing$"):
+            await reader
+        with pytest.raises(RuntimeError, match="^UI reply reader stopped$"):
+            await channel.request({"kind": "request"})
+        assert channel.admitted == 0 and not channel.pending and channel.capacity._value == 8
+
+    with contextlib.redirect_stdout(io.StringIO()):
+        asyncio.run(exercise())

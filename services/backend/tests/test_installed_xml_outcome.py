@@ -240,6 +240,8 @@ def test_callback_timing_revalidates_bounds_and_refuses_other_phases(
     assert guest.case_login_timing() == "unavailable"
     trace.login = "callback_document"
     assert guest.case_login_timing() == "total_1-phase_1-fulfilled_none"
+    trace.login = "callback_session"
+    assert guest.case_login_timing() == "total_1-phase_1-fulfilled_none"
     trace.login_timing = LoginTimingTrace.model_construct(
         total_ms=100000, phase_ms=1, callback_fulfilled_ms=None
     )

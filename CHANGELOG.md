@@ -1,3 +1,7 @@
+## Browser check no longer loses its replies
+
+- An automatic check of sign-in sometimes timed out. A likely cause is fixed: the check could stop reading replies when its container was full. Nothing in the app changes.
+
 ## Live article reading can be allowed on an installation
 
 - `setup.py live-source` records the owner's approval and prepares the services. It reads nothing by itself: a source policy approved in the app is still needed.
