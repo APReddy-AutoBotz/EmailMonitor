@@ -11,20 +11,15 @@
 
 ## A. Demo with sample data
 
-Install [Git](https://git-scm.com), [uv](https://docs.astral.sh/uv/) and Node.js 24, then turn on `pnpm` with `corepack enable`. `uv` downloads the right Python itself.
+Install [Git](https://git-scm.com), [uv](https://docs.astral.sh/uv/) and [Node.js 24](https://nodejs.org). `uv` downloads the right Python itself. Then, in a terminal:
 
 ```sh
 git clone https://github.com/APReddy-AutoBotz/EmailMonitor.git
 cd EmailMonitor
-uv sync --project services/backend --locked
-pnpm --dir apps/web install --frozen-lockfile
+uv run --project services/backend --locked python scripts/demo.py
 ```
 
-Then start it, in the same folder:
-
-```sh
-uv run --project services/backend python scripts/demo.py
-```
+The first start installs what the demo needs and takes a few minutes. Later, only the last line is needed.
 
 Open `http://127.0.0.1:5173` and choose **Sign in with configured identity**. No password is asked. Stop it with Ctrl+C. If something is missing or a port is in use, the command says which.
 

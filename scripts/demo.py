@@ -3,8 +3,9 @@
 
     uv run --project services/backend python scripts/demo.py
 
-It starts the demo server and the screens, both for this computer only, and stops both
-with Ctrl+C. ``--check`` asks for a few pages through the screens' address, then stops.
+The first run also installs the screens' parts. It starts the demo server and the
+screens, both for this computer only, and stops both with Ctrl+C. ``--check`` asks for a
+few pages through the screens' address, then stops.
 """
 
 from __future__ import annotations
@@ -32,12 +33,29 @@ class Refused(RuntimeError):
     pass
 
 
+def installed() -> bool:
+    """The screens' parts are there and not older than the list they come from."""
+    record = WEB / "node_modules" / ".modules.yaml"
+    lock = WEB / "pnpm-lock.yaml"
+    return VITE.is_file() and record.is_file() and record.stat().st_mtime >= lock.stat().st_mtime
+
+
+def install(npx: str | None) -> None:
+    """The project's own pnpm version, without a global install or administrator rights."""
+    if npx is None:
+        raise Refused("npx is missing; it comes with Node.js 24")
+    manager = json.loads((WEB / "package.json").read_text(encoding="utf-8"))["packageManager"]
+    print("Installing the screens. This happens once and after an update.", flush=True)
+    command = [npx, "--yes", manager, "install", "--frozen-lockfile"]
+    if subprocess.run(command, cwd=WEB, check=False).returncode != 0:
+        raise Refused("The screens could not be installed; the reason is above")
+    os.utime(WEB / "node_modules" / ".modules.yaml")
+
+
 def ready(node: str | None) -> str:
-    """The Node.js program, once everything the demo needs is there."""
+    """The Node.js program, once nothing stands in the way of a start."""
     if node is None:
         raise Refused("Node.js 24 is not installed, or this window was opened before it was")
-    if not VITE.is_file():
-        raise Refused("Install the screens first: pnpm --dir apps/web install --frozen-lockfile")
     for port in (SERVER, SCREENS):
         with socket.socket() as probe:
             if probe.connect_ex((HOST, port)) == 0:
@@ -83,6 +101,8 @@ def main(arguments: list[str] | None = None) -> int:
     running: list[subprocess.Popen[bytes]] = []
     try:
         node = ready(shutil.which("node"))
+        if not installed():
+            install(shutil.which("npx"))
         source = str(ROOT / "services" / "backend" / "src")
         server = [sys.executable, "-m", "uvicorn", "emailmonitor.dev_server:app"]
         server += ["--app-dir", source, "--host", HOST, "--port", str(SERVER)]
