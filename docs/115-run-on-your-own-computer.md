@@ -48,7 +48,7 @@ Follow [document 99](99-self-host-install-guide.md). It needs Docker, because Po
 | Gap | Who |
 |---|---|
 | No release tag exists yet, so step 1 of document 99 (`git checkout v1.0.0`) cannot work. Use `main` until the first release. | Build, at the first release |
-| **First sign-in:** the app needs an organisation before it starts, and the organisation needs the owner's sign-in id, which the app only shows after it has started (document 95, "First-run order"). | Build, after the owner chooses a way |
+| **First sign-in** has a setup page since 2026-12-23 ([document 118](118-first-sign-in.md)), but it has not run on a full installed stack yet. | Build |
 | Sign-in needs a Google or other OpenID client that the owner creates. | Owner |
 | The commands in document 95 use the path `E:\EmailMonitor` and PowerShell. Replace the path; on Linux the variables are written differently. | Build |
 | Many manual steps. One setup command that creates the secrets, certificate, database and organisation would replace most of them. | Build |

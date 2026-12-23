@@ -151,6 +151,9 @@ class ProductionAPI(BaseModel):
     # API. With it, campaign messages carry a one-click unsubscribe link; without it,
     # only the mailto opt-out. Off by default: the PC install is not reachable.
     unsubscribe_origin: str | None = Field(default=None, max_length=300)
+    # Document 118: a new installation without an organisation. The process then serves
+    # only the page that shows a signed-in account its own id; nobody gets a session.
+    registration_only: bool = False
 
     @model_validator(mode="after")
     def boundary(self) -> ProductionAPI:
@@ -165,7 +168,12 @@ class ProductionAPI(BaseModel):
             raise ValueError("HTTPS public origin required")
         if self.unsubscribe_origin is not None and not _https_origin(self.unsubscribe_origin):
             raise ValueError("HTTPS unsubscribe origin required")
-        if not self.bindings.tenants:
+        if self.registration_only:
+            if self.bindings.tenants or self.live_sources or self.scheduler:
+                raise ValueError("Registration serves no tenant, source or schedule")
+            if self.mail_reading or self.microsoft_mail or self.google_mail or self.sending:
+                raise ValueError("Registration uses no mail")
+        elif not self.bindings.tenants:
             raise ValueError("Explicit service bindings required")
         if self.mail_reading and self.mailbox_master_key is None:
             raise ValueError("Mail reading requires the mailbox key")
@@ -208,6 +216,8 @@ def production_service_api(config: ProductionAPI, provider: OIDCProvider) -> Ite
     from emailmonitor.runtime.assembly import _Admission, _AdmissionMiddleware
 
     validated = ProductionAPI.model_validate(config.model_dump())
+    if validated.registration_only:
+        raise ValueError("Tenant configuration required")
     if provider.test_only or type(provider.exchange_adapter) is not ConfidentialExchange:
         raise ValueError("Reviewed production identity provider required")
     if provider.redirect_uri != validated.redirect_uri:
@@ -431,11 +441,16 @@ def production_provider(config: ProductionAPI) -> OIDCProvider:
 
 
 def run_production_api(config: ProductionAPI) -> None:
-    import uvicorn
     from fastapi.responses import FileResponse
     from fastapi.staticfiles import StaticFiles
 
     provider = production_provider(config)
+    if config.registration_only:
+        from emailmonitor.runtime.registration_api import registration_api
+
+        with registration_api(config, provider) as setup:
+            _serve(setup, config)
+        return
     root = Path(__file__).resolve().parents[5]
     web = root / "static-web"
     if (
@@ -452,12 +467,18 @@ def run_production_api(config: ProductionAPI) -> None:
             return FileResponse(web / "index.html", headers={"Cache-Control": "no-store"})
 
         application.mount("/", StaticFiles(directory=web, html=True), name="operator")
-        uvicorn.run(
-            application,
-            host="0.0.0.0",  # noqa: S104 - inside the Compose network; published by Compose
-            port=config.listen_port,
-            ssl_certfile=str(config.certificate),
-            ssl_keyfile=str(config.private_key),
-            access_log=False,
-            log_level="critical",
-        )
+        _serve(application, config)
+
+
+def _serve(application: FastAPI, config: ProductionAPI) -> None:
+    import uvicorn
+
+    uvicorn.run(
+        application,
+        host="0.0.0.0",  # noqa: S104 - inside the Compose network; published by Compose
+        port=config.listen_port,
+        ssl_certfile=str(config.certificate),
+        ssl_keyfile=str(config.private_key),
+        access_log=False,
+        log_level="critical",
+    )
