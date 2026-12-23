@@ -53,6 +53,7 @@ from emailmonitor.reach.campaigns import Sender, campaign_router
 from emailmonitor.reach.checks import LoginProbe, TxtLookup
 from emailmonitor.reach.mailboxes import mailbox_router
 from emailmonitor.reach.oauth import OAuthHTTP, oauth_router
+from emailmonitor.reach.recent_contact import recontact_rule_router
 from emailmonitor.reach.secrets import SecretBox
 from emailmonitor.reach.sending_profile import sending_profile_router
 from emailmonitor.reach.templates import template_router
@@ -688,6 +689,7 @@ AND identity_id=:actor
         )
         router.include_router(attention_router(self.database, token, csrf, audit))
         router.include_router(sending_profile_router(self.database, token, csrf, audit))
+        router.include_router(recontact_rule_router(self.database, token, csrf, audit))
         router.include_router(unsubscribe_router(self.database))
         router.include_router(
             schedule_router(

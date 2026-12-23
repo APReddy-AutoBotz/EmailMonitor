@@ -108,3 +108,4 @@ Versioning: documents use Git history; public API uses `/api/v1`; event/schema r
 - [113 — PMC Cloud Service trial: reading articles faster](113-pmc-cloud-service-trial.md)
 - [114 — Clearer app: menu, Home and wording](114-app-redesign.md)
 - [115 — Run EmailMonitor on your own computer](115-run-on-your-own-computer.md)
+- [116 — One author, many journals: skip people we emailed recently](116-recent-contact-rule.md)
