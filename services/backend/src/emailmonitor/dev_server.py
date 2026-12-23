@@ -599,6 +599,18 @@ def get_reply_dashboard(org_id: str, start: str, end: str) -> dict[str, Any]:
         "mailboxes": [numbers],
         "totals": totals,
         "trend": [],
+        "people_shown": "everyone",
+        "people": [
+            {
+                "identity_id": USER_ID,
+                "name": "Demo Owner",
+                "sent": 3,
+                "bounced": 1,
+                "replies": 2,
+                "reply_rate": 2 / 3,
+                "buckets": {"question": 1, "needs_person": 1},
+            }
+        ],
     }
 
 
