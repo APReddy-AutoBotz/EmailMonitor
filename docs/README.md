@@ -114,3 +114,4 @@ Versioning: documents use Git history; public API uses `/api/v1`; event/schema r
 - [119 — One setup command for a new installation](119-setup-command.md)
 - [120 — Backup, restore and update on a complete installation](120-restore-and-update.md)
 - [121 — Figures per person](121-figures-per-person.md)
+- [122 — Contacts nobody has emailed yet](122-not-emailed-yet.md)
