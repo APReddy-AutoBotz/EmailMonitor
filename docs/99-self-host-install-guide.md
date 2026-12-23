@@ -20,7 +20,7 @@ No image is pushed to a registry. A registry, its account and image signing are 
 
 ## Install
 
-1. Get the source at a release tag: `git clone` and then `git checkout v1.0.0`.
+1. Get the source at a release tag: `git clone` and then `git checkout v1.0.0`. No release tag exists yet; until then use `main`. Known gaps for a new computer, and a demo without Docker: [document 115](115-run-on-your-own-computer.md).
 2. Build the image: `python scripts/selfhost/ops.py release --version 1.0.0`. This runs `EM_VERSION=1.0.0 docker compose ... build api`. Use `--dry-run` first to see the command.
 3. Create `deploy/compose/.env` with random `EM_POSTGRES_PASSWORD` and `EM_RABBITMQ_PASSWORD` (on Windows, `scripts/local-up.ps1` does this). Keep `EM_VERSION=1.0.0` in the same file so every later command uses the same image.
 4. Follow document 95, "Production profile", steps 1 to 6: administrator and broker URLs, TLS certificate, migrations and logins, owner and organisation, tenant services, start.

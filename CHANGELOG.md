@@ -1,3 +1,7 @@
+## A page about running it on your own computer
+
+- A new page (document 115) explains how to try the demo on any computer without Docker, how the full app is installed, and what is still missing for that. The start command in the README named the wrong server, so sign-in could not work; it is corrected.
+
 ## The last pages in plain words (WP-3.2)
 
 - Open access articles, the lower part of "Check the proof", status words and the activity log use plain words.

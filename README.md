@@ -8,11 +8,11 @@ EmailMonitor discovers academic articles via keywords, DOIs, search results, or 
 
 ## Current Project Status
 
-> **Status update (2026-12-05):**
-> - **Scope revised by the owner:** three modules. *Find* (keyword or link → recent articles → author emails with evidence → Excel/CSV) is built first; *Reach* (governed template sending from each journal's mailboxes) and *Monitor* (inbox triage with the Jev decision model and manager dashboards) follow behind their own gates. See [document 93](docs/93-revised-scope-and-requirements.md) and the build plan in [document 94](docs/94-build-plan-claude-code.md).
-> - **Code state:** synthetic/offline verification through EM-013, Open Access pipeline OA-001–OA-030 (Europe PMC as its own fixture-only source). All work sits on the stacked branch `feat/oa-030-europe-pmc-source`; fast-forwarding `main` to it awaits owner approval (WP-0.1, decision D1).
-> - **Not yet possible:** any live network call. Live access needs the egress-proxy deployment of phase 1 (WP-1.1/1.2). No sending or AI triage exists yet.
-> - Details: [status ledger](docs/22-implementation-status.md), [backlog](docs/16-delivery-backlog.md).
+> **Status update (2026-12-23):**
+> - **Three modules:** *Find* (articles, authors and their published addresses, with evidence), *Reach* (approved template emails from each journal's mailboxes) and *Monitor* (replies and dashboards). Scope: [document 93](docs/93-revised-scope-and-requirements.md); plan: [document 94](docs/94-build-plan-claude-code.md).
+> - **Find** has read real articles in measured runs on the owner's PC. **Reach** and **Monitor** are built and tested with synthetic data; email goes only to approved test addresses until go-live.
+> - What is finished, partial or held: [status ledger](docs/22-implementation-status.md).
+> - **Run it yourself:** [document 115](docs/115-run-on-your-own-computer.md).
 
 ---
 
@@ -93,25 +93,22 @@ pip install -r scripts/requirements-docs.txt
 python scripts/validate_docs.py
 ```
 
-### Staged Application Environment (Branch: `codex/checkpoint-recovered-focus-20261111`)
+### Run the demo (sample data, no Docker)
 
-The scaffolded application stack requires **Python 3.12+**, **Node 20+**, **uv**, and **pnpm**:
+Needs **uv** and **Node 24** with **pnpm** (`corepack enable`). Full steps, and how to run the full app: [document 115](docs/115-run-on-your-own-computer.md).
 
 ```sh
-# 1. Install Backend Dependencies
 uv sync --project services/backend --locked
+pnpm --dir apps/web install --frozen-lockfile
 
-# 2. Install Frontend Dependencies
-pnpm --dir apps/web install --frozen-lockfile --strict-peer-dependencies
+# Terminal 1: demo server
+uv run --project services/backend uvicorn emailmonitor.dev_server:app --app-dir services/backend/src --host 127.0.0.1 --port 8000
 
-# 3. Run Backend API Server
-uv run --project services/backend uvicorn emailmonitor.api:app --app-dir services/backend/src --host 127.0.0.1 --port 8000
-
-# 4. Run Frontend Development Server
+# Terminal 2: screens
 pnpm --dir apps/web dev
 ```
 
-Visit `http://localhost:5173` to interact with the Operator UI.
+Open `http://127.0.0.1:5173` and choose "Sign in with configured identity".
 
 ---
 
