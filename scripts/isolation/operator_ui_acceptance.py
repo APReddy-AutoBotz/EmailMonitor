@@ -1429,8 +1429,17 @@ async def authored_outcome_paging(
         await asyncio.wait_for(finished.wait(), timeout=5)
         await expect(region).not_to_contain_text("authored-outcome-")
         await activate(page, page.get_by_role("button", name="Back to all searches", exact=True))
+        readiness = AuthoredOutcomeReplayReadiness(organization, job)
+        observe(readiness, None, None)
         await activate(page, page.get_by_role("button", name="Open search " + job, exact=True))
-        await expect(region).to_contain_text("Page 1: 25 articles read")
+        # The replay replaces the first rows and moves the focus to the heading, so a key
+        # pressed on one of these row buttons before it would be lost.
+        async with asyncio.timeout(5):
+            _, rendered = await wait_outcome_replay(page, readiness, changed, timeout=5)
+            await expect(region).to_contain_text("Page 1: 25 articles read")
+        await rendered.dispose()
+        observe(None, None, None)
+        readiness = None
         checkpoint("outcomes_exact_article_navigation")
         await page.request_gc()
         await activate(
@@ -1442,7 +1451,15 @@ async def authored_outcome_paging(
             page.get_by_label("Article ID (optional, needs a search ID)", exact=True)
         ).to_have_value("00000000-0000-4000-8000-000000000001")
         await expect(page.get_by_label(re.compile(r"^Contact status"))).to_have_value("accepted")
+        readiness = AuthoredOutcomeReplayReadiness(organization, job)
+        observe(readiness, None, None)
         await open_screen(page, "Jobs")
+        async with asyncio.timeout(5):
+            _, rendered = await wait_outcome_replay(page, readiness, changed, timeout=5)
+            await expect(region).to_contain_text("Page 1: 25 articles read")
+        await rendered.dispose()
+        observe(None, None, None)
+        readiness = None
         await activate(
             page,
             region.get_by_role(
