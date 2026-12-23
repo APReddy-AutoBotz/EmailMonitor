@@ -1,3 +1,7 @@
+## Manager figures are fast for a large company
+
+- With 3 million emails, the figures for a month now take about a second instead of 36. Each company still sees only its own data.
+
 ## Contacts nobody has emailed yet
 
 - The contacts list and downloads can leave out every author that anyone in your company has already emailed. The switch on the Contacts page comes next.
