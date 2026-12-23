@@ -260,7 +260,7 @@ The 2026-11-21 entry "Production transport is blocked on deployment egress" is c
 * **WP-1.5d: Option A approved** (document 96 section 7): widen the fixture fences to "fixture, or live with a `tenant_live_sources` row for the organisation, host `www.ebi.ac.uk` and `Settings.live_sources`", with one negative test per widened fence. Built on branches; merged only after owner review.
 * **NCBI E-utilities live (experiment only):** approved subject to a contact email, which was not supplied; the experiment is not run until it is.
 
-### 2026-12-05 — Open: identity hosts on the egress proxy (WP-1.5c, needs owner approval)
+### 2026-12-05 — Identity hosts on the egress proxy (WP-1.5c; approved 2026-12-23, see below)
 
 The production API (D8) must reach `accounts.google.com`, `oauth2.googleapis.com` and `www.googleapis.com` through the egress proxy for discovery, token exchange and signing keys. Document 96 section 3.6 says the `api` service has no egress; with D8 it needs egress to these three names only. **Not enabled:** the allowlist still holds only `www.ebi.ac.uk`. Asked at gate 1c.
 
@@ -310,3 +310,10 @@ After the trial results, asked "Use the faster download service for searches sta
 Asked "How long before another journal may email the same author?", the owner chose "30 days, across the company", over 90 days and over a separate count for each journal.
 
 * **Decided:** after any journal of a company has emailed an author, all its journals skip that author for 30 days ([document 116](116-recent-contact-rule.md), migration `0068_recent_contact_rule`). Each company's owner or admin can still set another number.
+
+### 2026-12-23 — Google's two sign-in addresses (owner)
+
+Asked "May the app contact Google's two sign-in addresses, `accounts.google.com` and `www.googleapis.com`?", the owner answered "Yes". This closes the open item of 2026-12-05.
+
+* **Approved:** both addresses on the egress proxy's list, used only for signing in to the app. The third address Google sign-in needs, `oauth2.googleapis.com`, was already approved.
+* **Not approved by this:** any access to Gmail or other Google data beyond decision D5, or another sign-in service.
