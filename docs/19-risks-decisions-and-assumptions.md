@@ -304,3 +304,9 @@ After the trial results, asked "Use the faster download service for searches sta
 
 * **Approved:** full text from the PMC Cloud Service in app jobs, and a monthly limit of 50,000 articles per company ([document 113](113-pmc-cloud-service-trial.md), migration `0066_pmc_cloud_and_monthly_limit`).
 * **Not approved by this:** PubMed E-utilities, OpenAlex, Unpaywall, automatic acceptance of contacts, or automatic sending. The hand check of author and address pairs is still open.
+
+### 2026-12-23 — 30 days before another journal emails the same author (owner)
+
+Asked "How long before another journal may email the same author?", the owner chose "30 days, across the company", over 90 days and over a separate count for each journal.
+
+* **Decided:** after any journal of a company has emailed an author, all its journals skip that author for 30 days ([document 116](116-recent-contact-rule.md), migration `0068_recent_contact_rule`). Each company's owner or admin can still set another number.

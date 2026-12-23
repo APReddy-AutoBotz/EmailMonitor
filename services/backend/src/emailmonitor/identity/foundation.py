@@ -20,6 +20,7 @@ from emailmonitor.associations.api import association_router
 from emailmonitor.config import Settings
 from emailmonitor.hosted.statement import statement_router
 from emailmonitor.identity.oidc import AuthenticationDenied, OIDCProvider
+from emailmonitor.identity.people import people_router
 from emailmonitor.jobs.api import job_router
 from emailmonitor.jobs.saved_searches import saved_search_router, saved_search_runner
 from emailmonitor.jobs.schedules import SchedulerRunner, schedule_router
@@ -690,6 +691,7 @@ AND identity_id=:actor
         router.include_router(attention_router(self.database, token, csrf, audit))
         router.include_router(sending_profile_router(self.database, token, csrf, audit))
         router.include_router(recontact_rule_router(self.database, token, csrf, audit))
+        router.include_router(people_router(self.database, token, csrf, audit))
         router.include_router(unsubscribe_router(self.database))
         router.include_router(
             schedule_router(

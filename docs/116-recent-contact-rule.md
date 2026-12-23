@@ -1,6 +1,6 @@
 # 116 — One author, many journals: skip people we emailed recently
 
-**Status:** built 2026-12-23, tested with synthetic data and two tenants. First part of step 1 ("ownership and a company-wide duplicate check") of the plan for companies with 50 or more journals. The number of days is waiting for the owner's confirmation; 30 is used until then.
+**Status:** built 2026-12-23, tested with synthetic data and two tenants. First part of step 1 ("ownership and a company-wide duplicate check") of the plan for companies with 50 or more journals. The owner confirmed 30 days across the whole company on 2026-12-23 (document 19).
 
 ## Why
 
