@@ -1,6 +1,6 @@
 # 121 — Figures per person
 
-**Status:** built 2026-12-23 on the server and in the Excel file. The screen for it is not built yet.
+**Status:** built 2026-12-23 on the server and in the Excel file. The screen was added the same day: Replies, "Show the numbers", below the table by mailbox.
 
 A manager of 50 people wants to see who sent how many emails and what came back. The reply dashboard counted per journal and mailbox only. It now also counts per person. No migration.
 
@@ -30,6 +30,12 @@ Owners, admins and managers see everyone (`people_shown` is `everyone`). Everyon
 * A reply counts for the person who sent the email, not for the person who answered it.
 * Journals and author lists differ, so a lower rate doesn't by itself mean poorer work.
 
+## The screen
+
+The table has a column each for manuscripts, questions and interested authors; every other kind, also "not sorted yet", is in "Other replies". A person without a name is shown as "Someone without a name" with the account ID, so two of them can be told apart. People who see only themselves are told so. The cautions above are on the screen in short form.
+
 ## Checks
+
+`replies.test.tsx` covers the table on the screen.
 
 `test_reply_dashboard_tenant.py`: two people, one reply, one bounce, sums against the totals, a role without the overview, the Excel sheet, emails without a sender, and a second company.

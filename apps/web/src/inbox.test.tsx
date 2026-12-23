@@ -8,7 +8,7 @@ const org = '00000000-0000-4000-8000-000000000001'
 const box = '00000000-0000-4000-8000-0000000000b1'
 const filter: InboxFilter = { mailbox_id: box, kinds: ['reply', 'other'], start: '2026-12-03T13:00:00Z', end: '2026-12-10T13:00:00Z', label: 'replies · Journal A' }
 const row = { journal_id: null, journal_name: 'Journal A', mailbox_id: box, address: 'editor@journal.example', sent: 4, bounced: 1, replies: 2 } as Numbers
-const board = { start: filter.start, end: filter.end, granularity: 'day', time_zone: 'Asia/Kolkata', mailboxes: [row], totals: { ...row, mailbox_id: null }, trend: [] } as Board
+const board = { start: filter.start, end: filter.end, granularity: 'day', time_zone: 'Asia/Kolkata', mailboxes: [row], totals: { ...row, mailbox_id: null }, trend: [], people_shown: 'everyone', people: [] } as Board
 function context(): Context {
   const scope = new ApiScope(org, 'synthetic-only')
   return { scope, can: () => true, confirm: vi.fn(), act: vi.fn(), refresh: vi.fn(), identity: null, zone: 'UTC', revision: 0, openJob: vi.fn() } as unknown as Context

@@ -8,7 +8,7 @@
 
 ## Managers see figures per person
 
-- The reply figures now also count per person: emails sent, failed deliveries, replies, and what kind of replies they were. Owners, admins and managers see everyone; everyone else sees only their own figures. They are in the Excel file now; the screen comes next.
+- The reply figures now also count per person: emails sent, failed deliveries, replies, and what kind of replies they were. Owners, admins and managers see everyone; everyone else sees only their own figures. They are on Replies, under "Show the numbers", and in the Excel file.
 
 ## Restoring a backup brings the app back
 

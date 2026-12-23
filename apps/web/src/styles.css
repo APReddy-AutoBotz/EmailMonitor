@@ -1060,3 +1060,4 @@ pre.template-body, .message-text pre { margin: 0.75rem 0; padding: 1rem; backgro
 input[type=radio] { width: 18px; height: 18px; min-height: 0; flex: none; accent-color: var(--navy-800); }
 .reply-dashboard td, .attention td { overflow-wrap: break-word; }
 .reply-dashboard ul.said { margin: 0; padding: 0; list-style: none; min-width: 9rem; }
+.reply-dashboard tbody th { text-transform: none; letter-spacing: normal; }
