@@ -87,6 +87,9 @@ def compose(*arguments: str, profiles: Sequence[str] = ("production",)) -> list[
         "-f",
         str(COMPOSE / "compose.production.yaml"),
     ]
+    # Optional parts of an installation, such as compose.mail-reading.yaml.
+    for name in filter(None, os.environ.get("EM_EXTRA_COMPOSE_FILES", "").split(os.pathsep)):
+        argv += ["-f", str(COMPOSE / name)]
     for profile in profiles:
         argv += ["--profile", profile]
     return argv + list(arguments)

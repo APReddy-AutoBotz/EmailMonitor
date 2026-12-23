@@ -1,3 +1,8 @@
+## One command installs the whole app
+
+- A new setup command installs EmailMonitor on a Windows or Linux computer with Docker: passwords, certificate, database, first owner, company and services. It replaces about ten manual steps and can be repeated safely (document 119).
+- Signing in with Google on a new installation still needs two Google addresses to be approved.
+
 ## A new installation can be set up from the start
 
 - On a new installation the first person now sees a setup page after signing in. It shows their account ID, which the setup command needs to make them the owner. Nobody gets access before that.
