@@ -40,5 +40,5 @@ Follow [document 99](99-self-host-install-guide.md). It needs Docker, because Po
 |---|---|
 | No release tag exists yet, so step 1 of document 99 (`git checkout v1.0.0`) cannot work. Use `main` until the first release. | Build, at the first release |
 | The setup command ([document 119](119-setup-command.md)) ran from start to finish on Linux with a stand-in sign-in service. It has not run on Windows or with a real sign-in yet. | Build, then the owner's test |
-| Sign-in needs a Google or other OpenID client that the owner creates. | Owner |
+| Sign-in needs a Google or other OpenID client that the owner creates: steps in [document 119](119-setup-command.md#create-the-google-sign-in-client). | Owner |
 | Backup, restore and update ran on a complete installation on Linux ([document 120](120-restore-and-update.md)), not on Windows yet. | The owner's test |
